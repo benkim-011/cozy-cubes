@@ -107,7 +107,8 @@ export class BuildScreen {
     if (hooks.studio) {
       // Design Studio editor: add / erase like free build, plus Paint to recolour a cube.
       const add = h('button.chip.on', { onClick: () => setMode(false) }, h('span.ico', { html: icons.plus }), 'Add');
-      const paint = h('button.chip', { onClick: () => setMode(true) }, h('span.ico', { html: icons.paint }), 'Paint');
+      // Tapping Paint again turns it off (back to Add). Ben: "i need to be able to toggle the paint off by clicking on it"
+      const paint = h('button.chip', { onClick: () => setMode(!this.paintMode) }, h('span.ico', { html: icons.paint }), 'Paint');
       const setMode = (on) => {
         this.paintMode = on;
         add.classList.toggle('on', !on);
