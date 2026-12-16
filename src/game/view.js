@@ -550,7 +550,7 @@ export class BuildView {
         const m = this.meshes.get(h.snap.to);
         this.meshes.delete(h.snap.to);
         this.fades.push({ m, t: 0 });
-        fx.snap(0.7);
+        fx.landSnap(); // free-build erase is new; it uses the original snap rather than a made-up sound
         this.recentre(this.builtKeys());
         this.emit('change');
       }
@@ -569,7 +569,8 @@ export class BuildView {
         const tumble = new THREE.Quaternion().setFromEuler(new THREE.Euler(THROW_TUMBLE, (Math.random() - 0.5) * THROW_TUMBLE, (Math.random() - 0.5) * THROW_TUMBLE));
         m.position.copy(this.root.worldToLocal(from.clone()));
         m.quaternion.copy(tumble);
-        this.pressing.push({ m, home, from, tumble, t: 0, land: () => { fx.landSnap(); fx.buzz(10); } });
+        const snd = fx.pickSnap(); // original r = kP(), picked at throw time
+        this.pressing.push({ m, home, from, tumble, t: 0, land: () => { fx.landSnap(snd); fx.buzz(10); } });
         for (const k of res.hidden) {
           const g = this.addCube(k);
           g.scale.setScalar(0.01);

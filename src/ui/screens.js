@@ -121,7 +121,6 @@ export function capsulesScreen(ctx, seriesId = SERIES[0].id) {
               disabled: eco.dust() < cost || null,
               onClick: () => {
                 if (eco.makeWithDust(m.id)) {
-                  fx.chime();
                   toast(`${m.secretName} is yours!`);
                   ctx.go('capsules', seriesId);
                 }

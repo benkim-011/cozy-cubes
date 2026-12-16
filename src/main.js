@@ -21,8 +21,7 @@ const view = new BuildView(document.getElementById('stage'));
 const build = new BuildScreen(view);
 const state = save.load();
 fx.setMuted(state.muted);
-// Load the snap sounds on the first touch (browsers only allow audio after one).
-addEventListener('pointerdown', () => fx.preloadSounds(), { once: true });
+fx.preloadSounds(); // original j8: R8(sounds).load() at startup
 eco.ensureStarter();
 let current = null;
 
@@ -77,7 +76,6 @@ function openModel(m) {
       setCoins(true);
       build.setRevealing(true);
       fx.confetti();
-      fx.chime();
       setTimeout(() => {
         revealSheet(m, earned, {
           onShelf: () => ctx.go('shelf'),

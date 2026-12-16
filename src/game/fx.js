@@ -1,14 +1,20 @@
-// Small feel effects: snap sounds, haptic ticks and confetti.
-// The three snap sounds are the original 009 recordings (tools/extract-snaps.mjs), played the same way:
-// one picked at random, at full volume, with the speed nudged up to 3% either way (original kP / UP = 0.03).
-import snap1 from '../assets/snap-1.wav?url';
-import snap2 from '../assets/snap-2.wav?url';
-import snap3 from '../assets/snap-3.wav?url';
-const SNAP_URLS = [snap1, snap2, snap3];
+// Small feel effects: the original sounds, haptic ticks and confetti.
+// Sound works exactly like the original 009 build: its only sound files are these three snaps
+// (./sounds/snap-1..3.wav, copied byte for byte by tools/extract-snaps.mjs), decoded into Web Audio
+// buffers (original R8) and played with sound.play(name, {volume = 1, rate = 1}): buffer source ->
+// gain -> speakers. The only event that plays one is a thrown cube landing (original letGo ->
+// pressing.land), which picks one of the three at random with the speed nudged up to 3% either way
+// (original kP: rate = 1 + (rand*2 - 1) * UP, UP = 0.03). The original's "tap" and "fail" sounds
+// have no files, so those moments are silent; this build makes no code-made sounds.
+import snap1 from '../sounds/snap-1.wav?url';
+import snap2 from '../sounds/snap-2.wav?url';
+import snap3 from '../sounds/snap-3.wav?url';
+const SOUND_URLS = { 'snap-1': snap1, 'snap-2': snap2, 'snap-3': snap3 };
+const SNAPS = ['snap-1', 'snap-2', 'snap-3']; // original Xf
 const SNAP_RATE_JITTER = 0.03; // original UP
-let snapBuffers = null;
 
 let ctx = null;
+let buffers = null; // name -> AudioBuffer
 let muted = false;
 export const setMuted = (m) => (muted = m);
 export const isMuted = () => muted;
@@ -19,78 +25,50 @@ function audio() {
     if (!AC) return null;
     ctx = new AC();
   }
-  if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
 
-async function loadSnaps(a) {
-  snapBuffers = [];
-  for (const u of SNAP_URLS) {
+// original R8.load
+async function load(a) {
+  buffers = {};
+  await Promise.all(Object.entries(SOUND_URLS).map(async ([name, url]) => {
     try {
-      const r = await fetch(u);
-      snapBuffers.push(await a.decodeAudioData(await r.arrayBuffer()));
-    } catch (e) {
-      console.warn('snap sound failed to load', e);
+      const r = await fetch(url);
+      buffers[name] = await a.decodeAudioData(await r.arrayBuffer());
+    } catch {
+      console.warn(`sound "${name}" failed to load`);
     }
-  }
+  }));
 }
 export function preloadSounds() {
   const a = audio();
-  if (a && !snapBuffers) loadSnaps(a);
+  if (a && !buffers) load(a);
 }
 
-// The cube-landing snap (original letGo -> land -> sound.play(kP())).
-export function landSnap() {
-  if (muted) return;
+// original R8.play
+export function play(name, { volume = 1, rate = 1 } = {}) {
+  if (muted) return false;
   const a = audio();
-  if (!a) return;
-  if (!snapBuffers) return loadSnaps(a);
-  if (!snapBuffers.length) return;
+  if (!a || !buffers || !buffers[name]) return false;
+  if (a.state === 'suspended') a.resume();
   const src = a.createBufferSource();
-  src.buffer = snapBuffers[Math.floor(Math.random() * snapBuffers.length)];
-  src.playbackRate.value = 1 + (Math.random() * 2 - 1) * SNAP_RATE_JITTER;
-  src.connect(a.destination);
-  src.start();
-}
-
-// A soft synth "tok", used only for free-build erasing (not in the original).
-export function snap(pitch = 1) {
-  if (muted) return;
-  const a = audio();
-  if (!a) return;
-  const t = a.currentTime;
-  const o = a.createOscillator();
+  src.buffer = buffers[name];
+  src.playbackRate.value = rate;
   const g = a.createGain();
-  o.type = 'triangle';
-  const f = (520 + Math.random() * 60) * pitch;
-  o.frequency.setValueAtTime(f, t);
-  o.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.08);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.22, t + 0.005);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-  o.connect(g).connect(a.destination);
-  o.start(t);
-  o.stop(t + 0.14);
+  g.gain.value = volume;
+  src.connect(g).connect(a.destination);
+  src.start();
+  return true;
 }
 
-// A short rising chime for rewards.
-export function chime(notes = [660, 880, 1320]) {
-  if (muted) return;
-  const a = audio();
-  if (!a) return;
-  notes.forEach((f, i) => {
-    const t = a.currentTime + i * 0.09;
-    const o = a.createOscillator();
-    const g = a.createGain();
-    o.type = 'sine';
-    o.frequency.value = f;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.18, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-    o.connect(g).connect(a.destination);
-    o.start(t);
-    o.stop(t + 0.4);
-  });
+// original kP: which snap and how fast
+export function pickSnap(rand = Math.random) {
+  return { name: SNAPS[Math.floor(rand() * SNAPS.length)], rate: 1 + (rand() * 2 - 1) * SNAP_RATE_JITTER };
+}
+
+// The cube-landing snap (original land: () => sound.play(r.name, { rate: r.rate })).
+export function landSnap(pick = pickSnap()) {
+  return play(pick.name, { rate: pick.rate });
 }
 
 export function buzz(ms = 8) {

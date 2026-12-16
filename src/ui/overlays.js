@@ -40,11 +40,10 @@ export function openCapsuleOverlay(size, res, { build, close }) {
   const cap = capsuleArt(size, true);
   const stageEl = h('div.capsule-stage', cap, h('div.tap-hint', 'Opening…'));
   o.append(stageEl);
-  fx.snap(0.8);
   setTimeout(() => cap.classList.add('shake'), 50);
   setTimeout(() => {
     cap.classList.add('open');
-    fx.chime(res.duplicate ? [660, 760] : [660, 880, 1100, 1320]);
+    fx.landSnap(); // the capsule pops open with an original snap (no code-made sounds)
     fx.confetti(innerWidth / 2, innerHeight * 0.4, res.duplicate ? 25 : 70);
   }, 1100);
   setTimeout(() => {
@@ -76,7 +75,6 @@ export function revealSheet(model, earned, { onShelf, onHome, onNext }) {
     o.replaceChildren();
     if (earned.setComplete) {
       const s = earned.setComplete;
-      fx.chime([523, 659, 784, 1046, 1318]);
       fx.confetti(innerWidth / 2, innerHeight * 0.3, 120);
       o.append(h('div.card.sheet',
         h('div.kicker', 'Set complete!'),
