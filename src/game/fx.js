@@ -16,10 +16,14 @@ const SNAP_RATE_JITTER = 0.03; // original UP
 let ctx = null;
 let buffers = null; // name -> AudioBuffer
 let muted = false;
+// ?mute=1 turns all audio off for testing: no AudioContext is ever created, nothing can play.
+export const SILENT = new URLSearchParams(location.search).get('mute') === '1';
+export let lastSound = null; // what would have played last (name, rate, volume, time) - for checks in code
 export const setMuted = (m) => (muted = m);
-export const isMuted = () => muted;
+export const isMuted = () => muted || SILENT;
 
 function audio() {
+  if (SILENT) return null;
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
@@ -47,7 +51,9 @@ export function preloadSounds() {
 
 // original R8.play
 export function play(name, { volume = 1, rate = 1 } = {}) {
-  if (muted) return false;
+  lastSound = { name, rate, volume, at: performance.now() };
+  if (typeof window !== 'undefined') window.__lastSound = lastSound;
+  if (muted || SILENT) return false;
   const a = audio();
   if (!a || !buffers || !buffers[name]) return false;
   if (a.state === 'suspended') a.resume();

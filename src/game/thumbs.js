@@ -54,9 +54,23 @@ function trimmed(src) {
   return out;
 }
 
-// cubes: Map "x,y,z" -> colour id. Returns a PNG data URL (cached by cacheKey).
-export function thumb(cubes, cacheKey) {
-  if (cacheKey && cache.has(cacheKey)) return cache.get(cacheKey);
+// A fingerprint of exactly which cubes (positions + colours) a picture shows.
+export function cubesHash(cubes) {
+  const parts = [...cubes].map(([k, c]) => `${k}=${c}`).sort();
+  let h = 2166136261;
+  for (const ch of parts.join(';')) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return `${cubes.size}:${h.toString(36)}`;
+}
+// label -> fingerprint of the cubes its latest picture was drawn from (for checkShelf).
+export const drawnFrom = new Map();
+
+// cubes: Map "x,y,z" -> colour id. Returns a PNG data URL. The cache is keyed by the cubes
+// themselves, so a picture can never be reused for a different or changed model.
+export function thumb(cubes, label = '') {
+  const fp = cubesHash(cubes);
+  drawnFrom.set(label, fp);
+  const cacheKey = fp;
+  if (cache.has(cacheKey)) return cache.get(cacheKey);
   setup();
   const group = new THREE.Group();
   const byColor = {};
@@ -86,6 +100,6 @@ export function thumb(cubes, cacheKey) {
   const url = trimmed(renderer.domElement).toDataURL('image/png');
   scene.remove(inner);
   inner.traverse((o) => o.isInstancedMesh && o.dispose());
-  if (cacheKey) cache.set(cacheKey, url);
+  cache.set(cacheKey, url);
   return url;
 }

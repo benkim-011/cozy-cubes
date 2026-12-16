@@ -14,7 +14,7 @@ const CAM_POS = new THREE.Vector3(0, 2.2, 20); // n7: camera position at zoom 1
 const CAM_LOOK = new THREE.Vector3(0, -1.2, 0); // r7: camera look-at point at zoom 1
 const CAM_FOV = 38; // camera = new PerspectiveCamera(38, ...)
 const ZOOM_MIN = 0.45; // t7
-const ZOOM_MAX = 1.7; // e7, times the model's fit
+const ZOOM_MAX = 1.7 * 2.5; // e7 = 1.7 in the original, times the model's fit. v2: Ben wants to "zoom out a lot more", so 2.5x further out
 const FIT_SIZE = 4.8; // fit = max(1, biggest side / 4.8)
 const WHEEL_ZOOM = 0.0012; // wheel: zoom *= exp(deltaY * 0.0012)
 const DRAG_SLOP = 14; // Wf: pixels before a press becomes a drag
@@ -38,7 +38,7 @@ const MARK = 0.44; // markGeo = PlaneGeometry(0.44, 0.44)
 const FRAME = 0.6; // frameGeo = PlaneGeometry(0.6, 0.6)
 const FRAME_COLOR = 0xf4f4f4; // frameMat colour 16053492
 const FACE_OFF = 0.485; // squares sit 0.485 from the cube centre
-const GHOST_OPACITY = 0.85; // ghostMats opacity
+const GHOST_OPACITY = 0.45; // original ghostMats opacity 0.85; v2: Ben wants the preview cube "more translucent"
 const GHOST_LERP_TAP = 0.05; // tap ghost glides to its square: 1 - exp(-dt * 0.05)
 const CARRY_LERP_FREE = 0.04; // carried cube follows the finger
 const CARRY_LERP_SNAP = 0.025; // carried cube glides onto a square
@@ -131,8 +131,18 @@ export class BuildView {
   markMat(c) {
     return this.markMats[c] || (this.markMats[c] = new THREE.MeshBasicMaterial({ color: COLORS[c].hex, side: THREE.DoubleSide, toneMapped: false }));
   }
+  // The see-through preview cube, with a thin soft outline in its own colour so it reads as a preview.
+  ghostMesh(c) {
+    const mesh = new THREE.Mesh(this.cubeGeo, this.ghostMat(c));
+    this.ghostEdges = this.ghostEdges || new THREE.EdgesGeometry(new THREE.BoxGeometry(CUBE, CUBE, CUBE));
+    this.ghostLineMats = this.ghostLineMats || {};
+    const lm = this.ghostLineMats[c] || (this.ghostLineMats[c] = new THREE.LineBasicMaterial({
+      color: new THREE.Color(COLORS[c].hex).multiplyScalar(0.8), transparent: true, opacity: 0.7, depthWrite: false }));
+    mesh.add(new THREE.LineSegments(this.ghostEdges, lm));
+    return mesh;
+  }
   ghostMat(c) {
-    return this.ghostMats[c] || (this.ghostMats[c] = plastic(COLORS[c].hex, { transparent: true, opacity: GHOST_OPACITY }));
+    return this.ghostMats[c] || (this.ghostMats[c] = plastic(COLORS[c].hex, { transparent: true, opacity: GHOST_OPACITY, depthWrite: false, clearcoat: 0.25, roughness: 0.5 }));
   }
 
   // ---------- loading (original startBuild) ----------
@@ -152,9 +162,7 @@ export class BuildView {
     this.showing = null;
     this.spinVel = null;
     this.startedAt = performance.now();
-    const pts = [...board.cubes.keys()].map(unkey);
-    const span = (i) => Math.max(...pts.map((p) => p[i])) - Math.min(...pts.map((p) => p[i])) + 1;
-    this.fit = Math.max(1, Math.max(span(0), span(1), span(2)) / FIT_SIZE);
+    this.measureFit();
     this.pan = new THREE.Vector3();
     this.setZoom(1);
     this.pivot.position.set(0, 0, 0);
@@ -192,6 +200,14 @@ export class BuildView {
   }
 
   // ---------- camera (original placeCamera / panBy / setZoom / resetView) ----------
+
+  // original: fit = max(1, biggest side / 4.8), measured once at the start.
+  // v2: free build re-measures as the build grows, so the zoom-out limit grows with it.
+  measureFit() {
+    const pts = [...this.board.cubes.keys()].map(unkey);
+    const span = (i) => Math.max(...pts.map((p) => p[i])) - Math.min(...pts.map((p) => p[i])) + 1;
+    this.fit = Math.max(1, Math.max(span(0), span(1), span(2)) / FIT_SIZE);
+  }
 
   placeCamera() {
     this.camera.position.copy(CAM_POS).multiplyScalar(this.zoom).add(this.pan);
@@ -460,7 +476,7 @@ export class BuildView {
       this.emit('hint', `No ${COLORS[color].name} cubes left to place`);
       return;
     }
-    const mesh = new THREE.Mesh(this.cubeGeo, this.ghostMat(color));
+    const mesh = this.ghostMesh(color);
     this.scene.add(mesh);
     this.held = { color, mesh, sx: x, sy: y, snap: null, tap: false };
     mesh.position.copy(this.freePoint());
@@ -469,7 +485,7 @@ export class BuildView {
 
   aimAt(x, y) {
     const erase = this.tool === 'erase';
-    const mesh = new THREE.Mesh(erase ? this.eraseGeo : this.cubeGeo, erase ? this.eraseMat : this.ghostMat(this.brush));
+    const mesh = erase ? new THREE.Mesh(this.eraseGeo, this.eraseMat) : this.ghostMesh(this.brush);
     this.scene.add(mesh);
     this.held = { color: this.brush, erase, mesh, sx: x, sy: y, snap: null, tap: true };
     this.findSnap();
@@ -554,6 +570,7 @@ export class BuildView {
         this.meshes.delete(h.snap.to);
         this.fades.push({ m, t: 0 });
         fx.landSnap(); // free-build erase is new; it uses the original snap rather than a made-up sound
+        if (this.mode === 'free') this.measureFit();
         this.recentre(this.builtKeys());
         this.emit('change');
       }
@@ -580,6 +597,7 @@ export class BuildView {
           this.growing.push({ m: g, t: -GROW_DELAY_MS });
         }
         this.refreshMarkers();
+        if (this.mode === 'free') this.measureFit();
         this.recentre(this.builtKeys());
         this.dropHeld();
         if (res.hidden.length) this.hiddenLabel(res.hidden);

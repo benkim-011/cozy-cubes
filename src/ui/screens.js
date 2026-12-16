@@ -7,7 +7,7 @@ import { openCapsuleOverlay, confirmSheet } from './overlays.js';
 import * as eco from '../meta/economy.js';
 import { load, save, reset } from '../meta/save.js';
 import { allModels, SERIES, SIZES } from '../models/catalog.js';
-import { thumb } from '../game/thumbs.js';
+import { thumb, cubesHash, drawnFrom } from '../game/thumbs.js';
 import * as fx from '../game/fx.js';
 
 // ---------- Home ----------
@@ -173,7 +173,7 @@ export function shelfScreen(ctx, tab = 'collection') {
 function projectCard(p, onClick) {
   const cubes = new Map(Object.entries(p.cubes));
   return h('button.card.model-card.built', { onClick },
-    h('div.thumb', h('img', { src: thumb(cubes, `p:${p.id}:${p.updated}`), alt: p.name })),
+    h('div.thumb', h('img', { src: thumb(cubes, `p:${p.id}`), alt: p.name })),
     h('div.name', p.name),
     h('div.meta', `${cubes.size} cubes${p.onShelf ? ' · on shelf' : ''}`));
 }
@@ -190,8 +190,8 @@ function shelfRows(slots) {
   }
   return h('div.shelf', rows);
 }
-function shelfSlot(state, figure, name, sub, onClick) {
-  return h(`button.shelf-slot.${state}`, { onClick },
+function shelfSlot(state, figure, name, sub, onClick, id = '') {
+  return h(`button.shelf-slot.${state}`, { onClick, 'data-id': id },
     h('div.stand', figure, h('i.contact')),
     h('div.tag', h('b', name), sub ? h('span', sub) : null));
 }
@@ -201,13 +201,37 @@ const mystery = (owned) => h(`div.mystery${owned ? '.owned' : ''}`, { html:
   (owned ? '' : '<text x="50" y="80" text-anchor="middle">?</text>') + '</svg>' });
 function modelSlot(m, onClick) {
   const built = eco.hasBuilt(m.id), owned = eco.owns(m.id);
-  if (built) return shelfSlot('built', h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name }), m.name, m.secretName, onClick);
+  if (built) return shelfSlot('built', h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name }), m.name, m.secretName, onClick, m.id);
   if (owned) return shelfSlot('owned', mystery(true), m.secretName, 'Ready to build', onClick);
   return shelfSlot('locked', mystery(false), '?', `${m.secretName.split(' ')[0]} #${m.number}`, onClick);
 }
 function projectSlot(p, onClick) {
   const cubes = new Map(Object.entries(p.cubes));
-  return shelfSlot('built', h('img.figure', { src: thumb(cubes, `p:${p.id}:${p.updated}`), alt: p.name }), p.name, `${cubes.size} cubes`, onClick);
+  return shelfSlot('built', h('img.figure', { src: thumb(cubes, `p:${p.id}`), alt: p.name }), p.name, `${cubes.size} cubes`, onClick, `p:${p.id}`);
+}
+
+// Check (Ben: "the 'card' is showing different cubes"): every shelf item on screen must have been
+// drawn from exactly the cubes and colours of its model (catalog data) or saved build (latest save).
+export function checkShelf() {
+  const st = load();
+  const problems = [];
+  const slots = [...document.querySelectorAll('.shelf-slot.built[data-id]')];
+  for (const el of slots) {
+    const id = el.dataset.id;
+    let cubes;
+    if (id.startsWith('p:')) {
+      const p = st.projects.find((q) => `p:${q.id}` === id);
+      if (!p) { problems.push(`${id}: no saved build`); continue; }
+      cubes = new Map(Object.entries(p.cubes));
+    } else {
+      const m = allModels().find((q) => q.id === id);
+      if (!m) { problems.push(`${id}: no such model`); continue; }
+      cubes = m.cubes;
+    }
+    const want = cubesHash(cubes), got = drawnFrom.get(id);
+    if (want !== got) problems.push(`${id}: picture drawn from ${got}, model is ${want}`);
+  }
+  return { checked: slots.length, ok: problems.length === 0, problems };
 }
 
 // ---------- Free build list ----------

@@ -3,7 +3,7 @@ import fontUrl from '@fontsource-variable/nunito/files/nunito-latin-wght-normal.
 import './style.css';
 import { BuildView } from './game/view.js';
 import { BuildScreen } from './ui/build-screen.js';
-import { homeScreen, capsulesScreen, shelfScreen, freeScreen } from './ui/screens.js';
+import { homeScreen, capsulesScreen, shelfScreen, freeScreen, checkShelf } from './ui/screens.js';
 import { revealSheet, renameSheet } from './ui/overlays.js';
 import { h } from './ui/dom.js';
 import { icons } from './ui/icons.js';
@@ -151,5 +151,5 @@ function openProject(p) {
   });
 }
 
-if (import.meta.env.DEV) window.__cc = { view, build, state, ctx, eco };
+if (import.meta.env.DEV) window.__cc = { view, build, state, ctx, eco, checkShelf };
 ctx.go('home');
