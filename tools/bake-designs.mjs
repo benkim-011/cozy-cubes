@@ -1,0 +1,44 @@
+// Bakes a Design Studio export into the game as the official model data.
+// Run: node tools/bake-designs.mjs "<path to cozy-cubes-designs-....json>"
+// Checks every design (known model, real colours, one connected piece, buildable to the end with taps),
+// then writes src/models/designs.json. Rebuild afterwards (npx vite build).
+import fs from 'fs';
+import { COLORS } from '../src/colors.js';
+import { SERIES } from '../src/models/catalog.js';
+import { checkDesign } from '../src/game/board.js';
+
+const file = process.argv[2];
+if (!file) {
+  console.error('usage: node tools/bake-designs.mjs <export.json>');
+  process.exit(2);
+}
+const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+if (json.format !== 1 || typeof json.designs !== 'object') throw new Error('Not a Cozy Cubes designs export');
+const known = new Set(SERIES.flatMap((s) => s.models.map((m) => m.id)));
+const out = {};
+let bad = 0;
+for (const [id, d] of Object.entries(json.designs)) {
+  if (!known.has(id)) {
+    console.log(`skip  ${id}: not a model in the catalog`);
+    continue;
+  }
+  const cubes = new Map(Object.entries(d.cubes || {}));
+  const wrong = [...cubes.values()].filter((c) => !COLORS[c]);
+  const res = checkDesign(cubes);
+  const problems = [...res.problems, ...(wrong.length ? [`unknown colours: ${[...new Set(wrong)].join(', ')}`] : [])];
+  const status = d.status === 'approved' ? 'approved' : 'draft';
+  if (problems.length) {
+    bad++;
+    console.log(`BAD   ${id}: ${problems.join('; ')}`);
+    continue;
+  }
+  out[id] = { status, cubes: Object.fromEntries([...cubes].sort()) };
+  console.log(`ok    ${id}: ${cubes.size} cubes, ${status}`);
+}
+if (bad) {
+  console.error(`${bad} design(s) have problems; nothing written.`);
+  process.exit(1);
+}
+const target = new URL('../src/models/designs.json', import.meta.url);
+fs.writeFileSync(target, JSON.stringify({ format: 1, note: `Baked from ${file.split(/[\\/]/).pop()} on ${new Date().toISOString().slice(0, 10)}`, designs: out }, null, 1) + '\n');
+console.log(`wrote src/models/designs.json (${Object.keys(out).length} designs)`);

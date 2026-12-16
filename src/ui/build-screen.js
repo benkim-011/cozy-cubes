@@ -61,6 +61,7 @@ export class BuildScreen {
 
   openPuzzle(model, savedKeys, hooks) {
     this.mode = 'puzzle';
+    this.paintMode = false;
     this.model = model;
     this.hooks = hooks;
     this.board = new PuzzleBoard(model.cubes, savedKeys);
@@ -85,6 +86,24 @@ export class BuildScreen {
     this.title.textContent = project.name;
     this.buildPalette(colors, true);
     this.select(colors.includes('blue') ? 'blue' : colors[0]);
+    this.paintMode = false;
+    if (hooks.studio) {
+      // Design Studio editor: add / erase like free build, plus Paint to recolour a cube.
+      const add = h('button.chip.on', { onClick: () => setMode(false) }, h('span.ico', { html: icons.plus }), 'Add');
+      const paint = h('button.chip', { onClick: () => setMode(true) }, h('span.ico', { html: icons.paint }), 'Paint');
+      const setMode = (on) => {
+        this.paintMode = on;
+        add.classList.toggle('on', !on);
+        paint.classList.toggle('on', on);
+        if (this.selected === 'erase' || !this.selected) this.select(colors[0]);
+        else this.select(this.selected);
+        this.say(on ? 'Tap a cube to give it the picked colour' : 'Tap any side to add a cube', 2200);
+      };
+      this.extra.replaceChildren(add, paint, h('span.chip.studio-tag', h('span.ico', { html: icons.edit }), 'Design Studio'));
+      this.refresh();
+      this.say('Editing the design. Changes save as a draft.', 2600);
+      return;
+    }
     this.extra.replaceChildren(
       h('button.chip', { onClick: () => hooks.rename && hooks.rename(this) }, h('span.ico', { html: icons.edit }), 'Rename'),
       h(`button.chip${project.onShelf ? '.on' : ''}`, { onClick: (e) => hooks.toggleShelf && hooks.toggleShelf(this, e.currentTarget) }, h('span.ico', { html: icons.star }), project.onShelf ? 'On shelf' : 'Put on shelf'),
@@ -133,6 +152,7 @@ export class BuildScreen {
   select(c) {
     this.selected = c;
     if (c === 'erase') this.view.setTool('erase');
+    else if (this.paintMode && c) this.view.setPaint(c);
     else this.view.setBrush(c);
     for (const [k, s] of this.slots) s.el.classList.toggle('sel', k === c);
     const s = c && this.slots.get(c);

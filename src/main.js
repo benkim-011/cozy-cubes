@@ -5,6 +5,10 @@ import { BuildView } from './game/view.js';
 import { BuildScreen } from './ui/build-screen.js';
 import { homeScreen, capsulesScreen, shelfScreen, freeScreen, checkShelf } from './ui/screens.js';
 import { revealSheet, renameSheet } from './ui/overlays.js';
+import { studioScreen } from './ui/studio.js';
+import { saveDraft } from './models/designs.js';
+import { COLORS } from './colors.js';
+import { cubesHash } from './game/thumbs.js';
 import { h } from './ui/dom.js';
 import { icons } from './ui/icons.js';
 import * as save from './meta/save.js';
@@ -34,7 +38,7 @@ function show(el) {
   else app.append(el);
 }
 
-const SCREENS = { home: homeScreen, capsules: capsulesScreen, shelf: shelfScreen, free: freeScreen };
+const SCREENS = { home: homeScreen, capsules: capsulesScreen, shelf: shelfScreen, free: freeScreen, studio: studioScreen };
 const ctx = {
   go(name, arg) {
     show(SCREENS[name](ctx, arg));
@@ -43,6 +47,7 @@ const ctx = {
   viewModel,
   openProject,
   newProject,
+  editDesign,
 };
 
 function setCoins(bump) {
@@ -60,6 +65,14 @@ function openModel(m) {
   const firstTime = !eco.hasBuilt(m.id);
   build.setRevealing(false);
   setCoins(false);
+  // If the design was changed in the Studio since this model was started, start it fresh.
+  state.progressDesign = state.progressDesign || {};
+  const fp = cubesHash(m.cubes);
+  if (state.progressDesign[m.id] !== fp) {
+    delete state.progress[m.id];
+    state.progressDesign[m.id] = fp;
+    save.save();
+  }
   build.openPuzzle(m, state.progress[m.id] || [], {
     onProgress: (keys) => {
       state.progress[m.id] = keys;
@@ -151,5 +164,28 @@ function openProject(p) {
   });
 }
 
+// ---------- Design Studio ----------
+
+function editDesign(m) {
+  show(build);
+  build.coinPill.replaceChildren();
+  build.setRevealing(false);
+  let t = null, latest = null;
+  const flush = () => latest && saveDraft(m.id, latest);
+  build.openFree({ id: m.id, name: m.name, cubes: new Map(m.cubes) }, Object.keys(COLORS), {
+    studio: true,
+    onChange: (cubes) => {
+      latest = new Map(cubes);
+      clearTimeout(t);
+      t = setTimeout(flush, 300);
+    },
+    onExit: () => {
+      clearTimeout(t);
+      flush();
+      ctx.go('studio');
+    },
+  });
+}
+
 if (import.meta.env.DEV) window.__cc = { view, build, state, ctx, eco, checkShelf };
-ctx.go('home');
+ctx.go(new URLSearchParams(location.search).get('studio') === '1' ? 'studio' : 'home');

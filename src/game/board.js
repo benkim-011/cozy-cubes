@@ -135,9 +135,44 @@ export class FreeBoard {
     this.cubes.set(to, color);
     return { hidden: [], done: false };
   }
+  recolor(k, color) {
+    if (!this.cubes.has(k) || this.cubes.get(k) === color) return false;
+    this.cubes.set(k, color);
+    return true;
+  }
   remove(k) {
     if (this.cubes.size <= 1 || !this.cubes.has(k)) return false;
     this.cubes.delete(k);
     return true;
   }
+}
+
+// Design Studio check: can this design be played start to finish with the tap rules?
+// It must be one connected piece and solvable (the same play-through as tools/check-solvable.mjs).
+export function checkDesign(cubes) {
+  const problems = [];
+  if (cubes.size < 2) problems.push('needs at least 2 cubes');
+  else {
+    const first = cubes.keys().next().value;
+    const seen = new Set([first]);
+    const stack = [first];
+    while (stack.length) {
+      const k = stack.pop();
+      for (const d of DIRS) {
+        const n = add(k, d);
+        if (cubes.has(n) && !seen.has(n)) (seen.add(n), stack.push(n));
+      }
+    }
+    if (seen.size !== cubes.size) problems.push(`${cubes.size - seen.size} cube(s) are floating, not touching the rest`);
+    else {
+      const b = new PuzzleBoard(cubes);
+      while (!b.isDone()) {
+        const t = b.targets()[0];
+        if (!t) break;
+        b.place(t.to, t.color);
+      }
+      if (!b.isDone()) problems.push('it cannot be built to the end with taps');
+    }
+  }
+  return { ok: problems.length === 0, problems };
 }

@@ -1,0 +1,80 @@
+// Design data and approval status (Design Studio).
+// Three layers, later wins:
+//   1. the placeholder models built in code (catalog.js) - always Draft
+//   2. official designs baked into the game (designs.json, from a Studio export via tools/bake-designs.mjs)
+//   3. edits and approvals made in the Studio on this device (localStorage, survives "Reset progress")
+// Only Approved designs reach players (capsules, shelf collection).
+import baked from './designs.json' with { type: 'json' };
+
+const KEY = 'cozycubes.designs';
+export const DRAFT = 'draft';
+export const APPROVED = 'approved';
+
+let local = null;
+function store() {
+  if (local) return local;
+  try {
+    local = JSON.parse(localStorage.getItem(KEY) || '{}');
+  } catch {
+    local = {};
+  }
+  local.designs = local.designs || {};
+  return local;
+}
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(store()));
+  } catch (e) {
+    console.warn('Could not save designs', e);
+  }
+  listeners.forEach((fn) => fn());
+}
+const listeners = new Set();
+export const onDesignsChange = (fn) => listeners.add(fn);
+
+const toMap = (obj) => new Map(Object.entries(obj));
+
+// What a design is right now: { cubes: Map|null (null = use the code placeholder), status, edited, official }
+export function designOf(id) {
+  const b = baked.designs[id];
+  const l = store().designs[id];
+  const cubes = l && l.cubes ? toMap(l.cubes) : b && b.cubes ? toMap(b.cubes) : null;
+  const status = (l && l.status) || (b && b.status) || DRAFT;
+  return { cubes, status, edited: !!l, official: b ? 'baked' : 'placeholder' };
+}
+
+export function officialCubes(id) {
+  const b = baked.designs[id];
+  return b && b.cubes ? toMap(b.cubes) : null;
+}
+
+function entry(id) {
+  const d = store().designs;
+  return (d[id] = d[id] || {});
+}
+
+// Save edited cubes as this design's draft. Any edit puts an approved design back to Draft.
+export function saveDraft(id, cubes) {
+  const e = entry(id);
+  e.cubes = Object.fromEntries(cubes);
+  e.status = DRAFT;
+  persist();
+}
+export function setStatus(id, status) {
+  entry(id).status = status;
+  persist();
+}
+// Throw away this device's edits and status for a design (back to the official version).
+export function revert(id) {
+  delete store().designs[id];
+  persist();
+}
+// Load a Studio export: every design in it becomes this device's version.
+export function importDesigns(json) {
+  if (!json || json.format !== 1 || typeof json.designs !== 'object') throw new Error('Not a Cozy Cubes designs file');
+  for (const [id, d] of Object.entries(json.designs)) {
+    if (!d || typeof d.cubes !== 'object') continue;
+    store().designs[id] = { cubes: d.cubes, status: d.status === APPROVED ? APPROVED : DRAFT };
+  }
+  persist();
+}

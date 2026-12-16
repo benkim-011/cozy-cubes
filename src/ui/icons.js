@@ -23,5 +23,8 @@ export const icons = {
   mute: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 5M22 9l-5 5"/>'),
   play: svg('<path d="M7 4l13 8-13 8z"/>'),
   edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+  download: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+  upload: svg('<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>'),
+  paint: svg('<path d="M4 15l7-7 5 5-7 7H4z"/><path d="M14 6l2-2 4 4-2 2"/><path d="M19 15s2 2.4 2 3.5a2 2 0 01-4 0c0-1.1 2-3.5 2-3.5z"/>'),
   home: svg('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>'),
 };

@@ -141,6 +141,10 @@ export class BuildView {
     mesh.add(new THREE.LineSegments(this.ghostEdges, lm));
     return mesh;
   }
+  paintMat(c) {
+    this.paintMats = this.paintMats || {};
+    return this.paintMats[c] || (this.paintMats[c] = new THREE.MeshBasicMaterial({ color: COLORS[c].hex, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }));
+  }
   ghostMat(c) {
     return this.ghostMats[c] || (this.ghostMats[c] = plastic(COLORS[c].hex, { transparent: true, opacity: GHOST_OPACITY, depthWrite: false, clearcoat: 0.25, roughness: 0.5 }));
   }
@@ -284,6 +288,11 @@ export class BuildView {
   setTool(tool) {
     this.tool = tool;
     if (tool === 'erase') this.brush = null;
+  }
+  // Design Studio: paint = tap a cube to give it the current colour (keeps the brush).
+  setPaint(color) {
+    this.brush = color;
+    this.tool = 'paint';
   }
   setDimmed(color, dim) {
     const m = this.hudCubes.get(color);
@@ -485,9 +494,12 @@ export class BuildView {
 
   aimAt(x, y) {
     const erase = this.tool === 'erase';
-    const mesh = erase ? new THREE.Mesh(this.eraseGeo, this.eraseMat) : this.ghostMesh(this.brush);
+    const paint = this.tool === 'paint';
+    const mesh = erase ? new THREE.Mesh(this.eraseGeo, this.eraseMat)
+      : paint ? new THREE.Mesh(this.eraseGeo, this.paintMat(this.brush))
+      : this.ghostMesh(this.brush);
     this.scene.add(mesh);
-    this.held = { color: this.brush, erase, mesh, sx: x, sy: y, snap: null, tap: true };
+    this.held = { color: this.brush, erase, paint, mesh, sx: x, sy: y, snap: null, tap: true };
     this.findSnap();
     mesh.visible = !!this.held.snap;
     if (this.held.snap) mesh.position.copy(this.snapPoint(this.held.snap));
@@ -518,6 +530,10 @@ export class BuildView {
           h.snap = this.board.cubes.size > 1 ? { to: from } : null;
           return;
         }
+        if (h.paint) {
+          h.snap = this.board.cubes.get(from) !== h.color ? { to: from } : null;
+          return;
+        }
         if (this.mode === 'free') {
           const [x, y, z] = unkey(from);
           const to = key(x + dir[0], y + dir[1], z + dir[2]);
@@ -530,7 +546,7 @@ export class BuildView {
           return;
         }
       }
-      if (this.mode === 'free' || h.erase) {
+      if (this.mode === 'free' || h.erase || h.paint) {
         h.snap = null;
         return;
       }
@@ -564,6 +580,17 @@ export class BuildView {
   letGo() {
     const h = this.held;
     if (!h) return;
+    if (h.paint) {
+      if (h.snap && this.board.recolor(h.snap.to, h.color)) {
+        const m = this.meshes.get(h.snap.to);
+        m.material = this.mat(h.color);
+        this.growing.push({ m, t: GROW_MS * 0.8 }); // a quick little pop so the change is noticed
+        fx.landSnap();
+        this.emit('change');
+      }
+      this.dropHeld();
+      return;
+    }
     if (h.erase) {
       if (h.snap && this.board.remove(h.snap.to)) {
         const m = this.meshes.get(h.snap.to);

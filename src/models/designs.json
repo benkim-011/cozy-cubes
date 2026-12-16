@@ -1,0 +1,5 @@
+{
+  "format": 1,
+  "note": "Official model designs, baked in from a Design Studio export (tools/bake-designs.mjs). Empty = use the placeholder models in catalog.js, all as Draft.",
+  "designs": {}
+}

@@ -2,6 +2,7 @@
 // These are stand-ins until Ben approves real designs through the design agent.
 // Each model is built in code so it is easy to tweak.
 import { Voxels } from './voxel.js';
+import { designOf, onDesignsChange, APPROVED } from './designs.js';
 
 // ---------- Critter series ----------
 
@@ -182,18 +183,41 @@ export const SERIES = [
 export const STARTER_COLORS = { name: 'Starter colours', colors: ['white', 'black', 'red', 'orange', 'yellow', 'green', 'blue', 'brown'] };
 
 // Build every model once and attach its cube map, piece count, size and secret number.
+// The cubes come from the Design Studio data when there is any (designs.js), else the placeholder code.
 const cache = new Map();
+onDesignsChange(() => cache.clear());
+
+// Size tier from the piece count; a count between tiers goes to the nearest one.
+export function sizeFor(n) {
+  let best = 'S', bestD = Infinity;
+  for (const [k, r] of Object.entries(SIZES)) {
+    const d = n < r.min ? r.min - n : n > r.max ? n - r.max : 0;
+    if (d < bestD) (best = k), (bestD = d);
+  }
+  return best;
+}
+
+export function placeholderCubes(id) {
+  for (const s of SERIES) for (const m of s.models) if (m.id === id) return m.build().normalised();
+  return null;
+}
+
 export function allModels() {
   if (cache.size) return [...cache.values()];
   for (const s of SERIES) {
     s.models.forEach((m, i) => {
-      const cubes = m.build().normalised();
+      const d = designOf(m.id);
+      const cubes = d.cubes || m.build().normalised();
       const n = cubes.size;
-      const size = Object.keys(SIZES).find((k) => n >= SIZES[k].min && n <= SIZES[k].max) || '?';
-      cache.set(m.id, { ...m, series: s.id, seriesName: s.name, number: i + 1, secretName: `${s.name} ${i + 1}`, cubes, pieces: n, size });
+      cache.set(m.id, {
+        ...m, series: s.id, seriesName: s.name, number: i + 1, secretName: `${s.name} ${i + 1}`,
+        cubes, pieces: n, size: sizeFor(n), status: d.status, approved: d.status === APPROVED, edited: d.edited,
+      });
     });
   }
   return [...cache.values()];
 }
 export const getModel = (id) => (allModels(), cache.get(id));
 export const getSeries = (id) => SERIES.find((s) => s.id === id);
+// What players get: only designs Ben has approved in the Design Studio.
+export const liveModels = () => allModels().filter((m) => m.approved);

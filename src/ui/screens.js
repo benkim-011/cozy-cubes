@@ -6,13 +6,14 @@ import { coinPill, dustPill, topBar, coinTag, dustTag, modelCard, swatches, caps
 import { openCapsuleOverlay, confirmSheet } from './overlays.js';
 import * as eco from '../meta/economy.js';
 import { load, save, reset } from '../meta/save.js';
-import { allModels, SERIES, SIZES } from '../models/catalog.js';
+import { allModels, liveModels, SERIES, SIZES } from '../models/catalog.js';
 import { thumb, cubesHash, drawnFrom } from '../game/thumbs.js';
 import * as fx from '../game/fx.js';
 
 // ---------- Home ----------
 export function homeScreen(ctx) {
   const st = load();
+  eco.ensureStarter(); // a design may have just been approved in the Studio
   const next = eco.nextModel();
   const sound = iconBtn(st.muted ? icons.mute : icons.sound, 'Sound', () => {
     st.muted = !st.muted;
@@ -32,6 +33,14 @@ export function homeScreen(ctx) {
         h('div.hero-meta', `${next.pieces} pieces · ${SIZES[next.size].name}`),
         placed > 1 && h('div.progress', h('i', { style: { width: `${(100 * placed) / next.pieces}%` } })),
         h('button.btn-main', { onClick: () => ctx.openModel(next) }, h('span.ico', { html: icons.play }), placed > 1 ? 'Continue' : 'Build')));
+  } else if (!liveModels().length) {
+    hero = h('div.card.hero.empty',
+      h('div.hero-pic', capsuleArt('S')),
+      h('div.hero-body',
+        h('div.kicker', 'Coming soon'),
+        h('div.hero-name', 'New models on the way'),
+        h('div.hero-meta', 'No designs are approved yet. Approve them in the Design Studio.'),
+        h('button.btn-main', { onClick: () => ctx.go('studio') }, h('span.ico', { html: icons.edit }), 'Design Studio')));
   } else {
     hero = h('div.card.hero.empty',
       h('div.hero-pic', capsuleArt('S')),
@@ -42,12 +51,13 @@ export function homeScreen(ctx) {
         h('button.btn-main', { onClick: () => ctx.go('capsules') }, h('span.ico', { html: icons.capsule }), 'Capsules')));
   }
 
-  const daily = eco.dailyReady() && h('button.card.daily', { onClick: () => ctx.go('capsules') },
+  const dailySeries = SERIES.find((x) => eco.capsuleAvailable(x.id, 'S')); // only if a free capsule can really be opened
+  const daily = eco.dailyReady() && dailySeries && h('button.card.daily', { onClick: () => ctx.go('capsules', dailySeries.id) },
     h('span.daily-ico', { html: icons.gift }),
     h('div', h('div.daily-title', 'Free capsule today!'), h('div.daily-sub', 'One free Small capsule every day')),
     h('span.daily-go', { html: icons.back }));
 
-  const toBuild = allModels().filter((m) => eco.owns(m.id) && !eco.hasBuilt(m.id) && m !== next);
+  const toBuild = liveModels().filter((m) => eco.owns(m.id) && !eco.hasBuilt(m.id) && m !== next);
 
   return h('div.screen.scroll-screen',
     h('div.wrap',
@@ -61,6 +71,7 @@ export function homeScreen(ctx) {
         navCard(icons.build, 'Free build', 'Make anything', () => ctx.go('free'))),
       toBuild.length > 0 && h('div.section-title', 'Also ready to build'),
       toBuild.length > 0 && h('div.model-grid', toBuild.map((m) => modelCard(m, () => ctx.openModel(m)))),
+      h('button.reset-link.studio-link', { onClick: () => ctx.go('studio') }, 'Design Studio'),
       h('button.reset-link', {
         onClick: () => confirmSheet('Start over?', 'This clears all coins, models and builds on this device.', 'Start over', () => {
           reset();
@@ -79,7 +90,7 @@ export function capsulesScreen(ctx, seriesId = SERIES[0].id) {
   const stats = eco.seriesStats(seriesId);
   const tabs = h('div.tabs', SERIES.map((x) => {
     const s = eco.seriesStats(x.id);
-    return h(`button.tab${x.id === seriesId ? '.on' : ''}`, { onClick: () => ctx.go('capsules', x.id) }, x.name, h('span.tab-count', `${s.owned}/${s.total}`));
+    return h(`button.tab${x.id === seriesId ? '.on' : ''}`, { onClick: () => ctx.go('capsules', x.id) }, x.name, h('span.tab-count', s.live ? `${s.owned}/${s.live}` : 'soon'));
   }));
 
   const open = (size, free) => {
@@ -91,7 +102,10 @@ export function capsulesScreen(ctx, seriesId = SERIES[0].id) {
     });
   };
 
-  const daily = eco.dailyReady()
+  const dailyOk = eco.capsuleAvailable(seriesId, 'S');
+  const daily = !dailyOk
+    ? h('div.card.daily.done', h('span.daily-ico', { html: icons.gift }), h('div', h('div.daily-title', 'Free daily capsule'), h('div.daily-sub', `Coming soon for ${series.name}`)))
+    : eco.dailyReady()
     ? h('div.card.daily.daily-capsule',
         h('span.daily-ico', { html: icons.gift }),
         h('div', h('div.daily-title', 'Free daily capsule'), h('div.daily-sub', `A Small ${series.name} capsule, on the house`)),
@@ -99,18 +113,20 @@ export function capsulesScreen(ctx, seriesId = SERIES[0].id) {
     : h('div.card.daily.done', h('span.daily-ico', { html: icons.check }), h('div', h('div.daily-title', 'Daily capsule claimed'), h('div.daily-sub', 'Come back tomorrow for another free one')));
 
   const cards = Object.entries(eco.CAPSULES).map(([size, c]) => {
-    const inSize = allModels().filter((m) => m.series === seriesId && m.size === size);
+    const inSize = eco.capsulePool(seriesId, size); // approved designs only
     const have = inSize.filter((m) => eco.owns(m.id)).length;
-    return h('div.card.capsule-card',
+    const soon = !inSize.length;
+    return h(`div.card.capsule-card${soon ? '.soon' : ''}`,
       capsuleArt(size),
       h('div.cap-info',
         h('div.cap-name', `${c.name} capsule`),
         h('div.cap-meta', `${SIZES[size].min}–${SIZES[size].max} pieces`),
-        h('div.cap-meta', have === inSize.length ? `All ${inSize.length} collected · duplicates give dust` : `${have}/${inSize.length} collected`)),
-      h('button.btn-main.small', { disabled: !eco.canAfford(size) || null, onClick: () => open(size, false) }, coinTag(c.price)));
+        h('div.cap-meta', soon ? 'Coming soon' : have === inSize.length ? `All ${inSize.length} collected · duplicates give dust` : `${have}/${inSize.length} collected`)),
+      soon ? h('span.badge.soon-badge', 'Soon')
+        : h('button.btn-main.small', { disabled: !eco.canAfford(size) || null, onClick: () => open(size, false) }, coinTag(c.price)));
   });
 
-  const missing = allModels().filter((m) => m.series === seriesId && !eco.owns(m.id));
+  const missing = liveModels().filter((m) => m.series === seriesId && !eco.owns(m.id));
   const dustBox = h('div.card.dust-box',
     h('div.dust-head', h('span.ico.dust-ico', { html: icons.dust }), h('div', h('div.cap-name', 'Dust'), h('div.cap-meta', 'Duplicates turn into dust. Swap dust for a model you are missing.'))),
     missing.length
@@ -127,13 +143,14 @@ export function capsulesScreen(ctx, seriesId = SERIES[0].id) {
               },
             }, dustTag(cost)));
         })
-      : h('div.cap-meta.center', `You have every ${series.name} model.`));
+      : h('div.cap-meta.center', stats.live ? `You have every ${series.name} model so far.` : `${series.name} models are coming soon.`));
 
   return h('div.screen.scroll-screen',
     h('div.wrap',
       topBar('Capsules', () => ctx.go('home'), coinPill(), dustPill()),
       tabs,
       h('div.set-line', `${series.name} set: ${stats.built}/${stats.total} built`, stats.done ? h('span.badge', 'Complete') : null),
+      stats.live < stats.total && h('div.fine.soon-note', stats.live ? `${stats.total - stats.live} more ${series.name} models coming soon` : `${series.name} capsules are coming soon`),
       daily,
       cards,
       dustBox,
@@ -200,6 +217,7 @@ const mystery = (owned) => h(`div.mystery${owned ? '.owned' : ''}`, { html:
   '<svg viewBox="0 0 100 100" aria-hidden="true"><path class="t" d="M50 8 88 28 50 48 12 28Z"/><path class="l" d="M12 28 50 48v44L12 72Z"/><path class="r" d="M88 28 50 48v44l38-20Z"/>' +
   (owned ? '' : '<text x="50" y="80" text-anchor="middle">?</text>') + '</svg>' });
 function modelSlot(m, onClick) {
+  if (!m.approved) return shelfSlot('locked.soon', mystery(false), 'Coming soon', `${m.secretName.split(' ')[0]} #${m.number}`, null);
   const built = eco.hasBuilt(m.id), owned = eco.owns(m.id);
   if (built) return shelfSlot('built', h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name }), m.name, m.secretName, onClick, m.id);
   if (owned) return shelfSlot('owned', mystery(true), m.secretName, 'Ready to build', onClick);

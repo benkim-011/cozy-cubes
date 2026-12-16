@@ -1,5 +1,5 @@
 // Coins, capsules, dust and sets. Soft currency only: nothing here ever uses real money.
-import { allModels, getModel, getSeries, SERIES, SIZES, STARTER_COLORS } from '../models/catalog.js';
+import { allModels, liveModels, getModel, getSeries, SERIES, SIZES, STARTER_COLORS } from '../models/catalog.js';
 import { load, save, today } from './save.js';
 
 // Starting numbers from the spec; easy to tune here.
@@ -17,13 +17,22 @@ export const STARTER_MODEL = 'duck';
 
 const s = () => load();
 
+// The free first model. Only approved designs reach players (Design Studio): if the duck isn't
+// approved, the first approved Small model is given instead; with none approved, nothing yet.
 export function ensureStarter() {
   const st = s();
-  if (!Object.keys(st.owned).length) {
-    st.owned[STARTER_MODEL] = true;
+  const live = liveModels();
+  if (live.some((m) => st.owned[m.id])) return;
+  const pick = live.find((m) => m.id === STARTER_MODEL) || live.find((m) => m.size === 'S') || live[0];
+  if (pick) {
+    st.owned[pick.id] = true;
     save();
   }
 }
+
+// Approved models in one series and size: what a capsule can hold.
+export const capsulePool = (seriesId, size) => liveModels().filter((m) => m.series === seriesId && m.size === size);
+export const capsuleAvailable = (seriesId, size) => capsulePool(seriesId, size).length > 0;
 
 export const coins = () => s().coins;
 export const dust = () => s().dust;
@@ -43,6 +52,8 @@ export function canAfford(size) {
 // Open a capsule from one series. free = the daily capsule (always Small).
 export function openCapsule(seriesId, size, free = false) {
   const st = s();
+  const pool = capsulePool(seriesId, size);
+  if (!pool.length) return null; // "coming soon": no approved designs of this size yet
   if (free) {
     if (!dailyReady()) return null;
     st.lastDaily = today();
@@ -50,7 +61,6 @@ export function openCapsule(seriesId, size, free = false) {
     if (!canAfford(size)) return null;
     st.coins -= CAPSULES[size].price;
   }
-  const pool = allModels().filter((m) => m.series === seriesId && m.size === size);
   const model = pool[Math.floor(Math.random() * pool.length)];
   let result;
   if (st.owned[model.id]) {
@@ -70,7 +80,7 @@ export function makeWithDust(modelId) {
   const st = s();
   const m = getModel(modelId);
   const cost = DUST_TO_MAKE[m.size];
-  if (st.owned[modelId] || st.dust < cost) return false;
+  if (!m.approved || st.owned[modelId] || st.dust < cost) return false;
   st.dust -= cost;
   st.owned[modelId] = true;
   save();
@@ -101,7 +111,8 @@ export function finishModel(modelId) {
 
 export function seriesStats(seriesId) {
   const ms = allModels().filter((m) => m.series === seriesId);
-  return { total: ms.length, owned: ms.filter((m) => owns(m.id)).length, built: ms.filter((m) => hasBuilt(m.id)).length, done: !!s().setsDone[seriesId] };
+  const live = ms.filter((m) => m.approved);
+  return { total: ms.length, live: live.length, owned: live.filter((m) => owns(m.id)).length, built: live.filter((m) => hasBuilt(m.id)).length, done: !!s().setsDone[seriesId] };
 }
 
 // Colour sets the player can use in free build.
@@ -116,7 +127,7 @@ export const ownedColors = () => colorSets().filter((c) => c.unlocked).flatMap((
 // The model to suggest next: one in progress, else an owned one not built yet.
 export function nextModel() {
   const st = s();
-  const ms = allModels();
+  const ms = liveModels();
   return ms.find((m) => st.owned[m.id] && !st.built[m.id] && (st.progress[m.id] || []).length) || ms.find((m) => st.owned[m.id] && !st.built[m.id]) || null;
 }
 
