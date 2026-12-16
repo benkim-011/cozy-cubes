@@ -12,65 +12,72 @@ const add = (k, d) => {
   return key(x + d[0], y + d[1], z + d[2]);
 };
 
-// Cubes that can never be seen from outside: no face touches open air.
-function findHidden(cubes) {
-  const pts = [...cubes.keys()].map(unkey);
-  const lo = [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i])) - 1);
-  const hi = [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])) + 1);
-  const air = new Set([key(...lo)]);
-  const stack = [lo];
-  while (stack.length) {
-    const p = stack.pop();
-    for (const d of DIRS) {
-      const q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
-      if (q.some((v, i) => v < lo[i] || v > hi[i])) continue;
-      const k = key(...q);
-      if (air.has(k) || cubes.has(k)) continue;
-      air.add(k);
-      stack.push(q);
-    }
-  }
-  const hidden = new Set();
-  for (const k of cubes.keys()) if (!DIRS.some((d) => air.has(add(k, d)))) hidden.add(k);
-  return hidden;
-}
-
 export class PuzzleBoard {
+  // Rules ported 1:1 from the original 009 build (FP / eh / Kf / GP / OP).
   constructor(cubes, placedKeys = []) {
     this.cubes = cubes; // Map key -> colour
-    this.hidden = findHidden(cubes);
+    // "Inside" cubes: all six neighbours are part of the model (original FP: e.inside).
+    this.inside = new Set([...cubes.keys()].filter((k) => DIRS.every((d) => cubes.has(add(k, d)))));
     this.start = this.pickStart();
     this.placed = new Set([this.start, ...placedKeys.filter((k) => cubes.has(k))]);
-    if (!this.targets().length) this.fillHidden(true); // an old save that stopped right before the end
+    this.fillInside(); // original FP calls eh() straight away
   }
-  // The first cube: bottom layer, closest to the middle.
+  // The first cube: bottom layer, closest to the middle (the original stored a start cube per figure).
   pickStart() {
     let best = null, bestScore = Infinity;
     for (const k of this.cubes.keys()) {
-      if (this.hidden.has(k)) continue;
+      if (this.inside.has(k)) continue;
       const [x, y, z] = unkey(k);
       const s = y * 1000 + x * x + z * z;
       if (s < bestScore) (bestScore = s), (best = k);
     }
     return best;
   }
-  // Hidden cubes join one layer per tap: those touching a placed cube right now.
-  // This way they grow in next to the cube you just placed, where you can see them,
-  // instead of the whole inside filling at once. If nothing is left to tap, the rest fill in.
-  fillHidden(all = false) {
+  // Original eh(): inside cubes join as soon as they touch a placed cube, repeating until nothing changes.
+  fillInside() {
     const added = [];
-    do {
-      const wave = [];
-      for (const k of this.hidden) {
-        if (!this.placed.has(k) && DIRS.some((d) => this.placed.has(add(k, d)))) wave.push(k);
+    let again = true;
+    while (again) {
+      again = false;
+      for (const k of this.inside) {
+        if (this.placed.has(k)) continue;
+        if (DIRS.some((d) => this.placed.has(add(k, d)))) {
+          this.placed.add(k);
+          added.push(k);
+          again = true;
+        }
       }
-      if (!wave.length) break;
-      wave.forEach((k) => this.placed.add(k));
-      added.push(...wave);
-    } while (all);
+    }
     return added;
   }
-  // Every target square: a face of a placed cube with an unplaced model cube behind it.
+  // Original OP(): cubes now sealed off from the outside air by placed cubes fill in too.
+  fillSealed() {
+    const pts = [...this.cubes.keys()].map(unkey);
+    const lo = [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i])) - 1);
+    const hi = [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])) + 1);
+    const air = new Set([key(...lo)]);
+    const stack = [lo];
+    while (stack.length) {
+      const p = stack.pop();
+      for (const d of DIRS) {
+        const q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
+        if (q.some((v, i) => v < lo[i] || v > hi[i])) continue;
+        const k = key(...q);
+        if (air.has(k) || this.placed.has(k)) continue;
+        air.add(k);
+        stack.push(q);
+      }
+    }
+    const added = [];
+    for (const k of this.cubes.keys()) {
+      if (!this.placed.has(k) && !air.has(k)) {
+        this.placed.add(k);
+        added.push(k);
+      }
+    }
+    return added;
+  }
+  // Every target square (original Kf): a face of a placed cube with an unplaced model cube behind it.
   targets() {
     const out = [];
     for (const from of this.placed) {
@@ -81,17 +88,14 @@ export class PuzzleBoard {
     }
     return out;
   }
-  targetsFrom(fromKey) {
-    return this.targets().filter((t) => t.from === fromKey);
-  }
   canPlace(to, color) {
     return this.cubes.has(to) && !this.placed.has(to) && this.cubes.get(to) === color && DIRS.some((d) => this.placed.has(add(to, d)));
   }
+  // Original GP(): place, then auto = [...eh(), ...OP()].
   place(to, color) {
     if (!this.canPlace(to, color)) return null;
     this.placed.add(to);
-    const hidden = this.fillHidden();
-    if (!this.targets().length) hidden.push(...this.fillHidden(true));
+    const hidden = [...this.fillInside(), ...this.fillSealed()];
     return { hidden, done: this.isDone() };
   }
   isDone() {

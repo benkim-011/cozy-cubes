@@ -21,6 +21,8 @@ const view = new BuildView(document.getElementById('stage'));
 const build = new BuildScreen(view);
 const state = save.load();
 fx.setMuted(state.muted);
+// Load the snap sounds on the first touch (browsers only allow audio after one).
+addEventListener('pointerdown', () => fx.preloadSounds(), { once: true });
 eco.ensureStarter();
 let current = null;
 

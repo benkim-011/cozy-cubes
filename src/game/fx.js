@@ -1,4 +1,12 @@
-// Small feel effects made in code: snap sounds, haptic ticks and confetti.
+// Small feel effects: snap sounds, haptic ticks and confetti.
+// The three snap sounds are the original 009 recordings (tools/extract-snaps.mjs), played the same way:
+// one picked at random, at full volume, with the speed nudged up to 3% either way (original kP / UP = 0.03).
+import snap1 from '../assets/snap-1.wav?url';
+import snap2 from '../assets/snap-2.wav?url';
+import snap3 from '../assets/snap-3.wav?url';
+const SNAP_URLS = [snap1, snap2, snap3];
+const SNAP_RATE_JITTER = 0.03; // original UP
+let snapBuffers = null;
 
 let ctx = null;
 let muted = false;
@@ -15,7 +23,37 @@ function audio() {
   return ctx;
 }
 
-// A soft wooden "tok". pitch varies a little so repeated taps don't sound robotic.
+async function loadSnaps(a) {
+  snapBuffers = [];
+  for (const u of SNAP_URLS) {
+    try {
+      const r = await fetch(u);
+      snapBuffers.push(await a.decodeAudioData(await r.arrayBuffer()));
+    } catch (e) {
+      console.warn('snap sound failed to load', e);
+    }
+  }
+}
+export function preloadSounds() {
+  const a = audio();
+  if (a && !snapBuffers) loadSnaps(a);
+}
+
+// The cube-landing snap (original letGo -> land -> sound.play(kP())).
+export function landSnap() {
+  if (muted) return;
+  const a = audio();
+  if (!a) return;
+  if (!snapBuffers) return loadSnaps(a);
+  if (!snapBuffers.length) return;
+  const src = a.createBufferSource();
+  src.buffer = snapBuffers[Math.floor(Math.random() * snapBuffers.length)];
+  src.playbackRate.value = 1 + (Math.random() * 2 - 1) * SNAP_RATE_JITTER;
+  src.connect(a.destination);
+  src.start();
+}
+
+// A soft synth "tok", used only for free-build erasing (not in the original).
 export function snap(pitch = 1) {
   if (muted) return;
   const a = audio();

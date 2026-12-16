@@ -12,6 +12,6 @@ for (const m of allModels()) {
   }
   const ok = b.isDone();
   if (!ok) bad++;
-  console.log(`${ok ? 'ok   ' : 'STUCK'} ${m.name}: ${m.pieces} pieces (${m.size}), ${steps} taps, ${b.hidden.size} hidden, colours ${b.colors().join(' ')}${ok ? '' : ' placed ' + b.placed.size}`);
+  console.log(`${ok ? 'ok   ' : 'STUCK'} ${m.name}: ${m.pieces} pieces (${m.size}), ${steps} taps, ${b.inside.size} inside, colours ${b.colors().join(' ')}${ok ? '' : ' placed ' + b.placed.size}`);
 }
 process.exit(bad ? 1 : 0);

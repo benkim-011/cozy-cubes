@@ -1,90 +1,110 @@
-// The 3D build view: draws the model, the target squares and the palette cubes,
-// and turns touches into "turn the model", "zoom" and "place a cube".
+// The 3D build view. The interaction is ported 1:1 from the original 009 build
+// (builds/009-cozy-cubes.html, game object "i7"): same camera, lights, cube size, target squares,
+// tap/drag handling, trackball turning, thrown cubes, growing inside cubes and spreading squares.
+// Each constant names the original minified constant it came from.
+// New in v2: the sky-blue look, the floating palette cubes, free build and the menus around it.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
-import { DIRS } from './board.js';
 import * as fx from './fx.js';
 
-const TAP_SLOP = 9; // pixels a finger may wander and still count as a tap
-const THROW_MS = 340;
-const SPREAD_MS = 200;
-const HIDDEN_GROW_MS = 520;
-
-const easeOutBack = (t) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
-const easeOut = (t) => 1 - (1 - t) ** 3;
-
-function roundedRect(size, r) {
-  const s = new THREE.Shape();
-  const h = size / 2;
-  s.moveTo(-h + r, -h);
-  s.lineTo(h - r, -h);
-  s.quadraticCurveTo(h, -h, h, -h + r);
-  s.lineTo(h, h - r);
-  s.quadraticCurveTo(h, h, h - r, h);
-  s.lineTo(-h + r, h);
-  s.quadraticCurveTo(-h, h, -h, h - r);
-  s.lineTo(-h, -h + r);
-  s.quadraticCurveTo(-h, -h, -h + r, -h);
-  return new THREE.ShapeGeometry(s, 4);
-}
+// ---- constants from the original ----
+const CAM_POS = new THREE.Vector3(0, 2.2, 20); // n7: camera position at zoom 1
+const CAM_LOOK = new THREE.Vector3(0, -1.2, 0); // r7: camera look-at point at zoom 1
+const CAM_FOV = 38; // camera = new PerspectiveCamera(38, ...)
+const ZOOM_MIN = 0.45; // t7
+const ZOOM_MAX = 1.7; // e7, times the model's fit
+const FIT_SIZE = 4.8; // fit = max(1, biggest side / 4.8)
+const WHEEL_ZOOM = 0.0012; // wheel: zoom *= exp(deltaY * 0.0012)
+const DRAG_SLOP = 14; // Wf: pixels before a press becomes a drag
+const TAP_SNAP_PX = 70; // VP: a tap snaps to a matching square within 70px
+const CARRY_SNAP_PX = 40; // ZP: a carried cube snaps to a matching square within 40px
+const CARRY_LIFT_PX = 70; // Zf: a carried cube floats 70px above the finger
+const GRAB_RADIUS_PX = 300; // Ad: trackball radius for turning
+const FLICK_DECAY = 0.0035; // $P: momentum decay in the "flick" turning style
+const FLICK_STALE_MS = 80; // no momentum if the finger stopped 80ms before letting go
+const SPREAD_MS = 170; // Vf: new squares grow in over 170ms...
+const SPREAD_OVERSHOOT = 2.2; // ...with a back-out overshoot of 2.2
+const GROW_MS = 220; // Ga: inside cubes grow in over 220ms...
+const GROW_DELAY_MS = 180; // ...after waiting 180ms (t starts at -180)
+const THROW_MS = 230; // Oa: a thrown cube flies for 230ms
+const THROW_DIST = 0.45; // jP: it starts 45% of the way from the camera to its spot
+const THROW_ARC = 1.1; // QP: arc height in world units
+const THROW_TUMBLE = 1.4; // Sa: starting tumble angles
+const THROW_FROM_Y = -0.95; // it starts near the bottom of the screen, under the finger
+const CUBE = 0.96; // cubeGeo = BoxGeometry(0.96, 0.96, 0.96)
+const MARK = 0.44; // markGeo = PlaneGeometry(0.44, 0.44)
+const FRAME = 0.6; // frameGeo = PlaneGeometry(0.6, 0.6)
+const FRAME_COLOR = 0xf4f4f4; // frameMat colour 16053492
+const FACE_OFF = 0.485; // squares sit 0.485 from the cube centre
+const GHOST_OPACITY = 0.85; // ghostMats opacity
+const GHOST_LERP_TAP = 0.05; // tap ghost glides to its square: 1 - exp(-dt * 0.05)
+const CARRY_LERP_FREE = 0.04; // carried cube follows the finger
+const CARRY_LERP_SNAP = 0.025; // carried cube glides onto a square
+const RECENTRE_LERP = 0.012; // the model glides back to the middle: 1 - exp(-dt * 0.012)
+const OCCLUDE_SLACK = 0.45; // a square counts as hidden if a cube is 0.45 nearer than it
+const START_EULER = [0.35, -0.6, 0]; // starting angle of the model
+const SHOW_TILT = 0.3; // finished: display tilt...
+const SHOW_ANGLE = -0.6; // ...and starting turn
+const SHOW_LERP = 0.004; // finished: swing to the display angle
+const SHOW_SPIN = 7e-4; // finished: slow turn, radians per ms
+const START_GUARD_MS = 250; // input ignored for 250ms after a build opens
+// Turning style. The original default ("grab") has no momentum; "?turn=flick" adds the original flick momentum.
+const TURN_STYLE = new URLSearchParams(location.search).get('turn') === 'flick' ? 'flick' : 'grab';
 
 export class BuildView {
   constructor(canvas) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.setClearColor(0x000000, 0); // v2: transparent so the sky-blue page shows through
 
     this.scene = new THREE.Scene();
-    this.baseFov = 32;
-    this.camera = new THREE.PerspectiveCamera(this.baseFov, 1, 0.1, 500);
     this.addLights(this.scene);
+    this.camera = new THREE.PerspectiveCamera(CAM_FOV, innerWidth / innerHeight, 0.1, 1000);
     this.pivot = new THREE.Group(); // the thing the player turns
-    this.content = new THREE.Group(); // the model, offset so its middle sits on the pivot
-    this.pivot.add(this.content);
+    this.root = new THREE.Group(); // the model, offset so the built part is centred on the pivot
+    this.pivot.add(this.root);
     this.scene.add(this.pivot);
 
-    // Palette cubes live in their own flat scene drawn on top.
+    // v2: palette cubes live in their own flat scene drawn on top.
     this.hudScene = new THREE.Scene();
     this.hudCam = new THREE.OrthographicCamera(0, 1, 0, -1, -500, 500);
-    this.addLights(this.hudScene, true);
+    this.addLights(this.hudScene);
     this.hudCubes = new Map();
 
-    this.cubeGeo = new RoundedBoxGeometry(1, 1, 1, 3, 0.13);
+    this.cubeGeo = new THREE.BoxGeometry(CUBE, CUBE, CUBE);
+    this.markGeo = new THREE.PlaneGeometry(MARK, MARK);
+    this.frameGeo = new THREE.PlaneGeometry(FRAME, FRAME);
+    this.frameMat = new THREE.MeshBasicMaterial({ color: FRAME_COLOR, side: THREE.DoubleSide });
     this.mats = {};
-    this.markGeo = roundedRect(0.5, 0.1);
-    this.frameGeo = roundedRect(0.74, 0.16);
-    this.frameMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
     this.markMats = {};
-    this.ghostMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, roughness: 0.4, depthWrite: false });
-    this.ghost = new THREE.Mesh(this.cubeGeo, this.ghostMat);
-    this.ghost.visible = false;
-    this.content.add(this.ghost);
+    this.ghostMats = {};
+    this.eraseGeo = new THREE.BoxGeometry(1.06, 1.06, 1.06);
     this.eraseMat = new THREE.MeshBasicMaterial({ color: 0xff5a6e, transparent: true, opacity: 0.35, depthWrite: false });
-    this.eraseBox = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.06, 1.06), this.eraseMat);
-    this.eraseBox.visible = false;
-    this.content.add(this.eraseBox);
 
-    this.meshes = new Map(); // cube key -> mesh
-    this.markers = []; // { obj, hit, t }
-    this.anims = [];
+    this.meshes = new Map();
+    this.markers = [];
+    this.spreading = [];
+    this.pressing = [];
+    this.growing = [];
+    this.fades = [];
+    this.held = null;
     this.zoom = 1;
-    this.spin = new THREE.Vector3(); // momentum: axis * radians per ms
+    this.fit = 1;
+    this.pan = new THREE.Vector3();
+    this.spinVel = null;
+    this.showing = null;
     this.brush = null;
     this.tool = 'add';
-    this.insets = { top: 90, bottom: 170 };
     this.raycaster = new THREE.Raycaster();
-    this.pointers = new Map();
     this.active = false;
-    this.celebrating = false;
     this.handlers = {};
 
     this.bindInput();
     this.loop = this.loop.bind(this);
     addEventListener('resize', () => this.resize());
+    this.resize();
   }
 
   on(name, fn) {
@@ -94,154 +114,137 @@ export class BuildView {
     this.handlers[name] && this.handlers[name](...a);
   }
 
-  addLights(scene, hud = false) {
-    scene.add(new THREE.HemisphereLight(0xeaf6ff, 0xffe6d6, hud ? 1.6 : 1.45));
-    const sun = new THREE.DirectionalLight(0xffffff, hud ? 1.5 : 1.7);
-    sun.position.set(-3, 6, 5);
+  // Original: HemisphereLight(0xffffff, 0x8a8a8a, 1.6) + DirectionalLight(0xffffff, 1.4) at (4, 8, 6).
+  addLights(scene) {
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(4, 8, 6);
     scene.add(sun);
-    const fill = new THREE.DirectionalLight(0xcfe8ff, 0.5);
-    fill.position.set(4, -2, 3);
-    scene.add(fill);
   }
 
-  mat(color) {
-    if (!this.mats[color]) this.mats[color] = new THREE.MeshStandardMaterial({ color: COLORS[color].hex, roughness: 0.55, metalness: 0 });
-    return this.mats[color];
+  // Original materials: MeshLambertMaterial cubes, MeshBasicMaterial double-sided squares, 85% ghost.
+  mat(c) {
+    return this.mats[c] || (this.mats[c] = new THREE.MeshLambertMaterial({ color: COLORS[c].hex }));
   }
-  markMat(color) {
-    if (!this.markMats[color]) this.markMats[color] = new THREE.MeshBasicMaterial({ color: COLORS[color].hex });
-    return this.markMats[color];
+  markMat(c) {
+    return this.markMats[c] || (this.markMats[c] = new THREE.MeshBasicMaterial({ color: COLORS[c].hex, side: THREE.DoubleSide }));
+  }
+  ghostMat(c) {
+    return this.ghostMats[c] || (this.ghostMats[c] = new THREE.MeshLambertMaterial({ color: COLORS[c].hex, transparent: true, opacity: GHOST_OPACITY }));
   }
 
-  // ---------- loading ----------
+  // ---------- loading (original startBuild) ----------
 
-  // mode 'puzzle': board is a PuzzleBoard. mode 'free': board is a FreeBoard.
   load(board, mode) {
     this.board = board;
     this.mode = mode;
-    this.celebrating = false;
-    this.showOff = false;
-    for (const m of this.meshes.values()) this.content.remove(m);
-    this.meshes.clear();
-    this.clearMarkers();
-    this.anims = [];
-    this.spin.set(0, 0, 0);
-    const shown = mode === 'puzzle' ? board.placed : board.cubes.keys();
-    for (const k of shown) this.addCube(k, mode === 'puzzle' ? board.cubes.get(k) : board.cubes.get(k));
-    this.frame(mode === 'puzzle' ? [...board.cubes.keys()] : [...board.cubes.keys()], true);
-    this.pivot.quaternion.setFromEuler(new THREE.Euler(0.42, -0.62, 0, 'XYZ'));
-    this.zoom = 1;
+    this.root.clear();
+    this.dropHeld();
+    this.meshes = new Map();
+    this.markers = [];
+    this.spreading = [];
+    this.pressing = [];
+    this.growing = [];
+    this.fades = [];
+    this.ended = false;
+    this.showing = null;
+    this.spinVel = null;
+    this.startedAt = performance.now();
+    const pts = [...board.cubes.keys()].map(unkey);
+    const span = (i) => Math.max(...pts.map((p) => p[i])) - Math.min(...pts.map((p) => p[i])) + 1;
+    this.fit = Math.max(1, Math.max(span(0), span(1), span(2)) / FIT_SIZE);
+    this.pan = new THREE.Vector3();
+    this.setZoom(1);
+    this.pivot.position.set(0, 0, 0);
+    this.pivot.quaternion.setFromEuler(new THREE.Euler(...START_EULER, 'XYZ'));
+    this.recentre(this.builtKeys(), false);
+    for (const k of this.builtKeys()) this.addCube(k);
     this.refreshMarkers();
     this.resize();
   }
 
-  // Centre and fit the camera on a set of cube keys.
-  frame(keys, instant) {
-    const pts = keys.map(unkey);
-    const lo = [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i])));
-    const hi = [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])));
-    const centre = new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
-    let r = 0;
-    for (const p of pts) r = Math.max(r, centre.distanceTo(new THREE.Vector3(...p)));
-    const radius = Math.max(r + 0.9, this.mode === 'free' ? 4.5 : 2.2);
-    if (instant) {
-      this.radius = radius;
-      this.content.position.copy(centre).multiplyScalar(-1);
-    } else {
-      this.tween(this.content.position, centre.clone().multiplyScalar(-1), 350);
-      this.tweenRadius(radius);
-    }
+  // Cubes that are on the model right now.
+  builtKeys() {
+    return this.mode === 'puzzle' ? [...this.board.placed] : [...this.board.cubes.keys()];
   }
 
-  tweenRadius(to) {
-    const from = this.radius;
-    const t0 = performance.now();
-    this.anims.push((now) => {
-      const t = Math.min(1, (now - t0) / 400);
-      this.radius = from + (to - from) * easeOut(t);
-      return t < 1;
-    });
-  }
-
-  // Free build: when the build grows past the view, widen the view a little (never re-centre by itself).
-  growView(k) {
-    const p = new THREE.Vector3(...unkey(k)).add(this.content.position);
-    const need = p.length() + 1.2;
-    if (need > this.radius) this.tweenRadius(need);
-  }
-
-  tween(vec, to, ms) {
-    const from = vec.clone();
-    const t0 = performance.now();
-    this.anims.push((now) => {
-      const t = Math.min(1, (now - t0) / ms);
-      vec.lerpVectors(from, to, easeOut(t));
-      return t < 1;
-    });
-  }
-
-  addCube(k, color) {
-    const m = new THREE.Mesh(this.cubeGeo, this.mat(color));
+  addCube(k) {
+    const m = new THREE.Mesh(this.cubeGeo, this.mat(this.board.cubes.get(k)));
     m.position.set(...unkey(k));
     m.userData.key = k;
-    this.content.add(m);
+    this.root.add(m);
     this.meshes.set(k, m);
     return m;
   }
 
-  // ---------- target squares ----------
-
-  clearMarkers() {
-    for (const mk of this.markers) this.content.remove(mk.obj);
-    this.markers = [];
+  // Original recentre(): centre the built cubes on the pivot; when animated, move the pivot the other way
+  // so nothing jumps, then the frame loop glides the pivot back to the middle.
+  recentre(keys, animate = true) {
+    if (!keys.length) return;
+    const pts = keys.map(unkey);
+    const mid = (i) => (Math.min(...pts.map((p) => p[i])) + Math.max(...pts.map((p) => p[i]))) / 2;
+    const e = new THREE.Vector3(-mid(0), -mid(1), -mid(2));
+    if (animate) this.pivot.position.add(this.root.position.clone().sub(e).applyQuaternion(this.pivot.quaternion));
+    this.root.position.copy(e);
   }
 
-  makeMarker(t) {
-    const g = new THREE.Group();
-    const frame = new THREE.Mesh(this.frameGeo, this.frameMat);
-    const mark = new THREE.Mesh(this.markGeo, this.markMat(t.color));
-    mark.position.z = 0.004;
-    g.add(frame, mark);
-    const [x, y, z] = unkey(t.from);
-    const [dx, dy, dz] = t.dir;
-    g.position.set(x + dx * 0.505, y + dy * 0.505, z + dz * 0.505);
-    g.lookAt(g.position.clone().add(new THREE.Vector3(dx, dy, dz)));
-    frame.userData.target = t;
-    mark.userData.target = t;
-    this.content.add(g);
-    return { obj: g, target: t, pulse: Math.random() * 6 };
+  // ---------- camera (original placeCamera / panBy / setZoom / resetView) ----------
+
+  placeCamera() {
+    this.camera.position.copy(CAM_POS).multiplyScalar(this.zoom).add(this.pan);
+    this.camera.lookAt(CAM_LOOK.clone().multiplyScalar(this.zoom).add(this.pan));
   }
+  panBy(dx, dy) {
+    const perPx = (2 * this.camera.position.distanceTo(this.pivot.getWorldPosition(new THREE.Vector3())) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / innerHeight;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    this.pan.addScaledVector(right, -dx * perPx).addScaledVector(up, dy * perPx);
+    this.placeCamera();
+  }
+  setZoom(z) {
+    this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX * (this.fit || 1), z));
+    this.placeCamera();
+  }
+  // The Centre button (original "Centre"): before the end it resets the view, after the end it restarts the display turn.
+  recentreView() {
+    if (this.ended) this.showing = { angle: SHOW_ANGLE, settled: false };
+    else {
+      this.pan = new THREE.Vector3();
+      this.setZoom(this.fit || 1);
+    }
+  }
+
+  // ---------- target squares (original refreshMarkers) ----------
 
   refreshMarkers() {
-    this.clearMarkers();
+    for (const mk of this.markers) this.root.remove(mk.obj);
+    this.spreading = [];
+    this.markers = [];
     if (this.mode !== 'puzzle') return;
-    for (const t of this.board.targets()) this.markers.push(this.makeMarker(t));
-  }
-
-  // After a placement: drop markers that point at filled cubes, spread new ones from the new cubes.
-  updateMarkersAfter(newKeys, delayMs) {
-    const keep = [];
-    for (const mk of this.markers) {
-      if (this.board.placed.has(mk.target.to)) this.content.remove(mk.obj);
-      else keep.push(mk);
-    }
-    this.markers = keep;
-    const t0 = performance.now() + delayMs;
-    for (const k of newKeys) {
-      for (const t of this.board.targetsFrom(k)) {
-        const mk = this.makeMarker(t);
-        mk.obj.scale.setScalar(0.001);
-        this.markers.push(mk);
-        this.anims.push((now) => {
-          const p = Math.max(0, Math.min(1, (now - t0) / SPREAD_MS));
-          mk.obj.scale.setScalar(Math.max(0.001, easeOutBack(p)));
-          return p < 1;
-        });
+    for (const f of this.board.targets()) {
+      const g = new THREE.Group();
+      const mark = new THREE.Mesh(this.markGeo, this.markMat(f.color));
+      mark.position.z = 0.004;
+      g.add(new THREE.Mesh(this.frameGeo, this.frameMat), mark);
+      const [x, y, z] = unkey(f.from);
+      const [u, v, w] = f.dir;
+      g.position.set(x + u * FACE_OFF, y + v * FACE_OFF, z + w * FACE_OFF);
+      g.lookAt(g.position.x + u, g.position.y + v, g.position.z + w);
+      this.root.add(g);
+      // squares on a cube that is still flying in or growing spread in when it lands
+      const fromMesh = this.meshes.get(f.from);
+      const p = this.pressing.find((q) => q.m === fromMesh);
+      const gr = this.growing.find((q) => q.m === fromMesh);
+      const wait = p ? THROW_MS - p.t : gr ? GROW_MS - gr.t : null;
+      if (wait !== null) {
+        g.scale.setScalar(0.001);
+        this.spreading.push({ obj: g, t: -Math.max(0, wait) });
       }
+      this.markers.push({ obj: g, face: f });
     }
   }
 
-  // ---------- palette (3D cubes drawn over the HTML palette strip) ----------
+  // ---------- palette (v2) ----------
 
   setPalette(items, stripEl) {
     for (const m of this.hudCubes.values()) this.hudScene.remove(m);
@@ -250,7 +253,7 @@ export class BuildView {
     for (const it of items) {
       if (!it.color) continue;
       const m = new THREE.Mesh(this.cubeGeo, this.mat(it.color));
-      m.userData = { el: it.el, color: it.color, lift: 0, spin: 0, wiggle: 0 };
+      m.userData = { el: it.el, color: it.color, lift: 0, spin: 0 };
       this.hudScene.add(m);
       this.hudCubes.set(it.color, m);
     }
@@ -263,355 +266,375 @@ export class BuildView {
     this.tool = tool;
     if (tool === 'erase') this.brush = null;
   }
-  wiggle(color) {
-    const m = this.hudCubes.get(color);
-    if (m) m.userData.wiggle = 1;
-  }
   setDimmed(color, dim) {
     const m = this.hudCubes.get(color);
     if (m) m.visible = !dim;
   }
 
-  // ---------- input ----------
+  // ---------- input (original listen) ----------
 
   bindInput() {
+    this.pointers = new Map(); // original t
+    this.pinch = null; // original e
+    this.mousePan = null; // original r
+    this.bucket = null; // original i
+    this.aim = null; // original s
+    this.drag = null; // original A
     const c = this.canvas;
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     c.addEventListener('wheel', (e) => {
+      if (!this.active) return;
       e.preventDefault();
-      this.setZoom(this.zoom * Math.exp(e.deltaY * 0.0012));
+      this.showing = null;
+      this.setZoom(this.zoom * Math.exp(e.deltaY * WHEEL_ZOOM));
     }, { passive: false });
     c.addEventListener('pointerdown', (e) => this.down(e));
-    c.addEventListener('pointermove', (e) => this.move(e));
-    c.addEventListener('pointerup', (e) => this.up(e));
-    c.addEventListener('pointercancel', (e) => this.up(e, true));
+    addEventListener('pointermove', (e) => this.move(e));
+    addEventListener('pointerup', (e) => this.up(e));
+    addEventListener('pointercancel', (e) => this.up(e));
   }
 
-  setZoom(z) {
-    this.zoom = Math.min(2.4, Math.max(0.3, z));
+  pinchDist() {
+    const [a, b] = [...this.pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  pinchMid() {
+    const [a, b] = [...this.pointers.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+  cancelAim() {
+    if (this.aim) {
+      this.aim = null;
+      this.dropHeld();
+    }
+  }
+
+  // Pressing a palette cube (original: pressing a bucket). A tap picks the colour; dragging it
+  // more than 14px picks up a cube you carry onto a square (the original magnet mode).
+  bucketDown(e, color) {
+    if (!this.active || this.ended) return;
+    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pointers.size > 1) return;
+    this.bucket = { color, x: e.clientX, y: e.clientY };
   }
 
   down(e) {
     if (!this.active) return;
-    try {
-      this.canvas.setPointerCapture(e.pointerId);
-    } catch {}
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    this.spin.set(0, 0, 0);
-    if (this.pointers.size === 2) {
-      this.cancelPress();
-      const [a, b] = [...this.pointers.values()];
-      this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom };
+    if (this.pointers.size === 2 && this.aim) this.cancelAim();
+    if (this.pointers.size === 2) this.bucket = null;
+    if (this.pointers.size === 2 && !this.held) {
+      this.showing = null;
+      this.drag = null;
+      this.spinVel = null;
+      this.pinch = { d: this.pinchDist(), zoom: this.zoom, mid: this.pinchMid() };
+      this.mousePan = null;
       return;
     }
-    if (this.pointers.size > 2) return;
-    this.press = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), dragging: false, pick: this.pick(e.clientX, e.clientY) };
-    this.showPress(this.press.pick);
+    if (this.pointers.size > 1 || performance.now() - this.startedAt < START_GUARD_MS) return;
+    if (this.ended) this.showing = null;
+    if ((this.brush || this.tool === 'erase') && !this.ended && (e.pointerType !== 'mouse' || e.button === 0)) {
+      this.aim = { x0: e.clientX, y0: e.clientY };
+      this.aimAt(e.clientX, e.clientY);
+    }
+    if (e.pointerType === 'mouse') {
+      if (e.button === 0) {
+        this.mousePan = { x: e.clientX, y: e.clientY }; // left mouse drag pans
+        return;
+      }
+      if (e.button !== 2) return; // right mouse drag turns
+    }
+    this.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+    this.spinVel = null;
   }
 
   move(e) {
-    if (!this.pointers.has(e.pointerId)) return;
-    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (this.pinch && this.pointers.size === 2) {
-      const [a, b] = [...this.pointers.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      this.setZoom(this.pinch.zoom * (this.pinch.d / Math.max(d, 1)));
-      return;
-    }
-    const p = this.press;
-    if (!p) return;
-    if (!p.dragging && Math.hypot(e.clientX - p.x, e.clientY - p.y) > TAP_SLOP) {
-      p.dragging = true;
-      this.hideGhost();
-      p.lastX = p.x; // count the slop as part of the turn so it doesn't jump
-      p.lastY = p.y;
-    }
-    if (p.dragging) {
-      const now = performance.now();
-      const dx = e.clientX - p.lastX, dy = e.clientY - p.lastY;
-      const dt = Math.max(1, now - p.lastT);
-      const angle = this.turn(dx, dy);
-      if (angle) {
-        const v = this.lastAxis.clone().multiplyScalar(angle / dt);
-        p.vel = p.vel ? p.vel.lerp(v, 0.5) : v;
-      }
-      p.lastX = e.clientX;
-      p.lastY = e.clientY;
-      p.lastT = now;
-    }
-  }
-
-  up(e, cancelled) {
-    if (!this.pointers.has(e.pointerId)) return;
-    this.pointers.delete(e.pointerId);
+    if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pinch) {
-      if (this.pointers.size < 2) this.pinch = null;
-      this.press = null;
+      if (this.pointers.size === 2) {
+        this.setZoom((this.pinch.zoom * this.pinch.d) / Math.max(1, this.pinchDist()));
+        const mid = this.pinchMid();
+        this.panBy(mid.x - this.pinch.mid.x, mid.y - this.pinch.mid.y);
+        this.pinch.mid = mid;
+      }
       return;
     }
-    const p = this.press;
-    this.press = null;
-    this.hideGhost();
-    if (!p || cancelled) return;
-    if (p.dragging) {
-      // Keep turning a little after letting go, unless the finger stopped first.
-      if (p.vel && performance.now() - p.lastT < 80) this.spin.copy(p.vel).clampLength(0, 0.006);
-      return;
+    if (this.bucket) {
+      if (Math.hypot(e.clientX - this.bucket.x, e.clientY - this.bucket.y) < DRAG_SLOP) return;
+      this.pickUp(this.bucket.color, e.clientX, e.clientY);
+      this.bucket = null;
     }
-    this.tap(p.pick);
-  }
-
-  // Turn the model like an object in your hand: the drag direction rolls it around
-  // the axis at right angles to the drag, in screen space.
-  turn(dx, dy) {
-    const len = Math.hypot(dx, dy);
-    if (!len) return 0;
-    const axis = new THREE.Vector3(dy, dx, 0).normalize();
-    const angle = len * 0.0085;
-    this.lastAxis = axis;
-    this.pivot.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
-    return angle;
-  }
-
-  // What is under the finger?
-  pick(x, y) {
-    const r = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.camera);
-    const objs = [...this.meshes.values()];
-    if (this.mode === 'puzzle') for (const mk of this.markers) objs.push(...mk.obj.children);
-    const hits = this.raycaster.intersectObjects(objs, false);
-    if (!hits.length) return null;
-    const h = hits[0];
-    if (this.mode === 'puzzle') {
-      const t = h.object.userData.target;
-      return t ? { kind: 'target', target: t } : null;
-    }
-    const k = h.object.userData.key;
-    if (!k) return null;
-    if (this.tool === 'erase') return { kind: 'erase', key: k };
-    const n = h.face.normal; // box faces are axis aligned in the cube's own space
-    const [x0, y0, z0] = unkey(k);
-    const to = key(x0 + Math.round(n.x), y0 + Math.round(n.y), z0 + Math.round(n.z));
-    return { kind: 'face', from: k, to, dir: [Math.round(n.x), Math.round(n.y), Math.round(n.z)] };
-  }
-
-  showPress(pick) {
-    if (!pick) return;
-    if (pick.kind === 'target' && pick.target.color === this.brush) this.showGhost(pick.target.to, this.brush);
-    if (pick.kind === 'face' && this.brush && this.board.canPlace(pick.to)) this.showGhost(pick.to, this.brush);
-    if (pick.kind === 'erase' && this.board.cubes.size > 1) {
-      this.eraseBox.position.set(...unkey(pick.key));
-      this.eraseBox.visible = true;
-    }
-  }
-  showGhost(k, color) {
-    this.ghost.position.set(...unkey(k));
-    this.ghostMat.color.setHex(COLORS[color].hex);
-    this.ghost.visible = true;
-  }
-  hideGhost() {
-    this.ghost.visible = false;
-    this.eraseBox.visible = false;
-  }
-  cancelPress() {
-    this.press = null;
-    this.hideGhost();
-  }
-
-  tap(pick) {
-    if (!pick) return;
-    if (pick.kind === 'target') {
-      if (pick.target.color !== this.brush) {
-        // Wrong colour never places anything: the colour this square wants gives a little hop.
-        this.wiggle(pick.target.color);
-        this.emit('hint', pick.target.color);
+    if (this.aim) {
+      if (Math.hypot(e.clientX - this.aim.x0, e.clientY - this.aim.y0) < DRAG_SLOP) {
+        if (this.held) {
+          this.held.sx = e.clientX;
+          this.held.sy = e.clientY;
+          this.findSnap();
+        }
         return;
       }
-      const res = this.board.place(pick.target.to, this.brush);
-      if (res) this.afterPlace(pick.target.to, this.brush, res);
-    } else if (pick.kind === 'face') {
-      if (!this.brush) return;
-      const res = this.board.place(pick.to, this.brush);
-      if (res) this.afterPlace(pick.to, this.brush, res);
-    } else if (pick.kind === 'erase') {
-      if (this.board.remove(pick.key)) {
-        const m = this.meshes.get(pick.key);
-        this.meshes.delete(pick.key);
-        const t0 = performance.now();
-        this.anims.push((now) => {
-          const t = Math.min(1, (now - t0) / 160);
-          m.scale.setScalar(1 - t);
-          if (t >= 1) this.content.remove(m);
-          return t < 1;
-        });
+      this.cancelAim();
+    }
+    if (this.mousePan) {
+      this.panBy(e.clientX - this.mousePan.x, e.clientY - this.mousePan.y);
+      this.mousePan = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (this.held) {
+      this.held.sx = e.clientX;
+      this.held.sy = e.clientY;
+      this.findSnap();
+      return;
+    }
+    const d = this.drag;
+    if (!d) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - d.t);
+    const q = this.grabTurn(d.x, d.y, e.clientX, e.clientY);
+    this.pivot.quaternion.premultiply(q);
+    if (TURN_STYLE === 'flick') this.spinVel = { q, dt, at: now, live: true };
+    d.x = e.clientX;
+    d.y = e.clientY;
+    d.t = now;
+  }
+
+  up(e) {
+    if (!this.pointers.has(e.pointerId)) return;
+    this.pointers.delete(e.pointerId);
+    if (this.bucket) {
+      this.emit('choose', this.bucket.color);
+      this.bucket = null;
+      return;
+    }
+    if (this.aim) {
+      this.aim = null;
+      this.mousePan = null;
+      this.drag = null;
+      this.spinVel = null;
+      this.letGo();
+      return;
+    }
+    if (this.mousePan) {
+      this.mousePan = null;
+      return;
+    }
+    if (this.pinch) {
+      if (this.pointers.size < 2) this.pinch = null;
+      this.drag = null;
+      return;
+    }
+    if (this.spinVel && performance.now() - this.spinVel.at > FLICK_STALE_MS) this.spinVel = null;
+    if (this.spinVel) this.spinVel.live = false;
+    this.drag = null;
+    if (this.held) this.letGo();
+  }
+
+  // Original grabTurn(): a virtual trackball centred on the model, 300px radius, turned in camera space.
+  grabTurn(x0, y0, x1, y1) {
+    const c = this.pivot.getWorldPosition(new THREE.Vector3()).project(this.camera);
+    const cx = ((c.x + 1) / 2) * innerWidth, cy = ((1 - c.y) / 2) * innerHeight;
+    const ball = (x, y) => {
+      const v = new THREE.Vector3((x - cx) / GRAB_RADIUS_PX, -(y - cy) / GRAB_RADIUS_PX, 0);
+      const l = v.lengthSq();
+      if (l < 1) v.z = Math.sqrt(1 - l);
+      else v.normalize();
+      return v;
+    };
+    const q = new THREE.Quaternion().setFromUnitVectors(ball(x0, y0), ball(x1, y1));
+    const cq = this.camera.quaternion;
+    return cq.clone().multiply(q).multiply(cq.clone().invert());
+  }
+
+  ndc(x, y) {
+    return new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  }
+
+  // ---------- placing (original pickUp / aimAt / findSnap / letGo) ----------
+
+  pickUp(color, x, y) {
+    if (this.held) return;
+    if (this.mode === 'puzzle' && !this.board.remaining()[color]) {
+      this.emit('hint', `No ${COLORS[color].name} cubes left to place`);
+      return;
+    }
+    const mesh = new THREE.Mesh(this.cubeGeo, this.ghostMat(color));
+    this.scene.add(mesh);
+    this.held = { color, mesh, sx: x, sy: y, snap: null, tap: false };
+    mesh.position.copy(this.freePoint());
+    this.emit('carry', color);
+  }
+
+  aimAt(x, y) {
+    const erase = this.tool === 'erase';
+    const mesh = new THREE.Mesh(erase ? this.eraseGeo : this.cubeGeo, erase ? this.eraseMat : this.ghostMat(this.brush));
+    this.scene.add(mesh);
+    this.held = { color: this.brush, erase, mesh, sx: x, sy: y, snap: null, tap: true };
+    this.findSnap();
+    mesh.visible = !!this.held.snap;
+    if (this.held.snap) mesh.position.copy(this.snapPoint(this.held.snap));
+    mesh.quaternion.copy(this.pivot.quaternion);
+  }
+
+  snapPoint(snap) {
+    return this.root.localToWorld(new THREE.Vector3(...unkey(snap.to)));
+  }
+
+  freePoint() {
+    const h = this.held;
+    this.raycaster.setFromCamera(this.ndc(h.sx, h.sy - CARRY_LIFT_PX), this.camera);
+    return this.raycaster.ray.at(this.camera.position.distanceTo(this.pivot.getWorldPosition(new THREE.Vector3())), new THREE.Vector3());
+  }
+
+  findSnap() {
+    const h = this.held;
+    const meshes = [...this.meshes.values()];
+    if (h.tap) {
+      this.raycaster.setFromCamera(this.ndc(h.sx, h.sy), this.camera);
+      const hit = this.raycaster.intersectObjects(meshes, false)[0];
+      if (hit && hit.face) {
+        const from = hit.object.userData.key;
+        const n = hit.face.normal;
+        const dir = [Math.round(n.x), Math.round(n.y), Math.round(n.z)];
+        if (h.erase) {
+          h.snap = this.board.cubes.size > 1 ? { to: from } : null;
+          return;
+        }
+        if (this.mode === 'free') {
+          const [x, y, z] = unkey(from);
+          const to = key(x + dir[0], y + dir[1], z + dir[2]);
+          h.snap = this.board.canPlace(to) ? { to, from, dir } : null;
+          return;
+        }
+        const mk = this.markers.find((m) => m.face.from === from && m.face.color === h.color && m.face.dir.every((v, i) => v === dir[i]));
+        if (mk) {
+          h.snap = mk.face;
+          return;
+        }
+      }
+      if (this.mode === 'free' || h.erase) {
+        h.snap = null;
+        return;
+      }
+    }
+    // Nearest matching square on screen that isn't hidden behind other cubes.
+    const lift = h.tap ? 0 : CARRY_LIFT_PX;
+    let best = null, bestD = h.tap ? TAP_SNAP_PX : CARRY_SNAP_PX;
+    const cam = this.camera.position;
+    const seen = new Set();
+    for (const mk of this.markers) {
+      const f = mk.face;
+      if (f.color !== h.color || seen.has(f.to)) continue;
+      seen.add(f.to);
+      const w = this.root.localToWorld(new THREE.Vector3(...unkey(f.to)));
+      const p = w.clone().project(this.camera);
+      const d = Math.hypot(((p.x + 1) / 2) * innerWidth - h.sx, ((1 - p.y) / 2) * innerHeight - (h.sy - lift));
+      if (d >= bestD) continue;
+      const dist = cam.distanceTo(w);
+      this.raycaster.set(cam, w.clone().sub(cam).normalize());
+      this.raycaster.far = dist;
+      const block = this.raycaster.intersectObjects(meshes, false)[0];
+      this.raycaster.far = Infinity;
+      if (!(block && block.distance < dist - OCCLUDE_SLACK)) {
+        best = f;
+        bestD = d;
+      }
+    }
+    h.snap = best;
+  }
+
+  letGo() {
+    const h = this.held;
+    if (!h) return;
+    if (h.erase) {
+      if (h.snap && this.board.remove(h.snap.to)) {
+        const m = this.meshes.get(h.snap.to);
+        this.meshes.delete(h.snap.to);
+        this.fades.push({ m, t: 0 });
         fx.snap(0.7);
-        fx.buzz(6);
+        this.recentre(this.builtKeys());
         this.emit('change');
       }
+      this.dropHeld();
+      return;
     }
-  }
-
-  afterPlace(k, color, res) {
-    this.throwCube(k, color);
-    if (this.mode === 'free') this.growView(k);
-    this.growHidden(res.hidden);
-    this.updateMarkersAfter([k, ...res.hidden], THROW_MS);
-    this.emit('placed', { key: k, color, hidden: res.hidden, done: res.done });
-    this.emit('change');
-    if (res.done) setTimeout(() => this.celebrate(), THROW_MS + 150);
-  }
-
-  // The cube flies in from the palette with a little arc and tumble, then lands with a squash.
-  throwCube(k, color) {
-    const m = this.addCube(k, color);
-    const end = m.position.clone();
-    const hud = this.hudCubes.get(color);
-    let sx = innerWidth / 2, sy = innerHeight - 80;
-    if (hud) {
-      const r = hud.userData.el.getBoundingClientRect();
-      sx = r.left + r.width / 2;
-      sy = r.top + r.height / 2;
-    }
-    const rect = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector3(((sx - rect.left) / rect.width) * 2 - 1, -((sy - rect.top) / rect.height) * 2 + 1, 0.5);
-    ndc.unproject(this.camera);
-    const dir = ndc.sub(this.camera.position).normalize();
-    const startWorld = this.camera.position.clone().add(dir.multiplyScalar(this.camera.position.length() * 0.45));
-    const spinAxis = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-    const t0 = performance.now();
-    m.scale.setScalar(0.55);
-    const tmp = new THREE.Vector3();
-    this.anims.push((now) => {
-      const t = Math.min(1, (now - t0) / THROW_MS);
-      // start point is fixed in screen space, end point turns with the model
-      const endWorld = this.content.localToWorld(end.clone());
-      const e = easeOut(t);
-      tmp.lerpVectors(startWorld, endWorld, e);
-      tmp.y += Math.sin(Math.PI * t) * this.radius * 0.35; // the arc
-      m.position.copy(this.content.worldToLocal(tmp.clone()));
-      m.quaternion.setFromAxisAngle(spinAxis, (1 - e) * Math.PI * 1.6); // the tumble
-      if (t < 1) m.scale.setScalar(0.55 + 0.45 * e);
-      else {
-        m.position.copy(end);
-        m.quaternion.identity();
-        m.scale.setScalar(1);
-        this.land(m);
-      }
-      return t < 1;
-    });
-    fx.buzz(4);
-  }
-
-  land(m) {
-    fx.snap(1 + (Math.random() - 0.5) * 0.15);
-    fx.buzz(10);
-    const t0 = performance.now();
-    this.anims.push((now) => {
-      const t = Math.min(1, (now - t0) / 160);
-      const s = 1 + Math.sin(Math.PI * t) * 0.14;
-      m.scale.set(s, 2 - s, s);
-      if (t >= 1) m.scale.setScalar(1);
-      return t < 1;
-    });
-  }
-
-  // Hidden inside cubes grow in where you can see them, with a label, so nothing appears unexplained.
-  growHidden(keys) {
-    if (!keys.length) return;
-    const t0 = performance.now() + THROW_MS * 0.6;
-    const glow = new THREE.Color(0xffffff);
-    for (const k of keys) {
-      const color = this.board.cubes.get(k);
-      const m = this.addCube(k, color);
-      const mat = this.mat(color).clone();
-      m.material = mat;
-      m.scale.setScalar(0.001);
-      this.anims.push((now) => {
-        const t = Math.max(0, Math.min(1, (now - t0) / HIDDEN_GROW_MS));
-        m.scale.setScalar(Math.max(0.001, easeOutBack(t)));
-        mat.emissive.copy(glow).multiplyScalar(0.55 * (1 - t));
-        if (t >= 1) {
-          m.material = this.mat(color);
-          mat.dispose();
+    if (h.snap) {
+      const to = h.snap.to;
+      const res = this.board.place(to, h.color);
+      if (res) {
+        const m = this.addCube(to);
+        const home = new THREE.Vector3(...unkey(to));
+        const target = this.root.localToWorld(home.clone());
+        this.raycaster.setFromCamera(new THREE.Vector2((h.sx / innerWidth) * 2 - 1, THROW_FROM_Y), this.camera);
+        const from = this.raycaster.ray.at(this.camera.position.distanceTo(target) * THROW_DIST, new THREE.Vector3());
+        const tumble = new THREE.Quaternion().setFromEuler(new THREE.Euler(THROW_TUMBLE, (Math.random() - 0.5) * THROW_TUMBLE, (Math.random() - 0.5) * THROW_TUMBLE));
+        m.position.copy(this.root.worldToLocal(from.clone()));
+        m.quaternion.copy(tumble);
+        this.pressing.push({ m, home, from, tumble, t: 0, land: () => { fx.landSnap(); fx.buzz(10); } });
+        for (const k of res.hidden) {
+          const g = this.addCube(k);
+          g.scale.setScalar(0.01);
+          this.growing.push({ m: g, t: -GROW_DELAY_MS });
         }
-        return t < 1;
-      });
+        this.refreshMarkers();
+        this.recentre(this.builtKeys());
+        this.dropHeld();
+        if (res.hidden.length) this.hiddenLabel(res.hidden);
+        this.emit('placed', { key: to, color: h.color, hidden: res.hidden, done: res.done });
+        this.emit('change');
+        if (res.done) this.finish();
+        return;
+      }
     }
-    // label at the middle of the new cubes
+    this.dropHeld();
+    if (this.mode === 'puzzle') {
+      const c = COLORS[h.color].name;
+      this.emit('hint', h.tap ? `Tap nearer a ${c} square` : `Bring the ${c} cube close to a ${c} square`);
+    }
+  }
+
+  dropHeld() {
+    if (this.held) this.scene.remove(this.held.mesh);
+    this.held = null;
+  }
+
+  hiddenLabel(keys) {
     const mid = new THREE.Vector3();
     keys.forEach((k) => mid.add(new THREE.Vector3(...unkey(k))));
     mid.divideScalar(keys.length);
-    this.emit('hiddenLabel', { local: mid, count: keys.length, delay: THROW_MS * 0.6 });
+    this.emit('hiddenLabel', { local: mid, count: keys.length, delay: GROW_DELAY_MS });
+  }
+
+  // Original finish(): swing to the display angle and slowly turn.
+  finish() {
+    this.ended = true;
+    this.brush = null;
+    this.dropHeld();
+    this.spinVel = null;
+    this.showing = { angle: SHOW_ANGLE, settled: false };
+    this.emit('done');
+  }
+  celebrate() {
+    this.finish();
   }
 
   // Screen position of a point in model space (for HTML labels).
   toScreen(local) {
-    const p = this.content.localToWorld(local.clone()).project(this.camera);
-    const r = this.canvas.getBoundingClientRect();
-    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+    const p = this.root.localToWorld(local.clone()).project(this.camera);
+    return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
   }
 
-  // Finished: swing the model upright to a nice display angle, then slowly turn it.
-  celebrate() {
-    this.celebrating = true;
-    this.clearMarkers();
-    this.spin.set(0, 0, 0);
-    const from = this.pivot.quaternion.clone();
-    const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.38, -0.62, 0, 'XYZ'));
-    const t0 = performance.now();
-    this.showOff = true;
-    this.anims.push((now) => {
-      const t = Math.min(1, (now - t0) / 900);
-      this.pivot.quaternion.slerpQuaternions(from, to, easeOut(t));
-      if (t >= 1) this.showOff = false;
-      return t < 1;
-    });
-    const z0 = this.zoom;
-    this.anims.push((now) => {
-      const t = Math.min(1, (now - t0) / 900);
-      this.zoom = z0 + (1 - z0) * easeOut(t);
-      return t < 1;
-    });
-    this.emit('done');
-  }
+  // ---------- frame loop (original render) ----------
 
-  recentre() {
-    const keys = this.mode === 'puzzle' ? [...this.board.cubes.keys()] : [...this.board.cubes.keys()];
-    this.frame(keys, false);
-    const from = this.zoom;
-    const t0 = performance.now();
-    this.anims.push((now) => {
-      const t = Math.min(1, (now - t0) / 350);
-      this.zoom = from + (1 - from) * easeOut(t);
-      return t < 1;
-    });
-  }
-
-  // ---------- frame loop ----------
-
-  // Space taken by the top bar and the palette. Changes glide so the model moves smoothly.
-  setInsets(top, bottom) {
-    this.insetsTarget = { top, bottom };
-    if (!this.running) {
-      this.insets = { top, bottom };
-      this.resize();
-    }
+  setInsets() {
+    // The original camera framing ignores the UI, so there is nothing to shift.
   }
 
   resize() {
-    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
+    const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
     this.w = w;
     this.h = h;
-    // Shift the picture so the model sits in the middle of the space between the top bar and the palette.
-    const s = (this.insets.bottom - this.insets.top) / 2;
-    // Shifting is done by drawing a window out of a taller picture; widen the lens to match
-    // so the shift doesn't also zoom in.
-    const full = h + 2 * Math.abs(s);
-    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.baseFov / 2)) * (full / h)));
     this.camera.aspect = w / h;
-    this.camera.setViewOffset(w, full, 0, s > 0 ? 2 * s : 0, w, h);
     this.camera.updateProjectionMatrix();
     this.hudCam.right = w;
     this.hudCam.bottom = -h;
@@ -628,6 +651,9 @@ export class BuildView {
   }
   stop() {
     this.active = false;
+    this.pointers.clear();
+    this.pinch = this.mousePan = this.bucket = this.aim = this.drag = null;
+    this.dropHeld();
   }
 
   loop(now) {
@@ -636,86 +662,123 @@ export class BuildView {
       return;
     }
     requestAnimationFrame(this.loop);
-    const dt = Math.min(50, now - this.last);
+    const n = Math.min(50, now - this.last); // original: Math.min(deltaMS, 50)
     this.last = now;
+    this.step(n);
+    this.renderer.autoClear = true;
+    this.renderer.render(this.scene, this.camera);
+    this.renderHud(now, n);
+  }
 
-    if (this.insetsTarget) {
-      const a = this.insets, b = this.insetsTarget, k = Math.min(1, dt / 120);
-      if (Math.abs(a.top - b.top) + Math.abs(a.bottom - b.bottom) > 0.5) {
-        this.insets = { top: a.top + (b.top - a.top) * k, bottom: a.bottom + (b.bottom - a.bottom) * k };
-        this.resize();
-      } else if (a !== b) {
-        this.insets = b;
-        this.resize();
+  // One frame of movement, n = milliseconds since the last frame (original render(n)).
+  step(n) {
+    this.pivot.position.lerp(new THREE.Vector3(), 1 - Math.exp(-n * RECENTRE_LERP));
+
+    if (this.showing) {
+      const o = this.showing;
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(SHOW_TILT, o.angle, 0, 'XYZ'));
+      if (o.settled) {
+        o.angle += n * SHOW_SPIN;
+        this.pivot.quaternion.copy(q);
+      } else {
+        const k = 1 - Math.exp(-n * SHOW_LERP);
+        this.pivot.quaternion.slerp(q, k);
+        this.pan.multiplyScalar(1 - k);
+        this.setZoom(this.zoom + (this.fit - this.zoom) * k);
+        if (this.pivot.quaternion.angleTo(q) < 0.01) o.settled = true;
       }
     }
 
-    // camera distance from zoom and model size
-    const usable = Math.max(0.3, (this.h - this.insets.top - this.insets.bottom) / this.h);
-    const tanH = Math.tan(THREE.MathUtils.degToRad(this.baseFov / 2));
-    const fit = Math.min(usable, (this.w / this.h) * 0.88);
-    const dist = (this.radius / (tanH * fit)) * this.zoom;
-    this.camera.position.set(0, 0, dist);
-    this.camera.lookAt(0, 0, 0);
-
-    // momentum after a flick
-    if (this.spin.lengthSq() > 1e-10) {
-      const a = this.spin.length() * dt;
-      this.pivot.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(this.spin.clone().normalize(), a));
-      this.spin.multiplyScalar(Math.pow(0.86, dt / 16));
-      if (this.spin.length() < 0.00002) this.spin.set(0, 0, 0);
-    }
-    if (this.celebrating && !this.press && !this.showOff && this.spin.lengthSq() < 1e-10) {
-      // turn around the model's own up axis so it stays upright on display
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.pivot.quaternion);
-      this.pivot.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(up, dt * 0.0009));
+    if (this.spinVel && !this.spinVel.live) {
+      const { q, dt } = this.spinVel;
+      this.pivot.quaternion.premultiply(new THREE.Quaternion().slerp(q, n / dt));
+      this.spinVel.q = new THREE.Quaternion().slerp(q, Math.exp(-n * FLICK_DECAY));
+      if ((2 * Math.acos(Math.min(1, Math.abs(this.spinVel.q.w)))) / dt < 5e-5) this.spinVel = null;
     }
 
-    // run animations; ones added while running (e.g. a landing squash) are kept for next frame
-    const running = this.anims;
-    this.anims = [];
-    const keep = running.filter((f) => f(now));
-    this.anims = keep.concat(this.anims);
-
-    // matching squares breathe gently
-    for (const mk of this.markers) {
-      if (mk.obj.scale.x < 0.99 && mk.obj.scale.x > 0.002) continue; // still spreading in
-      const match = mk.target.color === this.brush;
-      mk.obj.scale.setScalar(match ? 1 + Math.sin(now / 260 + mk.pulse) * 0.07 : 0.86);
+    if (this.spreading.length) {
+      for (const o of this.spreading) {
+        o.t += n;
+        const a = Math.min(1, Math.max(0, o.t / SPREAD_MS));
+        const c = SPREAD_OVERSHOOT;
+        o.obj.scale.setScalar(Math.max(0.001, 1 + (c + 1) * (a - 1) ** 3 + c * (a - 1) ** 2));
+      }
+      this.spreading = this.spreading.filter((o) => o.t < SPREAD_MS);
     }
-    if (this.ghost.visible) this.ghostMat.opacity = 0.45 + Math.sin(now / 120) * 0.12;
 
-    this.renderer.autoClear = true;
-    this.renderer.setScissorTest(false);
-    this.renderer.render(this.scene, this.camera);
-    this.renderHud(now, dt);
+    if (this.pressing.length) {
+      for (const o of this.pressing) {
+        o.t += n;
+        const a = Math.min(1, o.t / THROW_MS);
+        const c = 1 - (1 - a) * (1 - a);
+        const homeW = this.root.localToWorld(o.home.clone());
+        const p = o.from.clone().lerp(homeW, c).add(new THREE.Vector3(0, Math.sin(a * Math.PI) * THROW_ARC, 0));
+        o.m.position.copy(this.root.worldToLocal(p));
+        o.m.quaternion.copy(o.tumble).slerp(new THREE.Quaternion(), c);
+        if (a >= 1) {
+          o.m.position.copy(o.home);
+          o.m.quaternion.identity();
+          if (o.land) {
+            o.land();
+            o.land = null;
+          }
+        }
+      }
+      this.pressing = this.pressing.filter((o) => o.t < THROW_MS);
+    }
+
+    if (this.growing.length) {
+      for (const o of this.growing) {
+        o.t += n;
+        o.m.scale.setScalar(Math.min(1, Math.max(0.01, o.t / GROW_MS)));
+      }
+      this.growing = this.growing.filter((o) => o.t < GROW_MS);
+    }
+
+    if (this.fades.length) {
+      for (const o of this.fades) {
+        o.t += n;
+        o.m.scale.setScalar(Math.max(0.001, 1 - o.t / 160));
+        if (o.t >= 160) this.root.remove(o.m);
+      }
+      this.fades = this.fades.filter((o) => o.t < 160);
+    }
+
+    const h = this.held;
+    if (h && h.tap) {
+      h.mesh.visible = !!h.snap;
+      if (h.snap) h.mesh.position.lerp(this.snapPoint(h.snap), 1 - Math.exp(-n * GHOST_LERP_TAP));
+      h.mesh.quaternion.copy(this.pivot.quaternion);
+    } else if (h) {
+      const target = h.snap ? this.snapPoint(h.snap) : this.freePoint();
+      h.mesh.position.lerp(target, 1 - Math.exp(-n * (h.snap ? CARRY_LERP_SNAP : CARRY_LERP_FREE)));
+      h.mesh.quaternion.copy(this.pivot.quaternion);
+    }
+
+    this.placeCamera();
   }
 
+  // v2 palette: the selected (or carried) colour's cube floats up and turns slowly.
   renderHud(now, dt) {
     if (!this.stripEl || !this.hudCubes.size) return;
     const strip = this.stripEl.getBoundingClientRect();
-    const cr = this.canvas.getBoundingClientRect();
+    const sel = this.held && !this.held.tap ? this.held.color : this.brush;
     for (const m of this.hudCubes.values()) {
       const u = m.userData;
       const r = u.el.getBoundingClientRect();
-      const sel = this.brush === u.color;
-      u.lift += ((sel ? 1 : 0) - u.lift) * Math.min(1, dt / 90);
-      u.spin += dt * (sel ? 0.0012 : 0);
-      u.wiggle = Math.max(0, u.wiggle - dt / 450);
+      const on = sel === u.color;
+      u.lift += ((on ? 1 : 0) - u.lift) * Math.min(1, dt / 90);
+      u.spin += dt * (on ? 0.0012 : 0);
       const size = Math.min(r.width, 54) * 0.5 * (1 + u.lift * 0.22);
-      const hop = Math.sin(u.wiggle * Math.PI * 3) * u.wiggle * 10;
       m.scale.setScalar(size);
-      m.position.set(r.left - cr.left + r.width / 2, -(r.top - cr.top + r.height * 0.42 - u.lift * 12 - Math.abs(hop)), 0);
-      m.rotation.set(0.5 + Math.sin(now / 900) * 0.04 * u.lift, -0.75 + u.spin, 0);
+      m.position.set(r.left + r.width / 2, -(r.top + r.height * 0.42 - u.lift * 12), 0);
+      m.rotation.set(0.5, -0.75 + u.spin, 0);
     }
-    const dpr = this.renderer.getPixelRatio();
     this.renderer.autoClear = false;
     this.renderer.clearDepth();
     this.renderer.setScissorTest(true);
-    const y = this.h - (strip.bottom - cr.top);
-    this.renderer.setScissor(strip.left - cr.left, y, strip.width, strip.height + 30);
+    this.renderer.setScissor(strip.left, this.h - strip.bottom, strip.width, strip.height + 30);
     this.renderer.render(this.hudScene, this.hudCam);
     this.renderer.setScissorTest(false);
-    void dpr;
   }
 }

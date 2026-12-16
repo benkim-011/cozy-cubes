@@ -4,7 +4,6 @@ import { h, iconBtn } from './dom.js';
 import { icons } from './icons.js';
 import { COLORS } from '../colors.js';
 import { PuzzleBoard, FreeBoard } from '../game/board.js';
-import * as fx from '../game/fx.js';
 
 export class BuildScreen {
   constructor(view) {
@@ -18,7 +17,7 @@ export class BuildScreen {
     this.top = h('div.build-top',
       iconBtn(icons.back, 'Back', () => this.exit()),
       h('div.build-title.card', this.title, h('div.progress', this.bar), this.count),
-      iconBtn(icons.centre, 'Re-centre', () => view.recentre()));
+      iconBtn(icons.centre, 'Re-centre', () => view.recentreView()));
     this.strip = h('div.palette-strip');
     this.hint = h('div.hint');
     this.extra = h('div.build-extra');
@@ -26,7 +25,9 @@ export class BuildScreen {
     view.on('placed', (e) => this.onPlaced(e));
     view.on('change', () => this.onChange());
     view.on('done', () => this.onDone());
-    view.on('hint', (c) => this.say(`That square needs ${COLORS[c].name}`));
+    view.on('hint', (text) => this.say(text));
+    view.on('choose', (c) => this.choose(c));
+    view.on('carry', () => this.say('')); // original pickUp() clears the message
     view.on('hiddenLabel', (e) => this.hiddenLabel(e));
   }
 
@@ -67,10 +68,9 @@ export class BuildScreen {
     this.title.textContent = model.secretName;
     this.extra.replaceChildren();
     this.buildPalette(this.board.colors(), false);
-    const firstLeft = this.board.colors().find((c) => this.board.remaining()[c]);
-    this.select(firstLeft || this.board.colors()[0]);
+    this.select(null); // like the original, no colour is picked at the start
     this.refresh();
-    this.say(savedKeys.length ? 'Welcome back! Carry on building' : 'Pick a colour, then tap its squares', 2600);
+    this.say(savedKeys.length ? 'Welcome back: carry on building' : 'Tap a colour, then tap matching squares', 2600);
     if (this.board.isDone()) setTimeout(() => this.view.celebrate(), 300);
   }
 
@@ -97,6 +97,11 @@ export class BuildScreen {
     this.slots = new Map();
     const items = [];
     this.strip.replaceChildren();
+    // Secret models: palette cubes work like the original buckets (tap = pick colour,
+    // drag out = carry a cube onto a square), so the strip fits without scrolling.
+    // Free build: plain taps, and the strip scrolls sideways for the bigger colour list.
+    const buckets = !withEraser;
+    this.strip.classList.toggle('buckets', buckets);
     if (withEraser) {
       const el = h('button.pal-slot.erase-slot', { onClick: () => this.select('erase'), 'aria-label': 'Eraser', html: icons.erase });
       this.strip.append(el);
@@ -104,7 +109,9 @@ export class BuildScreen {
     }
     for (const c of colors) {
       const cnt = h('span.pal-count');
-      const el = h('button.pal-slot', { onClick: () => this.select(c), 'aria-label': COLORS[c].name }, cnt);
+      const el = buckets
+        ? h('button.pal-slot', { onPointerdown: (e) => this.view.bucketDown(e, c), 'aria-label': COLORS[c].name }, cnt)
+        : h('button.pal-slot', { onClick: () => this.select(c), 'aria-label': COLORS[c].name }, cnt);
       this.strip.append(el);
       this.slots.set(c, { el, cnt });
       items.push({ color: c, el });
@@ -112,14 +119,23 @@ export class BuildScreen {
     this.view.setPalette(items, this.strip);
   }
 
+  // Original choose(): tapping the picked colour again puts it down; a used-up colour can't be picked.
+  choose(c) {
+    if (this.selected === c) {
+      this.select(null);
+      this.say('');
+    } else if (this.board.remaining()[c]) {
+      this.select(c);
+      this.say(`Tap ${COLORS[c].name} squares`);
+    } else this.say(`No ${COLORS[c].name} cubes left to place`);
+  }
+
   select(c) {
-    if (this.mode === 'puzzle' && !this.board.remaining()[c]) return;
     this.selected = c;
     if (c === 'erase') this.view.setTool('erase');
     else this.view.setBrush(c);
     for (const [k, s] of this.slots) s.el.classList.toggle('sel', k === c);
-    if (c !== 'erase') fx.snap(1.5);
-    const s = this.slots.get(c);
+    const s = c && this.slots.get(c);
     s && s.el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }
 
@@ -146,11 +162,13 @@ export class BuildScreen {
     this.refresh();
     if (this.mode === 'puzzle') {
       this.hooks.onPlaced && this.hooks.onPlaced(1 + e.hidden.length);
-      // When a colour runs out, hop to the next colour that still has squares.
-      if (!this.board.remaining()[e.color] && !e.done) {
-        const next = this.board.colors().find((c) => this.board.remaining()[c]);
-        if (next) setTimeout(() => this.select(next), 250);
-      }
+      // Original letGo(): when the picked colour runs out it is put down, with a message.
+      if (this.selected && !this.board.remaining()[this.selected] && !e.done) {
+        this.say(`All the ${COLORS[this.selected].name} cubes are on`);
+        this.select(null);
+      } else if (e.hidden.length) {
+        this.say(e.hidden.length === 1 ? '+1 hidden inside cube filled in' : `+${e.hidden.length} hidden inside cubes filled in`);
+      } else this.say(''); // original clears the message after a tap placement
     }
   }
   onChange() {
@@ -164,6 +182,10 @@ export class BuildScreen {
   }
 
   say(text, ms = 1800) {
+    if (!text) {
+      this.hint.classList.remove('show');
+      return;
+    }
     this.hint.textContent = text;
     this.hint.classList.add('show');
     clearTimeout(this.hintT);
