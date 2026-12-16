@@ -174,7 +174,7 @@ export function shelfScreen(ctx, tab = 'collection') {
           if (eco.hasBuilt(m.id)) ctx.viewModel(m);
           else if (eco.owns(m.id)) ctx.openModel(m);
           else ctx.go('capsules', series.id);
-        })), Math.max(models.length, Math.min(shelfPerRow(), 4))),
+        }))),
         h('div.set-reward', swatches(series.colorSet.colors, !s.done), h('span', s.done ? `${series.colorSet.name} unlocked for free build` : `Build all ${s.total} to unlock ${series.colorSet.name} + ${eco.SET_BONUS} coins`)));
     });
   } else {
@@ -197,14 +197,9 @@ function projectCard(p, onClick) {
 
 // ---------- Shelf pieces (Ben: "i want the model to be on its own like its sitting in a shelf") ----------
 // Each model stands freely on a wooden plank, with a soft contact shadow and a small name tag.
-// Ben: "i want more models on one shelf not just two": at least 4 little figures per plank on a phone,
-// more on wider screens; a whole series sits on one plank.
-const SLOT_MIN_PX = 80; // narrowest a figure's spot may get before a plank holds one fewer
-export function shelfPerRow() {
-  const width = Math.min(window.innerWidth - 32, 520); // the content column (.wrap, 520px max)
-  return Math.max(4, Math.min(8, Math.floor(width / SLOT_MIN_PX)));
-}
-function shelfRows(slots, perRow = shelfPerRow()) {
+// Ben: "just put 3 on one shelf": exactly 3 figures per plank on every screen; longer rows wrap.
+const SHELF_PER_ROW = 3;
+function shelfRows(slots, perRow = SHELF_PER_ROW) {
   const rows = [];
   for (let i = 0; i < slots.length; i += perRow) {
     const row = slots.slice(i, i + perRow);
