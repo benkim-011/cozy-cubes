@@ -153,7 +153,7 @@ export function shelfScreen(ctx, tab = 'collection') {
       const models = allModels().filter((m) => m.series === series.id);
       return h(`div.shelf-series${s.done ? '.complete' : ''}`,
         h('div.section-title', h('span', series.name, h('span.count', ` ${s.built}/${s.total}`)), s.done ? h('span.badge.trophy', h('span.ico', { html: icons.star }), 'Set complete') : null),
-        h('div.model-grid.shelf-grid', models.map((m) => modelCard(m, () => {
+        shelfRows(models.map((m) => modelSlot(m, () => {
           if (eco.hasBuilt(m.id)) ctx.viewModel(m);
           else if (eco.owns(m.id)) ctx.openModel(m);
           else ctx.go('capsules', series.id);
@@ -163,18 +163,51 @@ export function shelfScreen(ctx, tab = 'collection') {
   } else {
     const shelved = st.projects.filter((p) => p.onShelf);
     body = shelved.length
-      ? h('div.model-grid', shelved.map((p) => projectCard(p, () => ctx.openProject(p))))
+      ? shelfRows(shelved.map((p) => projectSlot(p, () => ctx.openProject(p))))
       : h('div.card.empty-note', h('p', 'Nothing on your shelf yet. In Free build, tap "Put on shelf" to show a build here.'), h('button.btn-soft', { onClick: () => ctx.go('free') }, h('span.ico', { html: icons.build }), 'Free build'));
   }
   return h('div.screen.scroll-screen', h('div.wrap', topBar('Shelf', () => ctx.go('home'), coinPill()), tabs, body));
 }
 
+// A project card for the free-build list.
 function projectCard(p, onClick) {
   const cubes = new Map(Object.entries(p.cubes));
   return h('button.card.model-card.built', { onClick },
     h('div.thumb', h('img', { src: thumb(cubes, `p:${p.id}:${p.updated}`), alt: p.name })),
     h('div.name', p.name),
     h('div.meta', `${cubes.size} cubes${p.onShelf ? ' · on shelf' : ''}`));
+}
+
+// ---------- Shelf pieces (Ben: "i want the model to be on its own like its sitting in a shelf") ----------
+// Each model stands freely on a wooden plank, with a soft contact shadow and a small name tag.
+const SHELF_PER_ROW = 2;
+function shelfRows(slots) {
+  const rows = [];
+  for (let i = 0; i < slots.length; i += SHELF_PER_ROW) {
+    const row = slots.slice(i, i + SHELF_PER_ROW);
+    while (row.length < SHELF_PER_ROW) row.push(h('div.shelf-slot.empty'));
+    rows.push(h('div.shelf-row', h('div.plank', h('i.plank-top'), h('i.plank-front')), h('div.shelf-items', row)));
+  }
+  return h('div.shelf', rows);
+}
+function shelfSlot(state, figure, name, sub, onClick) {
+  return h(`button.shelf-slot.${state}`, { onClick },
+    h('div.stand', figure, h('i.contact')),
+    h('div.tag', h('b', name), sub ? h('span', sub) : null));
+}
+// A faint mystery block with a "?" for models not built yet.
+const mystery = (owned) => h(`div.mystery${owned ? '.owned' : ''}`, { html:
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><path class="t" d="M50 8 88 28 50 48 12 28Z"/><path class="l" d="M12 28 50 48v44L12 72Z"/><path class="r" d="M88 28 50 48v44l38-20Z"/>' +
+  (owned ? '' : '<text x="50" y="80" text-anchor="middle">?</text>') + '</svg>' });
+function modelSlot(m, onClick) {
+  const built = eco.hasBuilt(m.id), owned = eco.owns(m.id);
+  if (built) return shelfSlot('built', h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name }), m.name, m.secretName, onClick);
+  if (owned) return shelfSlot('owned', mystery(true), m.secretName, 'Ready to build', onClick);
+  return shelfSlot('locked', mystery(false), '?', `${m.secretName.split(' ')[0]} #${m.number}`, onClick);
+}
+function projectSlot(p, onClick) {
+  const cubes = new Map(Object.entries(p.cubes));
+  return shelfSlot('built', h('img.figure', { src: thumb(cubes, `p:${p.id}:${p.updated}`), alt: p.name }), p.name, `${cubes.size} cubes`, onClick);
 }
 
 // ---------- Free build list ----------

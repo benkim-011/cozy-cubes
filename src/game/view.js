@@ -4,6 +4,7 @@
 // Each constant names the original minified constant it came from.
 // New in v2: the sky-blue look, the floating palette cubes, free build and the menus around it.
 import * as THREE from 'three';
+import { applyLook, addLookLights, plastic, cubeGeometry, boxRaycaster } from './look.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
 import * as fx from './fx.js';
@@ -71,12 +72,14 @@ export class BuildView {
     this.hudScene = new THREE.Scene();
     this.hudCam = new THREE.OrthographicCamera(0, 1, 0, -1, -500, 500);
     this.addLights(this.hudScene);
+    applyLook(this.renderer, this.scene, this.hudScene); // v2 glossy plastic look (look.js)
     this.hudCubes = new Map();
 
-    this.cubeGeo = new THREE.BoxGeometry(CUBE, CUBE, CUBE);
+    this.cubeGeo = cubeGeometry(CUBE); // v2: the original box with a tiny glossy bevel (look.js)
+    this.boxRaycast = boxRaycaster(CUBE); // ...but taps still hit the exact original box
     this.markGeo = new THREE.PlaneGeometry(MARK, MARK);
     this.frameGeo = new THREE.PlaneGeometry(FRAME, FRAME);
-    this.frameMat = new THREE.MeshBasicMaterial({ color: FRAME_COLOR, side: THREE.DoubleSide });
+    this.frameMat = new THREE.MeshBasicMaterial({ color: FRAME_COLOR, side: THREE.DoubleSide, toneMapped: false });
     this.mats = {};
     this.markMats = {};
     this.ghostMats = {};
@@ -115,22 +118,21 @@ export class BuildView {
   }
 
   // Original: HemisphereLight(0xffffff, 0x8a8a8a, 1.6) + DirectionalLight(0xffffff, 1.4) at (4, 8, 6).
+  // v2: same lights, toned down to sit with the glossy room reflection (look.js).
   addLights(scene) {
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-    sun.position.set(4, 8, 6);
-    scene.add(sun);
+    addLookLights(scene);
   }
 
   // Original materials: MeshLambertMaterial cubes, MeshBasicMaterial double-sided squares, 85% ghost.
+  // v2: cubes are glossy plastic (Ben: "a bit of gloss"); squares stay flat and untoned so their colours match.
   mat(c) {
-    return this.mats[c] || (this.mats[c] = new THREE.MeshLambertMaterial({ color: COLORS[c].hex }));
+    return this.mats[c] || (this.mats[c] = plastic(COLORS[c].hex));
   }
   markMat(c) {
-    return this.markMats[c] || (this.markMats[c] = new THREE.MeshBasicMaterial({ color: COLORS[c].hex, side: THREE.DoubleSide }));
+    return this.markMats[c] || (this.markMats[c] = new THREE.MeshBasicMaterial({ color: COLORS[c].hex, side: THREE.DoubleSide, toneMapped: false }));
   }
   ghostMat(c) {
-    return this.ghostMats[c] || (this.ghostMats[c] = new THREE.MeshLambertMaterial({ color: COLORS[c].hex, transparent: true, opacity: GHOST_OPACITY }));
+    return this.ghostMats[c] || (this.ghostMats[c] = plastic(COLORS[c].hex, { transparent: true, opacity: GHOST_OPACITY }));
   }
 
   // ---------- loading (original startBuild) ----------
@@ -172,6 +174,7 @@ export class BuildView {
     const m = new THREE.Mesh(this.cubeGeo, this.mat(this.board.cubes.get(k)));
     m.position.set(...unkey(k));
     m.userData.key = k;
+    m.raycast = this.boxRaycast;
     this.root.add(m);
     this.meshes.set(k, m);
     return m;
