@@ -44,8 +44,16 @@ export class BuildScreen {
   }
   layout() {
     const top = this.top.getBoundingClientRect().bottom + 8;
-    const bottom = innerHeight - this.strip.getBoundingClientRect().top + 10;
+    const bottom = this.revealing ? Math.min(330, innerHeight * 0.42) : innerHeight - this.strip.getBoundingClientRect().top + 10;
     this.view.setInsets(top, bottom);
+  }
+  // During the reveal the palette slides away and the model moves up above the reveal card.
+  setRevealing(on) {
+    this.revealing = on;
+    this.root.classList.toggle('revealing', on);
+    this.paletteBg.classList.toggle('away', on);
+    if (on) this.hint.classList.remove('show');
+    this.layout();
   }
 
   // ---------- secret model ----------
@@ -79,7 +87,7 @@ export class BuildScreen {
     this.select(colors.includes('blue') ? 'blue' : colors[0]);
     this.extra.replaceChildren(
       h('button.chip', { onClick: () => hooks.rename && hooks.rename(this) }, h('span.ico', { html: icons.edit }), 'Rename'),
-      h('button.chip', { onClick: (e) => hooks.toggleShelf && hooks.toggleShelf(this, e.currentTarget) }, h('span.ico', { html: icons.star }), project.onShelf ? 'On shelf' : 'Put on shelf'),
+      h(`button.chip${project.onShelf ? '.on' : ''}`, { onClick: (e) => hooks.toggleShelf && hooks.toggleShelf(this, e.currentTarget) }, h('span.ico', { html: icons.star }), project.onShelf ? 'On shelf' : 'Put on shelf'),
     );
     this.refresh();
     this.say('Tap any side to add a cube. Drag to turn.', 2600);

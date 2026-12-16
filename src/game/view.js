@@ -39,7 +39,8 @@ export class BuildView {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 500);
+    this.baseFov = 32;
+    this.camera = new THREE.PerspectiveCamera(this.baseFov, 1, 0.1, 500);
     this.addLights(this.scene);
     this.pivot = new THREE.Group(); // the thing the player turns
     this.content = new THREE.Group(); // the model, offset so its middle sits on the pivot
@@ -119,6 +120,7 @@ export class BuildView {
     this.board = board;
     this.mode = mode;
     this.celebrating = false;
+    this.showOff = false;
     for (const m of this.meshes.values()) this.content.remove(m);
     this.meshes.clear();
     this.clearMarkers();
@@ -141,9 +143,31 @@ export class BuildView {
     const centre = new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
     let r = 0;
     for (const p of pts) r = Math.max(r, centre.distanceTo(new THREE.Vector3(...p)));
-    this.radius = Math.max(r + 0.9, 2.2);
-    if (instant) this.content.position.copy(centre).multiplyScalar(-1);
-    else this.tween(this.content.position, centre.clone().multiplyScalar(-1), 350);
+    const radius = Math.max(r + 0.9, this.mode === 'free' ? 4.5 : 2.2);
+    if (instant) {
+      this.radius = radius;
+      this.content.position.copy(centre).multiplyScalar(-1);
+    } else {
+      this.tween(this.content.position, centre.clone().multiplyScalar(-1), 350);
+      this.tweenRadius(radius);
+    }
+  }
+
+  tweenRadius(to) {
+    const from = this.radius;
+    const t0 = performance.now();
+    this.anims.push((now) => {
+      const t = Math.min(1, (now - t0) / 400);
+      this.radius = from + (to - from) * easeOut(t);
+      return t < 1;
+    });
+  }
+
+  // Free build: when the build grows past the view, widen the view a little (never re-centre by itself).
+  growView(k) {
+    const p = new THREE.Vector3(...unkey(k)).add(this.content.position);
+    const need = p.length() + 1.2;
+    if (need > this.radius) this.tweenRadius(need);
   }
 
   tween(vec, to, ms) {
@@ -430,6 +454,7 @@ export class BuildView {
 
   afterPlace(k, color, res) {
     this.throwCube(k, color);
+    if (this.mode === 'free') this.growView(k);
     this.growHidden(res.hidden);
     this.updateMarkersAfter([k, ...res.hidden], THROW_MS);
     this.emit('placed', { key: k, color, hidden: res.hidden, done: res.done });
@@ -527,9 +552,27 @@ export class BuildView {
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
   }
 
+  // Finished: swing the model upright to a nice display angle, then slowly turn it.
   celebrate() {
     this.celebrating = true;
     this.clearMarkers();
+    this.spin.set(0, 0, 0);
+    const from = this.pivot.quaternion.clone();
+    const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.38, -0.62, 0, 'XYZ'));
+    const t0 = performance.now();
+    this.showOff = true;
+    this.anims.push((now) => {
+      const t = Math.min(1, (now - t0) / 900);
+      this.pivot.quaternion.slerpQuaternions(from, to, easeOut(t));
+      if (t >= 1) this.showOff = false;
+      return t < 1;
+    });
+    const z0 = this.zoom;
+    this.anims.push((now) => {
+      const t = Math.min(1, (now - t0) / 900);
+      this.zoom = z0 + (1 - z0) * easeOut(t);
+      return t < 1;
+    });
     this.emit('done');
   }
 
@@ -547,9 +590,13 @@ export class BuildView {
 
   // ---------- frame loop ----------
 
+  // Space taken by the top bar and the palette. Changes glide so the model moves smoothly.
   setInsets(top, bottom) {
-    this.insets = { top, bottom };
-    this.resize();
+    this.insetsTarget = { top, bottom };
+    if (!this.running) {
+      this.insets = { top, bottom };
+      this.resize();
+    }
   }
 
   resize() {
@@ -559,8 +606,12 @@ export class BuildView {
     this.h = h;
     // Shift the picture so the model sits in the middle of the space between the top bar and the palette.
     const s = (this.insets.bottom - this.insets.top) / 2;
+    // Shifting is done by drawing a window out of a taller picture; widen the lens to match
+    // so the shift doesn't also zoom in.
+    const full = h + 2 * Math.abs(s);
+    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.baseFov / 2)) * (full / h)));
     this.camera.aspect = w / h;
-    this.camera.setViewOffset(w, h + 2 * Math.abs(s), 0, s > 0 ? 2 * s : 0, w, h);
+    this.camera.setViewOffset(w, full, 0, s > 0 ? 2 * s : 0, w, h);
     this.camera.updateProjectionMatrix();
     this.hudCam.right = w;
     this.hudCam.bottom = -h;
@@ -588,9 +639,20 @@ export class BuildView {
     const dt = Math.min(50, now - this.last);
     this.last = now;
 
+    if (this.insetsTarget) {
+      const a = this.insets, b = this.insetsTarget, k = Math.min(1, dt / 120);
+      if (Math.abs(a.top - b.top) + Math.abs(a.bottom - b.bottom) > 0.5) {
+        this.insets = { top: a.top + (b.top - a.top) * k, bottom: a.bottom + (b.bottom - a.bottom) * k };
+        this.resize();
+      } else if (a !== b) {
+        this.insets = b;
+        this.resize();
+      }
+    }
+
     // camera distance from zoom and model size
     const usable = Math.max(0.3, (this.h - this.insets.top - this.insets.bottom) / this.h);
-    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const tanH = Math.tan(THREE.MathUtils.degToRad(this.baseFov / 2));
     const fit = Math.min(usable, (this.w / this.h) * 0.88);
     const dist = (this.radius / (tanH * fit)) * this.zoom;
     this.camera.position.set(0, 0, dist);
@@ -603,8 +665,10 @@ export class BuildView {
       this.spin.multiplyScalar(Math.pow(0.86, dt / 16));
       if (this.spin.length() < 0.00002) this.spin.set(0, 0, 0);
     }
-    if (this.celebrating && !this.press) {
-      this.pivot.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.0009));
+    if (this.celebrating && !this.press && !this.showOff && this.spin.lengthSq() < 1e-10) {
+      // turn around the model's own up axis so it stays upright on display
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.pivot.quaternion);
+      this.pivot.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(up, dt * 0.0009));
     }
 
     // run animations; ones added while running (e.g. a landing squash) are kept for next frame
