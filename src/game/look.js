@@ -52,7 +52,14 @@ export function plastic(hex, extra = {}) {
   return new THREE.MeshPhysicalMaterial({ color: hex, ...PLASTIC, ...extra });
 }
 
-// The visible cube shape: the original 0.96 box with a tiny bevel.
+// Ben: "i like the slightly rounded edges of the cubes but there is too much space between the cubes."
+// Cubes now fill 0.985 of the grid (the original drew 0.96), so neighbours nearly touch like snapped
+// toy bricks, with only a hairline seam where the rounded edges meet.
+export const CUBE_SIZE = 0.985;
+// The original's 0.96 box: still used for tap hit-testing and hiding checks, so aiming feels the same.
+export const HIT_BOX = 0.96;
+
+// The visible cube shape: a box with a tiny bevel.
 export function cubeGeometry(size) {
   return new RoundedBoxGeometry(size, size, size, 2, BEVEL);
 }

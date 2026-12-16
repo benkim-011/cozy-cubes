@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { COLORS } from '../colors.js';
 import { unkey } from '../models/voxel.js';
-import { applyLook, addLookLights, plastic, cubeGeometry } from './look.js';
+import { applyLook, addLookLights, plastic, cubeGeometry, CUBE_SIZE } from './look.js';
 
 const SIZE = 512; // render size before trimming (large, so the shelf scales it down smoothly)
 let renderer, scene, camera, geo;
@@ -22,7 +22,7 @@ function setup() {
   addLookLights(scene);
   applyLook(renderer, scene);
   camera = new THREE.PerspectiveCamera(26, 1, 0.1, 500);
-  geo = cubeGeometry(0.96);
+  geo = cubeGeometry(CUBE_SIZE);
 }
 
 // Crop a canvas to its non-transparent pixels (plus a little padding).

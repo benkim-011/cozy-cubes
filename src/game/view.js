@@ -4,7 +4,7 @@
 // Each constant names the original minified constant it came from.
 // New in v2: the sky-blue look, the floating palette cubes, free build and the menus around it.
 import * as THREE from 'three';
-import { applyLook, addLookLights, plastic, cubeGeometry, boxRaycaster } from './look.js';
+import { applyLook, addLookLights, plastic, cubeGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX } from './look.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
 import * as fx from './fx.js';
@@ -33,11 +33,11 @@ const THROW_DIST = 0.45; // jP: it starts 45% of the way from the camera to its 
 const THROW_ARC = 1.1; // QP: arc height in world units
 const THROW_TUMBLE = 1.4; // Sa: starting tumble angles
 const THROW_FROM_Y = -0.95; // it starts near the bottom of the screen, under the finger
-const CUBE = 0.96; // cubeGeo = BoxGeometry(0.96, 0.96, 0.96)
+const CUBE = CUBE_SIZE; // original cubeGeo = BoxGeometry(0.96, ...); v2: 0.985 so cubes nearly touch (look.js)
 const MARK = 0.44; // markGeo = PlaneGeometry(0.44, 0.44)
 const FRAME = 0.6; // frameGeo = PlaneGeometry(0.6, 0.6)
 const FRAME_COLOR = 0xf4f4f4; // frameMat colour 16053492
-const FACE_OFF = 0.485; // squares sit 0.485 from the cube centre
+const FACE_OFF = CUBE / 2 + 0.005; // squares sit just above the face (original: 0.485 on a 0.96 cube)
 const GHOST_OPACITY = 0.45; // original ghostMats opacity 0.85; v2: Ben wants the preview cube "more translucent"
 const GHOST_LERP_TAP = 0.05; // tap ghost glides to its square: 1 - exp(-dt * 0.05)
 const CARRY_LERP_FREE = 0.04; // carried cube follows the finger
@@ -76,7 +76,7 @@ export class BuildView {
     this.hudCubes = new Map();
 
     this.cubeGeo = cubeGeometry(CUBE); // v2: the original box with a tiny glossy bevel (look.js)
-    this.boxRaycast = boxRaycaster(CUBE); // ...but taps still hit the exact original box
+    this.boxRaycast = boxRaycaster(HIT_BOX); // ...but taps still hit the exact original 0.96 box
     this.markGeo = new THREE.PlaneGeometry(MARK, MARK);
     this.frameGeo = new THREE.PlaneGeometry(FRAME, FRAME);
     this.frameMat = new THREE.MeshBasicMaterial({ color: FRAME_COLOR, side: THREE.DoubleSide, toneMapped: false });
