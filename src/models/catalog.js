@@ -1,0 +1,199 @@
+// Placeholder models: 2 series x 4 models, across small / medium / large.
+// These are stand-ins until Ben approves real designs through the design agent.
+// Each model is built in code so it is easy to tweak.
+import { Voxels } from './voxel.js';
+
+// ---------- Critter series ----------
+
+function duck() {
+  const v = new Voxels();
+  v.ellipsoid(0, 2, 0, 2.6, 1.8, 3.1, 'yellow'); // body
+  v.ellipsoid(0, 3.2, -2.6, 1.2, 1.2, 1.2, 'yellow'); // tail
+  v.ellipsoid(0, 5, 1.2, 1.7, 1.7, 1.7, 'yellow'); // head
+  v.box(-1, 4, 3, 1, 4, 4, 'orange'); // beak
+  v.set(0, 5, 4, 'orange');
+  v.paint((x, y, z) => y === 5 && Math.abs(x) === 1 && v.exposed(x, y, z, 0, 0, 1), 'black'); // eyes
+  // wings: a slightly orange edge on each side
+  v.paint((x, y, z) => y === 2 && Math.abs(x) === 3 && z <= 1 && z >= -2, 'orange');
+  return v;
+}
+
+function frog() {
+  const v = new Voxels();
+  v.ellipsoid(0, 1.6, 0, 3.1, 1.7, 2.6, 'green'); // body
+  v.paint((x, y, z) => z >= 2 && y <= 1, 'lime'); // belly
+  // big eyes on top
+  for (const s of [-1, 1]) {
+    v.box(s * 2 - 1, 3, 0, s * 2, 4, 1, 'white');
+    v.set(s === -1 ? -2 : 2, 4, 1, 'black');
+    v.set(s === -1 ? -2 : 2, 3, 1, 'black');
+  }
+  // mouth line
+  v.paint((x, y, z) => y === 2 && Math.abs(x) <= 2 && v.exposed(x, y, z, 0, 0, 1), 'rose');
+  // feet
+  for (const s of [-1, 1]) v.box(s * 3 - 1, 0, 1, s * 3 + 1, 0, 3, 'forest');
+  return v;
+}
+
+function pig() {
+  const v = new Voxels();
+  v.ellipsoid(0, 3, -1, 3.3, 2.9, 4.3, 'pink'); // body
+  v.ellipsoid(0, 4, 3.6, 2.7, 2.6, 2.4, 'pink'); // head
+  v.box(-1, 2, 6, 1, 4, 6, 'rose'); // snout
+  v.set(-1, 3, 6, 'black');
+  v.set(1, 3, 6, 'black');
+  v.paint((x, y, z) => y === 5 && Math.abs(x) === 2 && v.exposed(x, y, z, 0, 0, 1), 'black'); // eyes
+  // ears
+  for (const s of [-1, 1]) {
+    v.box(s * 2 - (s > 0 ? 0 : 1), 6, 3, s * 2 + (s > 0 ? 1 : 0), 6, 4, 'rose');
+    v.set(s * 2, 7, 3, 'rose');
+  }
+  // legs
+  for (const x of [-2, 2]) for (const z of [-4, 1]) v.box(x, -1, z, x, 1, z + 1, 'rose');
+  // curly tail
+  v.set(0, 4, -6, 'rose');
+  v.set(0, 5, -6, 'rose');
+  v.set(1, 5, -6, 'rose');
+  return v;
+}
+
+function panda() {
+  const v = new Voxels();
+  v.ellipsoid(0, 3.4, 0, 4.0, 3.6, 3.4, 'white'); // body
+  v.ellipsoid(0, 8.6, 0.6, 3.6, 3.1, 3.2, 'white'); // head
+  // ears
+  for (const s of [-1, 1]) v.ellipsoid(s * 3, 11.4, 0, 1.2, 1.2, 1, 'black');
+  // eye patches + eyes
+  for (const s of [-1, 1]) {
+    v.paint((x, y, z) => (y === 9 || y === 8) && (x === s * 1 || x === s * 2) && v.exposed(x, y, z, 0, 0, 1), 'black');
+    v.paint((x, y, z) => y === 9 && x === s * 1 && v.exposed(x, y, z, 0, 0, 1), 'white');
+  }
+  v.paint((x, y, z) => y === 7 && x === 0 && v.exposed(x, y, z, 0, 0, 1), 'black'); // nose
+  // black arms (a band around the shoulders) and legs
+  v.paint((x, y, z) => y >= 4 && y <= 5, 'black');
+  for (const s of [-1, 1]) {
+    v.ellipsoid(s * 3.4, 3.6, 2.2, 1.2, 1.6, 1.4, 'black'); // arms
+    v.ellipsoid(s * 2.3, 1, 3, 1.4, 1.3, 1.6, 'black'); // legs
+  }
+  // pink paw pads
+  for (const s of [-1, 1]) v.paint((x, y, z) => y === 1 && x === s * 2 && v.exposed(x, y, z, 0, 0, 1), 'pink');
+  // bamboo in hand
+  v.box(-5, 2, 3, -5, 8, 3, 'lime');
+  v.set(-5, 5, 3, 'forest');
+  v.set(-6, 8, 3, 'forest');
+  return v;
+}
+
+// ---------- Sweet series ----------
+
+function iceCream() {
+  const v = new Voxels();
+  v.cylinder(0, 0, (y) => 0.3 + y * 0.32, 0, 6, 'tan'); // cone
+  v.paint((x, y, z) => (x + y + z) % 3 === 0 && y < 6, 'brown'); // waffle
+  v.ellipsoid(0, 8, 0, 2.7, 2.4, 2.7, 'pink'); // scoop
+  v.paint((x, y, z, c) => c === 'pink' && y === 7 && (x + z) % 2 === 0, 'rose'); // drip edge
+  v.set(0, 11, 0, 'cherry');
+  v.set(0, 12, 0, 'forest');
+  return v;
+}
+
+function strawberry() {
+  const v = new Voxels();
+  v.cylinder(0, 0, (y) => [0.8, 1.6, 2.2, 2.6, 2.8, 2.8, 2.4][y], 0, 6, 'red');
+  v.paint((x, y, z) => (x * 3 + y * 5 + z * 7) % 6 === 0 && y < 6, 'yellow'); // seeds
+  v.cylinder(0, 0, 2.2, 7, 7, 'green'); // leaves
+  v.del(-2, 7, 0); v.del(2, 7, 0); v.del(0, 7, 2); v.del(0, 7, -2);
+  v.set(0, 8, 0, 'forest');
+  v.set(0, 9, 0, 'forest');
+  return v;
+}
+
+function donut() {
+  const v = new Voxels();
+  const R = 4.2, r = 1.9;
+  for (let x = -7; x <= 7; x++)
+    for (let y = -3; y <= 3; y++)
+      for (let z = -7; z <= 7; z++) {
+        const q = Math.hypot(x, z) - R;
+        if (q * q + (y * 1.15) ** 2 <= r * r) v.set(x, y, z, y >= 1 ? 'pink' : 'tan');
+      }
+  // icing drips on the outer edge
+  v.paint((x, y, z) => y === 0 && Math.hypot(x, z) > 5 && (x * 7 + z * 3) % 4 === 0, 'pink');
+  // sprinkles
+  const sprinkle = ['yellow', 'blue', 'white', 'mint', 'lilac'];
+  let i = 0;
+  v.paint((x, y, z, c) => c === 'pink' && v.exposed(x, y, z, 0, 1, 0) && (x * 5 + z * 11) % 7 === 0, 'yellow');
+  v.each((x, y, z, c) => {
+    if (c === 'yellow') v.set(x, y, z, sprinkle[i++ % sprinkle.length]);
+  });
+  return v;
+}
+
+function cake() {
+  const v = new Voxels();
+  v.cylinder(0, 0, 4.7, 0, 1, 'choco'); // sponge
+  v.cylinder(0, 0, 4.7, 2, 2, 'cream'); // cream layer
+  v.cylinder(0, 0, 4.7, 3, 4, 'choco'); // sponge
+  v.cylinder(0, 0, 4.7, 5, 5, 'pink'); // icing
+  // drips down the side
+  v.paint((x, y, z) => y === 4 && Math.hypot(x, z) > 3.8 && (x * 3 + z * 5) % 3 === 0, 'pink');
+  // cherries on top
+  for (const [x, z] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) v.set(x, 6, z, 'cherry');
+  // candle with flame
+  v.box(0, 6, 0, 0, 8, 0, 'sky');
+  v.set(0, 9, 0, 'yellow');
+  v.set(0, 10, 0, 'orange');
+  // plate
+  v.cylinder(0, 0, 5.6, -1, -1, 'white');
+  return v;
+}
+
+export const SIZES = {
+  S: { name: 'Small', min: 50, max: 150 },
+  M: { name: 'Medium', min: 200, max: 350 },
+  L: { name: 'Large', min: 400, max: 600 },
+};
+
+export const SERIES = [
+  {
+    id: 'critter',
+    name: 'Critter',
+    colorSet: { name: 'Critter colours', colors: ['pink', 'rose', 'lime', 'forest', 'grey', 'cream'] },
+    models: [
+      { id: 'duck', name: 'Rubber Duck', build: duck },
+      { id: 'frog', name: 'Frog', build: frog },
+      { id: 'pig', name: 'Piglet', build: pig },
+      { id: 'panda', name: 'Panda', build: panda },
+    ],
+  },
+  {
+    id: 'sweet',
+    name: 'Sweet',
+    colorSet: { name: 'Sweet colours', colors: ['tan', 'choco', 'mint', 'lilac', 'cherry', 'sky'] },
+    models: [
+      { id: 'icecream', name: 'Ice Cream', build: iceCream },
+      { id: 'strawberry', name: 'Strawberry', build: strawberry },
+      { id: 'donut', name: 'Donut', build: donut },
+      { id: 'cake', name: 'Birthday Cake', build: cake },
+    ],
+  },
+];
+
+export const STARTER_COLORS = { name: 'Starter colours', colors: ['white', 'black', 'red', 'orange', 'yellow', 'green', 'blue', 'brown'] };
+
+// Build every model once and attach its cube map, piece count, size and secret number.
+const cache = new Map();
+export function allModels() {
+  if (cache.size) return [...cache.values()];
+  for (const s of SERIES) {
+    s.models.forEach((m, i) => {
+      const cubes = m.build().normalised();
+      const n = cubes.size;
+      const size = Object.keys(SIZES).find((k) => n >= SIZES[k].min && n <= SIZES[k].max) || '?';
+      cache.set(m.id, { ...m, series: s.id, seriesName: s.name, number: i + 1, secretName: `${s.name} ${i + 1}`, cubes, pieces: n, size });
+    });
+  }
+  return [...cache.values()];
+}
+export const getModel = (id) => (allModels(), cache.get(id));
+export const getSeries = (id) => SERIES.find((s) => s.id === id);
