@@ -9,7 +9,7 @@ import { studioScreen } from './ui/studio.js';
 import { saveDraft, snapshot, restore } from './models/designs.js';
 import { COLORS } from './colors.js';
 import { cubesHash } from './game/thumbs.js';
-import { h, toast } from './ui/dom.js';
+import { h } from './ui/dom.js';
 import { icons } from './ui/icons.js';
 import * as save from './meta/save.js';
 import * as eco from './meta/economy.js';
@@ -186,7 +186,6 @@ function editDesign(m) {
     if (latest) savedHash = cubesHash(latest);
     savedSnap = snapshot(m.id);
     build.setSaved(true);
-    toast(`Saved ✓  ${m.name} is saved in the game`, 2200);
   };
   const leave = () => {
     clearTimeout(t);

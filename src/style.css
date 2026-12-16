@@ -436,8 +436,7 @@ svg { display: block; width: 100%; height: 100%; }
 .save-btn .ico { width: 18px; height: 18px; display: inline-block; }
 .save-btn .ico svg { stroke: #fff; }
 .chip.save-state { pointer-events: none; }
-.chip.save-state.saved { color: #2f8a4d; }
-.chip.save-state.saved .ico svg { stroke: #2f8a4d; }
+.chip.save-state.saved { display: none; }
 .chip.save-state.unsaved { color: #c07a1e; }
 .chip.save-state .dot { width: 8px; height: 8px; border-radius: 50%; background: #f0a030; display: inline-block; }
 .sheet .row.choices { flex-wrap: wrap; }

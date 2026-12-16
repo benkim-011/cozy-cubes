@@ -278,11 +278,12 @@ export class BuildScreen {
     if (this.undoBtn) this.undoBtn.disabled = !this.history.length;
   }
 
-  // "Saved" vs "Unsaved changes" in the Studio editor.
+  // "Unsaved changes" in the Studio editor (hidden once saved).
   setSaved(saved) {
     if (!this.saveState) return;
+    // Ben: "i don't need to have the saved icon with the check": only unsaved changes are shown.
     this.saveState.className = `chip save-state ${saved ? 'saved' : 'unsaved'}`;
-    this.saveState.replaceChildren(saved ? h('span.ico', { html: icons.check }) : h('i.dot'), saved ? 'Saved' : 'Unsaved changes');
+    this.saveState.replaceChildren(h('i.dot'), 'Unsaved changes');
   }
 
   exit() {
