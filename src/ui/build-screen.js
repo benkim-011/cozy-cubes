@@ -14,9 +14,12 @@ export class BuildScreen {
     this.count = h('div.build-title-count');
     this.bar = h('i');
     this.coinPill = h('div.pill.coin-pill');
+    // Design Studio only: a clear Save button (Ben: "how do i save the design that i edited?").
+    this.saveBtn = h('button.btn-main.small.save-btn', { onClick: () => this.hooks && this.hooks.onSave && this.hooks.onSave() }, h('span.ico', { html: icons.check }), 'Save');
     this.top = h('div.build-top',
       iconBtn(icons.back, 'Back', () => this.exit()),
       h('div.build-title.card', this.title, h('div.progress', this.bar), this.count),
+      this.saveBtn,
       iconBtn(icons.centre, 'Re-centre', () => view.recentreView()));
     this.strip = h('div.palette-strip');
     this.hint = h('div.hint');
@@ -62,6 +65,7 @@ export class BuildScreen {
   openPuzzle(model, savedKeys, hooks) {
     this.mode = 'puzzle';
     this.paintMode = false;
+    this.root.classList.remove('studio');
     this.model = model;
     this.hooks = hooks;
     this.board = new PuzzleBoard(model.cubes, savedKeys);
@@ -87,6 +91,7 @@ export class BuildScreen {
     this.buildPalette(colors, true);
     this.select(colors.includes('blue') ? 'blue' : colors[0]);
     this.paintMode = false;
+    this.root.classList.toggle('studio', !!hooks.studio);
     if (hooks.studio) {
       // Design Studio editor: add / erase like free build, plus Paint to recolour a cube.
       const add = h('button.chip.on', { onClick: () => setMode(false) }, h('span.ico', { html: icons.plus }), 'Add');
@@ -99,9 +104,11 @@ export class BuildScreen {
         else this.select(this.selected);
         this.say(on ? 'Tap a cube to give it the picked colour' : 'Tap any side to add a cube', 2200);
       };
-      this.extra.replaceChildren(add, paint, h('span.chip.studio-tag', h('span.ico', { html: icons.edit }), 'Design Studio'));
+      this.saveState = h('span.chip.save-state');
+      this.extra.replaceChildren(add, paint, this.saveState);
+      this.setSaved(true);
       this.refresh();
-      this.say('Editing the design. Changes save as a draft.', 2600);
+      this.say('Editing the design. Tap Save when you are happy.', 2600);
       return;
     }
     this.extra.replaceChildren(
@@ -224,6 +231,13 @@ export class BuildScreen {
       else el.remove();
     };
     requestAnimationFrame(step);
+  }
+
+  // "Saved" vs "Unsaved changes" in the Studio editor.
+  setSaved(saved) {
+    if (!this.saveState) return;
+    this.saveState.className = `chip save-state ${saved ? 'saved' : 'unsaved'}`;
+    this.saveState.replaceChildren(saved ? h('span.ico', { html: icons.check }) : h('i.dot'), saved ? 'Saved' : 'Unsaved changes');
   }
 
   exit() {

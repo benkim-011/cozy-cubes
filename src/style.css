@@ -418,3 +418,24 @@ svg { display: block; width: 100%; height: 100%; }
 .soon-badge { background: #eef2f8; color: var(--ink-soft); }
 .soon-note { margin: -4px 0 10px; text-align: left; }
 .shelf-slot.soon .tag b { font-size: 11px; }
+
+/* Design Studio editor: Save button and saved / unsaved state */
+.build-top .save-btn { display: none; }
+.build-screen.studio .build-top .save-btn { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px; }
+.save-btn .ico { width: 18px; height: 18px; display: inline-block; }
+.save-btn .ico svg { stroke: #fff; }
+.chip.save-state { pointer-events: none; }
+.chip.save-state.saved { color: #2f8a4d; }
+.chip.save-state.saved .ico svg { stroke: #2f8a4d; }
+.chip.save-state.unsaved { color: #c07a1e; }
+.chip.save-state .dot { width: 8px; height: 8px; border-radius: 50%; background: #f0a030; display: inline-block; }
+.sheet .row.choices { flex-wrap: wrap; }
+.save-where { margin: 10px 0 0; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 800; color: #3a7bd5; text-decoration: underline; cursor: pointer; }
+/* Room for the Save button: in the Studio editor the name gets the full card width, the cube count goes under it. */
+.build-screen.studio .build-title { grid-template-columns: 1fr; padding: 7px 12px 8px; }
+.build-screen.studio .build-title-count { grid-row: 2; grid-column: 1; font-size: 12px; }
+.build-screen.studio .build-title .progress { display: none; }
+.build-screen.studio .build-title-name { font-size: 16px; }
+.toast { pointer-events: none; } /* never blocks a tap on the buttons underneath */
+.sheet .row.choices button { white-space: nowrap; padding: 0 14px; font-size: 15px; flex: 1 1 auto; }

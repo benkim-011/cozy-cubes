@@ -8,6 +8,7 @@ import { confirmSheet } from './overlays.js';
 import { allModels, SERIES, SIZES } from '../models/catalog.js';
 import { APPROVED, DRAFT, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
 import { checkDesign } from '../game/board.js';
+import { downloadDesigns, writeDesignsFile, canWriteFolder, folderName, FILE_NAME } from '../models/designs-file.js';
 import { thumb } from '../game/thumbs.js';
 
 export function studioScreen(ctx) {
@@ -26,7 +27,26 @@ export function studioScreen(ctx) {
 
   const models = allModels();
   const approved = models.filter((m) => m.approved).length;
+  // Where Save puts the designs file (filled in once the remembered folder is looked up).
+  const where = h('p.fine.save-where');
+  const showWhere = async () => {
+    if (!canWriteFolder()) return where.replaceChildren(`This browser downloads the file instead: move ${FILE_NAME} into Game Factory \\ designs.`);
+    const name = await folderName();
+    where.replaceChildren(...[
+      name ? `Save writes ${FILE_NAME} into your "${name}" folder. ` : 'The first Save asks you to pick the Game Factory \\ designs folder (only once). ',
+      name && h('button.link-btn', { onClick: () => saveFile(true) }, 'Change folder'),
+    ].filter(Boolean));
+  };
+  const saveFile = async (choose = false) => {
+    const res = await writeDesignsFile({ choose });
+    if (res.how === 'folder') toast(`Saved ✓  File written to the "${res.folder}" folder`, 2600);
+    else if (res.how === 'download') toast(`Saved ✓  A file was downloaded: move ${FILE_NAME} into Game Factory \\ designs`, 4500);
+    else toast('No folder picked, so no file was written', 2600);
+    showWhere();
+  };
+  showWhere();
   const tools = h('div.studio-tools',
+    h('button.btn-main.small', { onClick: () => saveFile() }, h('span.ico', { html: icons.check }), 'Save file'),
     h('button.btn-soft.small', { onClick: () => exportDesigns() }, h('span.ico', { html: icons.download }), 'Export all'),
     h('button.btn-soft.small', { onClick: () => fileIn.click() }, h('span.ico', { html: icons.upload }), 'Import'),
     fileIn);
@@ -40,8 +60,9 @@ export function studioScreen(ctx) {
       topBar('Design Studio', () => ctx.go('home')),
       h('div.card.studio-intro',
         h('p', h('b', `${approved} of ${models.length} designs approved. `), 'Edit a design, then approve it. Only approved designs go into capsules and onto the shelf.'),
-        h('p.fine', 'To make your edits part of the game: tap Export all, then put the file in Game Factory \\ designs and tell Claude.'),
-        tools),
+        h('p.fine', 'To make your edits part of the game: tap Save (here or in the editor) so the designs file lands in Game Factory \\ designs, then tell Claude.'),
+        tools,
+        where),
       sections));
 }
 
@@ -76,19 +97,7 @@ function designRow(ctx, m) {
 }
 
 // Every design with its status, as a file Ben can send to the builder.
-export function designsExport() {
-  const designs = {};
-  for (const m of allModels()) {
-    designs[m.id] = { name: m.name, series: m.series, slot: m.number, status: m.status, pieces: m.pieces, cubes: Object.fromEntries([...m.cubes].sort()) };
-  }
-  return { format: 1, game: 'cozy-cubes', exported: new Date().toISOString(), designs };
-}
-
 function exportDesigns() {
-  const blob = new Blob([JSON.stringify(designsExport(), null, 1)], { type: 'application/json' });
-  const a = h('a', { href: URL.createObjectURL(blob), download: `cozy-cubes-designs-${new Date().toISOString().slice(0, 10)}.json` });
-  document.body.append(a);
-  a.click();
-  setTimeout(() => (URL.revokeObjectURL(a.href), a.remove()), 1000);
+  downloadDesigns(`cozy-cubes-designs-${new Date().toISOString().slice(0, 10)}.json`);
   toast('Exported: put the file in Game Factory \\ designs');
 }

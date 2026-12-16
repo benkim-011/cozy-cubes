@@ -78,3 +78,14 @@ export function importDesigns(json) {
   }
   persist();
 }
+
+// This device's entry for a design, copied (null = none), and putting it back exactly ("Don't save").
+export function snapshot(id) {
+  const e = store().designs[id];
+  return e ? JSON.parse(JSON.stringify(e)) : null;
+}
+export function restore(id, snap) {
+  if (snap) store().designs[id] = JSON.parse(JSON.stringify(snap));
+  else delete store().designs[id];
+  persist();
+}

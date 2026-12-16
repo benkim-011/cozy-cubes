@@ -21,6 +21,15 @@ export function confirmSheet(title, text, okLabel, onOk) {
       h('button.btn-main', { onClick: () => { o.remove(); onOk(); } }, okLabel))));
 }
 
+// A sheet with several answers: buttons = [{ label, main?, onClick }]. The last one is the primary.
+export function choiceSheet(title, text, buttons) {
+  const o = overlay();
+  o.append(h('div.card.sheet',
+    h('h2', title),
+    h('p', text),
+    h('div.row.choices', buttons.map((b) => h(b.main ? 'button.btn-main' : 'button.btn-soft', { onClick: () => { o.remove(); b.onClick && b.onClick(); } }, b.label)))));
+}
+
 export function renameSheet(current, onSave) {
   const o = overlay();
   const input = h('input.text-input', { value: current, maxlength: 28, 'aria-label': 'Name' });

@@ -10,7 +10,8 @@ Rebuild secret cube models by picking a colour and tapping matching squares. Coi
 ## Design Studio (Ben approves designs)
 - Open it from the small **Design Studio** link at the bottom of the home screen, or add `?studio=1` to the address.
 - Every design starts as **Draft**. **Edit** opens it in the editor (Add / Paint / eraser, all colours). **Approve** marks it ready. Only approved designs appear in capsules and on the shelf; the rest show "Coming soon".
-- Edits live in that browser until baked in: Ben taps **Export all** and puts the file in `Game Factory\designs\`. Then `node tools/bake-designs.mjs "<that file>"` checks every design and writes `src/models/designs.json`; rebuild and the edits are part of the game.
+- In the editor, **Save** saves the design and writes `cozy-cubes-designs.json` (same format as Export all). Chrome / Edge on a computer: the first Save asks once for the `Game Factory\designs\` folder, later Saves overwrite the file there. Other browsers download the file instead; Ben moves it into `Game Factory\designs\`.
+- Edits live in that browser until baked in. Then `node tools/bake-designs.mjs "<that file>"` checks every design and writes `src/models/designs.json`; rebuild and the edits are part of the game.
 - Testing: add `?mute=1` to the address for silence (no audio at all).
 
 ## Checks
