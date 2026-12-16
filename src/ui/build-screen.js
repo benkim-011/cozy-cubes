@@ -4,6 +4,7 @@ import { h, iconBtn } from './dom.js';
 import { icons } from './icons.js';
 import { COLORS } from '../colors.js';
 import { PuzzleBoard, FreeBoard } from '../game/board.js';
+import { PaletteScroller } from './palette-scroll.js';
 
 export class BuildScreen {
   constructor(view) {
@@ -22,6 +23,12 @@ export class BuildScreen {
       this.saveBtn,
       iconBtn(icons.centre, 'Re-centre', () => view.recentreView()));
     this.strip = h('div.palette-strip');
+    // The colour cubes slide sideways (drag, wheel, trackpad); the eraser stays pinned on the left.
+    this.palTrack = h('div.pal-track');
+    this.palWrap = h('div.pal-scroll', this.palTrack);
+    this.scroller = new PaletteScroller(this.palWrap, this.palTrack, {
+      onDragStart: () => (this.view.bucket = null), // a sideways drag on a secret model scrolls instead of carrying a cube
+    });
     this.hint = h('div.hint');
     this.extra = h('div.build-extra');
     this.root.append(this.top, this.coinPill, this.extra, this.hint, this.strip);
@@ -123,6 +130,7 @@ export class BuildScreen {
     this.slots = new Map();
     const items = [];
     this.strip.replaceChildren();
+    this.palTrack.replaceChildren();
     // Secret models: palette cubes work like the original buckets (tap = pick colour,
     // drag out = carry a cube onto a square), so the strip fits without scrolling.
     // Free build: plain taps, and the strip scrolls sideways for the bigger colour list.
@@ -138,11 +146,14 @@ export class BuildScreen {
       const el = buckets
         ? h('button.pal-slot', { onPointerdown: (e) => this.view.bucketDown(e, c), 'aria-label': COLORS[c].name }, cnt)
         : h('button.pal-slot', { onClick: () => this.select(c), 'aria-label': COLORS[c].name }, cnt);
-      this.strip.append(el);
+      this.palTrack.append(el);
       this.slots.set(c, { el, cnt });
       items.push({ color: c, el });
     }
-    this.view.setPalette(items, this.strip);
+    this.strip.append(this.palWrap);
+    this.scroller.set(0);
+    requestAnimationFrame(() => this.scroller.refresh());
+    this.view.setPalette(items, this.palWrap);
   }
 
   // Original choose(): tapping the picked colour again puts it down; a used-up colour can't be picked.
@@ -163,7 +174,7 @@ export class BuildScreen {
     else this.view.setBrush(c);
     for (const [k, s] of this.slots) s.el.classList.toggle('sel', k === c);
     const s = c && this.slots.get(c);
-    s && s.el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    if (s && c !== 'erase') this.scroller.reveal(s.el);
   }
 
   refresh() {
