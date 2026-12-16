@@ -7,7 +7,6 @@ import { homeScreen, capsulesScreen, shelfScreen, freeScreen, checkShelf } from 
 import { revealSheet, renameSheet, choiceSheet } from './ui/overlays.js';
 import { studioScreen } from './ui/studio.js';
 import { saveDraft, snapshot, restore } from './models/designs.js';
-import { writeDesignsFile } from './models/designs-file.js';
 import { COLORS } from './colors.js';
 import { cubesHash } from './game/thumbs.js';
 import { h, toast } from './ui/dom.js';
@@ -167,34 +166,27 @@ function openProject(p) {
 
 // ---------- Design Studio ----------
 
-// Ben: "how do i save the design that i edited?" A clear Save button saves the draft and writes the
-// designs file (into his Game Factory \ designs folder where the browser allows, else a download).
+// Ben: "how do i save the design that i edited?" ... "i meant a save button inside the game. not to
+// download to my computer". Save keeps the design in the game (this browser); no files involved.
 // Autosave stays as a safety net, so nothing is lost if the page closes; leaving with unsaved
 // changes asks "Save changes?", and "Don't save" puts the design back as it was at the last Save.
 function editDesign(m) {
   show(build);
   build.coinPill.replaceChildren();
   build.setRevealing(false);
-  let t = null, latest = null, saving = false;
+  let t = null, latest = null;
   let savedHash = cubesHash(m.cubes);
   let savedSnap = snapshot(m.id); // this device's version as of the last Save (or opening)
   const dirty = () => !!latest && cubesHash(latest) !== savedHash;
   // Safety net: the device copy always follows the editor (back to the saved version if Undo got there).
   const autosave = () => (dirty() ? saveDraft(m.id, latest) : restore(m.id, savedSnap));
-  const doSave = async () => {
-    if (saving) return;
-    saving = true;
+  const doSave = () => {
     clearTimeout(t);
     if (dirty()) saveDraft(m.id, latest);
     if (latest) savedHash = cubesHash(latest);
     savedSnap = snapshot(m.id);
     build.setSaved(true);
-    const res = await writeDesignsFile();
-    saving = false;
-    if (res.how === 'folder') toast(`Saved ✓  File written to the "${res.folder}" folder`, 2600);
-    else if (res.how === 'download') toast('Saved ✓  A file was downloaded: move cozy-cubes-designs.json into Game Factory \\ designs', 4500);
-    else toast('Saved ✓ on this device. No folder picked, so no file was written', 3200);
-    return res;
+    toast(`Saved ✓  ${m.name} is saved in the game`, 2200);
   };
   const leave = () => {
     clearTimeout(t);
@@ -214,7 +206,7 @@ function editDesign(m) {
       choiceSheet('Save changes?', `You changed ${m.name}. Save it before you leave?`, [
         { label: 'Keep editing' },
         { label: "Don't save", onClick: () => { clearTimeout(t); restore(m.id, savedSnap); leave(); } },
-        { label: 'Save', main: true, onClick: async () => { await doSave(); leave(); } },
+        { label: 'Save', main: true, onClick: () => { doSave(); leave(); } },
       ]);
     },
   });
