@@ -179,7 +179,8 @@ function editDesign(m) {
   let savedHash = cubesHash(m.cubes);
   let savedSnap = snapshot(m.id); // this device's version as of the last Save (or opening)
   const dirty = () => !!latest && cubesHash(latest) !== savedHash;
-  const autosave = () => dirty() && saveDraft(m.id, latest);
+  // Safety net: the device copy always follows the editor (back to the saved version if Undo got there).
+  const autosave = () => (dirty() ? saveDraft(m.id, latest) : restore(m.id, savedSnap));
   const doSave = async () => {
     if (saving) return;
     saving = true;

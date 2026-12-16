@@ -192,6 +192,28 @@ export class BuildView {
     return m;
   }
 
+  // Undo (v2): make the cube meshes match the board again, without moving the camera.
+  syncCubes() {
+    this.cancelAim();
+    this.dropHeld();
+    for (const [k, m] of this.meshes) {
+      if (!this.board.cubes.has(k)) {
+        this.root.remove(m);
+        this.meshes.delete(k);
+      }
+    }
+    for (const [k, c] of this.board.cubes) {
+      const m = this.meshes.get(k);
+      if (!m) this.growing.push({ m: this.addCube(k), t: GROW_MS * 0.8 });
+      else if (m.material !== this.mat(c)) {
+        m.material = this.mat(c);
+        this.growing.push({ m, t: GROW_MS * 0.8 });
+      }
+    }
+    this.measureFit();
+    this.refreshMarkers();
+  }
+
   // Original recentre(): centre the built cubes on the pivot; when animated, move the pivot the other way
   // so nothing jumps, then the frame loop glides the pivot back to the middle.
   recentre(keys, animate = true) {

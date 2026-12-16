@@ -450,3 +450,10 @@ svg { display: block; width: 100%; height: 100%; }
 .build-screen.studio .build-title-name { font-size: 16px; }
 .toast { pointer-events: none; } /* never blocks a tap on the buttons underneath */
 .sheet .row.choices button { white-space: nowrap; padding: 0 14px; font-size: 15px; flex: 1 1 auto; }
+/* Undo, pinned at the right end of the palette in free build and the Studio editor */
+.undo-slot { justify-content: center; padding: 0; color: var(--ink-soft); }
+.undo-slot svg { width: 26px; height: 26px; }
+.undo-slot::before { display: none; }
+.undo-slot:disabled { opacity: 0.3; }
+.undo-slot:not(:disabled):active { color: var(--accent-solid); transform: scale(0.92); }
+.erase-slot, .undo-slot { width: 48px; }

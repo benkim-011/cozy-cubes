@@ -6,6 +6,8 @@ import { COLORS } from '../colors.js';
 import { PuzzleBoard, FreeBoard } from '../game/board.js';
 import { PaletteScroller } from './palette-scroll.js';
 
+const UNDO_STEPS = 200; // how many steps back Undo can go
+
 export class BuildScreen {
   constructor(view) {
     this.view = view;
@@ -93,9 +95,12 @@ export class BuildScreen {
     this.project = project;
     this.hooks = hooks;
     this.board = new FreeBoard(project.cubes);
+    this.history = []; // earlier versions of the build, newest last, for Undo
+    this.lastState = new Map(this.board.cubes);
     this.view.load(this.board, 'free');
     this.title.textContent = project.name;
     this.buildPalette(colors, true);
+    this.updateUndo();
     this.select(colors.includes('blue') ? 'blue' : colors[0]);
     this.paintMode = false;
     this.root.classList.toggle('studio', !!hooks.studio);
@@ -151,6 +156,11 @@ export class BuildScreen {
       items.push({ color: c, el });
     }
     this.strip.append(this.palWrap);
+    // Free build and Studio: Undo, pinned on the right (Ben: "i need an undo button as well").
+    if (withEraser) {
+      this.undoBtn = h('button.pal-slot.undo-slot', { onClick: () => this.undo(), 'aria-label': 'Undo', title: 'Undo', html: icons.undo });
+      this.strip.append(this.undoBtn);
+    } else this.undoBtn = null;
     this.scroller.set(0);
     requestAnimationFrame(() => this.scroller.refresh());
     this.view.setPalette(items, this.palWrap);
@@ -210,6 +220,14 @@ export class BuildScreen {
     }
   }
   onChange() {
+    if (this.mode === 'free') {
+      if (!this.undoing) {
+        this.history.push(this.lastState);
+        if (this.history.length > UNDO_STEPS) this.history.shift();
+      }
+      this.lastState = new Map(this.board.cubes);
+      this.updateUndo();
+    }
     this.refresh();
     if (this.mode === 'puzzle') this.hooks.onProgress && this.hooks.onProgress(this.board.savedKeys());
     else this.hooks.onChange && this.hooks.onChange(this.board.cubes);
@@ -242,6 +260,21 @@ export class BuildScreen {
       else el.remove();
     };
     requestAnimationFrame(step);
+  }
+
+  // Undo the last add, erase or paint (free build and Studio editor).
+  undo() {
+    if (this.mode !== 'free' || !this.history.length) return;
+    const prev = this.history.pop();
+    this.board.cubes.clear();
+    for (const [k, c] of prev) this.board.cubes.set(k, c);
+    this.view.syncCubes();
+    this.undoing = true;
+    this.onChange();
+    this.undoing = false;
+  }
+  updateUndo() {
+    if (this.undoBtn) this.undoBtn.disabled = !this.history.length;
   }
 
   // "Saved" vs "Unsaved changes" in the Studio editor.
