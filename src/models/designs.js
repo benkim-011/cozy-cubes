@@ -26,6 +26,7 @@ function store() {
   local.sketches = local.sketches || [];
   local.custom = local.custom || []; // designs made from sketches: [{ id, series, name }]
   local.groups = local.groups || {}; // designs moved to another group (series): id -> series id
+  local.newGroups = local.newGroups || []; // groups Ben made in the Studio: [{ id, name }]
   return local;
 }
 function persist() {
@@ -136,6 +137,19 @@ export function moveDesign(id, seriesId) {
   persist();
 }
 
+// Ben: "i want to be able to create a new category too". New groups made in the Studio (plus baked ones).
+export function newGroups() {
+  const out = [...(baked.newGroups || [])];
+  for (const g of store().newGroups) if (!out.some((x) => x.id === g.id)) out.push(g);
+  return out;
+}
+export function addGroup(name) {
+  const id = `g${Date.now().toString(36)}`;
+  store().newGroups.push({ id, name });
+  persist();
+  return id;
+}
+
 // Load a Studio export: every design in it becomes this device's version.
 export function importDesigns(json) {
   if (!json || json.format !== 1 || typeof json.designs !== 'object') throw new Error('Not a Cozy Cubes designs file');
@@ -143,6 +157,9 @@ export function importDesigns(json) {
     if (!d || typeof d.cubes !== 'object') continue;
     store().designs[id] = { cubes: d.cubes, status: [APPROVED, DISCARDED].includes(d.status) ? d.status : DRAFT };
     if (typeof d.series === 'string' && !store().custom.some((c) => c.id === id)) store().groups[id] = d.series;
+  }
+  for (const g of json.newGroups || []) {
+    if (g && typeof g.id === 'string' && typeof g.name === 'string' && !store().newGroups.some((x) => x.id === g.id)) store().newGroups.push({ id: g.id, name: g.name.slice(0, 28) });
   }
   for (const kind of ['models', 'series']) {
     for (const [id, n] of Object.entries((json.names && json.names[kind]) || {})) {

@@ -6,7 +6,7 @@ import { icons } from './icons.js';
 import { topBar } from './common.js';
 import { confirmSheet, renameSheet } from './overlays.js';
 import { allModels, SERIES, SIZES } from '../models/catalog.js';
-import { sketches, newSketch, updateSketch, makeDesign, moveDesign } from '../models/designs.js';
+import { sketches, newSketch, updateSketch, makeDesign, moveDesign, addGroup } from '../models/designs.js';
 import { choiceSheet } from './overlays.js';
 import { APPROVED, DRAFT, DISCARDED, setName, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
 import { checkDesign } from '../game/board.js';
@@ -39,9 +39,14 @@ export function studioScreen(ctx) {
     h('button.btn-soft.small', { onClick: () => fileIn.click() }, h('span.ico', { html: icons.upload }), 'Import'),
     fileIn);
 
+  // Ben: "i want to be able to create a new category too".
+  const newGroupBtn = h('button.btn-soft.small.new-group', {
+    onClick: () => renameSheet('', (name) => { addGroup(name); toast(`${name} group made. Move designs into it or make one from a sketch.`, 3000); ctx.go('studio'); }, 'New group'),
+  }, h('span.ico', { html: icons.plus }), 'New group');
   const sections = SERIES.map((s) => h('div.studio-series',
     h('div.section-title', h('span', s.name, renameBtn(ctx, 'series', s.id, s.name, 'Rename group'), h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${models.filter((m) => m.series === s.id).length} approved`))),
-    live.filter((m) => m.series === s.id).map((m) => designRow(ctx, m))));
+    live.filter((m) => m.series === s.id).map((m) => designRow(ctx, m)),
+    s.made && !live.some((m) => m.series === s.id) && h('div.card.sketch-empty', 'Empty group. Use Move on a design, or Make this a design on a sketch, to fill it.')));
 
   // Free mode: sketches with every colour and tool, no rules.
   const allSketches = sketches();
@@ -74,6 +79,7 @@ export function studioScreen(ctx) {
         tools),
       free,
       sections,
+      h('div.new-group-row', newGroupBtn),
       bin));
 }
 

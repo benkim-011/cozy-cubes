@@ -50,5 +50,5 @@ for (const kind of ['models', 'series']) {
 const groups = {};
 for (const [id, d] of Object.entries(json.designs)) if (d && typeof d.series === 'string') groups[id] = d.series;
 const target = new URL('../src/models/designs.json', import.meta.url);
-fs.writeFileSync(target, JSON.stringify({ format: 1, note: `Baked from ${file.split(/[\\/]/).pop()} on ${new Date().toISOString().slice(0, 10)}`, designs: out, names, groups }, null, 1) + '\n');
+fs.writeFileSync(target, JSON.stringify({ format: 1, note: `Baked from ${file.split(/[\\/]/).pop()} on ${new Date().toISOString().slice(0, 10)}`, designs: out, names, groups, newGroups: (json.newGroups || []).filter((g) => g && g.id && g.name) }, null, 1) + '\n');
 console.log(`wrote src/models/designs.json (${Object.keys(out).length} designs)`);

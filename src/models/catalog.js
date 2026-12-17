@@ -3,7 +3,7 @@
 // Each model is built in code so it is easy to tweak.
 import { Voxels } from './voxel.js';
 import { hollow } from './hollow.js';
-import { designOf, onDesignsChange, APPROVED, nameOf, customDesigns, groupOf } from './designs.js';
+import { designOf, onDesignsChange, APPROVED, nameOf, customDesigns, groupOf, newGroups } from './designs.js';
 
 // ---------- Critter series ----------
 
@@ -297,7 +297,16 @@ export const STARTER_COLORS = { name: 'Starter colours', colors: ['white', 'blac
 const cache = new Map();
 
 // Ben's Studio renames: series (group) names and their colour-set names follow them everywhere.
+// New groups made in the Studio join SERIES after the built-in ones. Their colour set is the colours
+// their designs use (filled in by allModels).
+function addNewGroups() {
+  for (const g of newGroups()) {
+    if (SERIES.some((s) => s.id === g.id)) continue;
+    SERIES.push({ id: g.id, name: g.name, made: true, colorSet: { name: `${g.name} colours`, colors: [] }, models: [] });
+  }
+}
 function applyNames() {
+  addNewGroups();
   for (const s of SERIES) {
     s.baseName = s.baseName || s.name;
     s.colorSet.baseName = s.colorSet.baseName || s.colorSet.name;
@@ -334,7 +343,13 @@ export function allModels() {
   for (const s of SERIES) {
     // Designs moved in go after the group's own ones, so the others keep their numbers.
     const mine = every.filter((e) => e.group === s.id);
-    [...mine.filter((e) => e.group === e.home), ...mine.filter((e) => e.group !== e.home)].map((e) => e.m).forEach((m, i) => {
+    const ordered = [...mine.filter((e) => e.group === e.home), ...mine.filter((e) => e.group !== e.home)].map((e) => e.m);
+    if (s.made) {
+      const counts = {};
+      for (const m of ordered) for (const c of (designOf(m.id).cubes || m.build().normalised()).values()) counts[c] = (counts[c] || 0) + 1;
+      s.colorSet.colors = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 6);
+    }
+    ordered.forEach((m, i) => {
       const d = designOf(m.id);
       const cubes = hollow(d.cubes || m.build().normalised()); // every model is hollow (hollow.js)
       const n = cubes.size;
