@@ -23,6 +23,10 @@ export const COLORS = {
   lilac: { name: 'Lilac', hex: 0xb79cff },
   cherry: { name: 'Cherry', hex: 0xc8233c },
   sky: { name: 'Sky', hex: 0x9fdcff },
+  // Space colour set (solar system series)
+  rust: { name: 'Rust', hex: 0xd45a32 },
+  navy: { name: 'Navy', hex: 0x2b4fa8 },
+  slate: { name: 'Slate', hex: 0x6b7385 },
 };
 
 export const hexCss = (id) => '#' + COLORS[id].hex.toString(16).padStart(6, '0');

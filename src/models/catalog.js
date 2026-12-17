@@ -149,6 +149,98 @@ function cake() {
   return v;
 }
 
+// ---------- Space series (Ben: "I want to do a solar system series") ----------
+// Planets are hollow blocky balls (a shell about 2 cubes thick), so every cube is one the player can see
+// and the tap counts stay sensible now that every cube is placed by hand (blocky app).
+
+function shell(r, colour) {
+  const v = new Voxels();
+  const R = Math.ceil(r);
+  for (let x = -R; x <= R; x++)
+    for (let y = -R; y <= R; y++)
+      for (let z = -R; z <= R; z++) {
+        const d = Math.hypot(x, y, z);
+        if (d <= r + 0.05 && d > r - 1.7) v.set(x, y, z, colour);
+      }
+  // Ben dislikes single cubes sticking out ("pointy and jagged"): drop any cube with only one neighbour.
+  v.each((x, y, z) => {
+    const n = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].filter(([a, b, c]) => v.has(x + a, y + b, z + c)).length;
+    if (n <= 1) v.del(x, y, z);
+  });
+  return v;
+}
+// A steady pseudo-random number for a spot, so patterns look natural but never change.
+const spot = (x, y, z, seed = 1) => {
+  const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + seed * 4.1) * 43758.5453;
+  return s - Math.floor(s);
+};
+// Smooth blobs (continents, patches): a few overlapping waves.
+const blob = (x, y, z, seed) =>
+  Math.sin(x * 0.9 + seed) + Math.sin(z * 0.8 + seed * 2) + Math.sin(y * 1.1 + x * 0.5 + seed * 3) + Math.sin((x + z) * 0.6 + seed);
+
+function sun() {
+  const v = shell(5.2, 'yellow');
+  v.paint((x, y, z) => blob(x, y, z, 2) > 1.6, 'orange');
+  v.paint((x, y, z) => spot(x, y, z, 3) > 0.93, 'red');
+  return v;
+}
+function mercury() {
+  const v = shell(2.5, 'grey');
+  v.paint((x, y, z) => spot(x, y, z, 5) > 0.78, 'slate'); // craters
+  return v;
+}
+function venus() {
+  const v = shell(3.5, 'cream');
+  v.paint((x, y, z) => Math.sin(y * 1.3 + Math.sin(x * 0.7) * 1.5) > 0.35, 'tan'); // swirly clouds
+  return v;
+}
+function earth() {
+  const v = shell(3.5, 'blue');
+  v.paint((x, y, z) => Math.abs(y) < 3 && blob(x, y, z, 7) > 1.1, 'green'); // land
+  v.paint((x, y, z) => blob(x, y, z, 7) > 2.3 && Math.abs(y) < 2, 'tan'); // deserts
+  v.paint((x, y, z) => Math.abs(y) >= 3, 'white'); // ice caps
+  v.paint((x, y, z) => Math.abs(y) < 3 && spot(x, y, z, 9) > 0.9, 'white'); // a few clouds
+  return v;
+}
+function mars() {
+  const v = shell(2.9, 'rust');
+  v.paint((x, y, z) => blob(x, y, z, 4) > 1.4, 'brown');
+  v.paint((x, y, z) => y >= 3 || (y === 2 && Math.abs(x) + Math.abs(z) <= 1), 'white'); // north polar cap
+  return v;
+}
+function jupiter() {
+  const v = shell(4.6, 'cream');
+  const bands = ['cream', 'tan', 'cream', 'brown', 'tan', 'cream', 'tan', 'brown', 'cream', 'tan'];
+  v.paint(() => true, 'cream');
+  v.each((x, y, z) => v.set(x, y, z, bands[Math.min(bands.length - 1, Math.floor((y + 5) * bands.length / 10))]));
+  // the Great Red Spot, on the front
+  v.paint((x, y, z) => z > 2 && Math.hypot((x - 1.5) / 1.6, (y + 1.5) / 0.9) <= 1, 'rust');
+  return v;
+}
+function saturn() {
+  const v = shell(3.4, 'cream');
+  v.paint((x, y, z) => Math.abs(y) % 3 === 1, 'yellow');
+  v.paint((x, y, z) => Math.abs(y) >= 3, 'tan');
+  // the rings: a flat disc around the middle, touching the planet
+  for (let x = -7; x <= 7; x++)
+    for (let z = -7; z <= 7; z++) {
+      const d = Math.hypot(x, z);
+      if (d > 3.0 && d <= 6.8) v.set(x, 0, z, d > 5.6 ? 'grey' : d > 4.6 ? 'tan' : 'cream');
+    }
+  return v;
+}
+function uranus() {
+  const v = shell(3.3, 'mint');
+  v.paint((x, y, z) => y >= 2, 'sky');
+  return v;
+}
+function neptune() {
+  const v = shell(3.3, 'blue');
+  v.paint((x, y, z) => Math.abs(y) % 3 === 2, 'navy');
+  v.paint((x, y, z) => y === -1 && z > 1 && x > 0, 'white'); // a bright storm streak
+  return v;
+}
+
 export const SIZES = {
   S: { name: 'Small', min: 50, max: 150 },
   M: { name: 'Medium', min: 200, max: 350 },
@@ -176,6 +268,22 @@ export const SERIES = [
       { id: 'strawberry', name: 'Strawberry', build: strawberry },
       { id: 'donut', name: 'Donut', build: donut },
       { id: 'cake', name: 'Birthday Cake', build: cake },
+    ],
+  },
+  {
+    id: 'space',
+    name: 'Space',
+    colorSet: { name: 'Space colours', colors: ['rust', 'navy', 'slate', 'mint', 'sky', 'tan'] },
+    models: [
+      { id: 'sun', name: 'Sun', build: sun },
+      { id: 'mercury', name: 'Mercury', build: mercury },
+      { id: 'venus', name: 'Venus', build: venus },
+      { id: 'earth', name: 'Earth', build: earth },
+      { id: 'mars', name: 'Mars', build: mars },
+      { id: 'jupiter', name: 'Jupiter', build: jupiter },
+      { id: 'saturn', name: 'Saturn', build: saturn },
+      { id: 'uranus', name: 'Uranus', build: uranus },
+      { id: 'neptune', name: 'Neptune', build: neptune },
     ],
   },
 ];
