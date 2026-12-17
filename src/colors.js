@@ -27,6 +27,11 @@ export const COLORS = {
   rust: { name: 'Rust', hex: 0xd45a32 },
   navy: { name: 'Navy', hex: 0x2b4fa8 },
   slate: { name: 'Slate', hex: 0x6b7385 },
+  // Farm Life colour set
+  peach: { name: 'Peach', hex: 0xffc79e },
+  straw: { name: 'Straw', hex: 0xe8c35a },
+  denim: { name: 'Denim', hex: 0x4467c4 },
+  barn: { name: 'Barn red', hex: 0xa8322d },
 };
 
 export const hexCss = (id) => '#' + COLORS[id].hex.toString(16).padStart(6, '0');

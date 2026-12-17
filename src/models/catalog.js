@@ -243,6 +243,145 @@ function neptune() {
   return v;
 }
 
+// ---------- Farm Life series ----------
+// Ben: "I want some farm animals under the Farm Life Category. a windmill and a barn would be cute too.
+// a farmer would be cute too." Chunky box shapes and flat colours (the blocky look).
+
+function cow() {
+  const v = new Voxels();
+  for (const x of [-3, 2]) for (const z of [-5, 3]) {
+    v.box(x, 0, z, x + 1, 2, z + 1, 'white'); // legs
+    v.box(x, 0, z, x + 1, 0, z + 1, 'black'); // hooves
+  }
+  v.box(-3, 3, -5, 3, 7, 4, 'white'); // body
+  v.paint((x, y, z) => x === 3 && y >= 5 && z >= -3 && z <= 0, 'black'); // patches
+  v.paint((x, y, z) => x === -3 && y >= 3 && y <= 5 && z >= 0 && z <= 3, 'black');
+  v.paint((x, y, z) => y === 7 && x >= -2 && x <= 0 && z >= -4 && z <= -2, 'black');
+  v.box(-1, 2, 0, 1, 2, 1, 'pink'); // udder
+  v.box(-2, 5, 5, 2, 9, 8, 'white'); // head
+  v.box(-2, 4, 9, 2, 6, 9, 'pink'); // muzzle
+  v.set(-1, 5, 9, 'black');
+  v.set(1, 5, 9, 'black');
+  v.set(-2, 8, 8, 'black'); // eyes
+  v.set(2, 8, 8, 'black');
+  for (const s of [-1, 1]) {
+    v.set(s * 3, 8, 6, 'black'); // ears
+    v.set(s * 2, 10, 6, 'cream'); // horns
+    v.set(s * 3, 10, 6, 'cream');
+  }
+  v.box(0, 4, -6, 0, 7, -6, 'white'); // tail
+  v.set(0, 4, -6, 'black');
+  return v;
+}
+
+function sheep() {
+  const v = new Voxels();
+  for (const x of [-2, 2]) for (const z of [-3, 2]) v.box(x, 0, z, x, 1, z, 'black'); // legs
+  v.box(-3, 2, -4, 3, 6, 3, 'white'); // woolly body
+  for (let x = -2; x <= 2; x++) for (let z = -3; z <= 2; z++) if ((x + z) % 2 === 0) v.set(x, 7, z, 'white'); // fluff
+  v.box(-1, 4, 4, 1, 7, 6, 'black'); // face
+  v.set(-1, 6, 6, 'white'); // eyes
+  v.set(1, 6, 6, 'white');
+  v.box(-1, 8, 4, 1, 8, 5, 'white'); // wool tuft
+  v.set(-2, 6, 4, 'black'); // ears
+  v.set(2, 6, 4, 'black');
+  return v;
+}
+
+function chicken() {
+  const v = new Voxels();
+  v.box(-1, 0, 0, -1, 1, 0, 'orange'); // legs
+  v.box(1, 0, 0, 1, 1, 0, 'orange');
+  v.box(-2, 2, -2, 2, 5, 2, 'white'); // body
+  for (const s of [-1, 1]) v.box(s * 3, 3, -1, s * 3, 4, 1, 'cream'); // wings
+  v.box(-1, 5, -3, 1, 7, -3, 'white'); // tail
+  v.box(-1, 6, 0, 1, 8, 2, 'white'); // head
+  v.box(0, 9, 0, 0, 9, 2, 'red'); // comb
+  v.set(0, 7, 3, 'orange'); // beak
+  v.set(0, 6, 3, 'red'); // wattle
+  v.set(-1, 8, 2, 'black'); // eyes
+  v.set(1, 8, 2, 'black');
+  return v;
+}
+
+function horse() {
+  const v = new Voxels();
+  for (const x of [-2, 2]) for (const z of [-4, 3]) {
+    v.box(x, 0, z, x, 3, z, 'brown'); // legs
+    v.set(x, 0, z, 'choco'); // hooves
+  }
+  v.box(-2, 4, -5, 2, 7, 4, 'brown'); // body
+  v.box(-1, 7, 3, 1, 10, 5, 'brown'); // neck
+  v.box(-1, 9, 5, 1, 11, 8, 'brown'); // head
+  v.box(-1, 9, 9, 1, 10, 9, 'tan'); // muzzle
+  v.set(-1, 11, 7, 'black'); // eyes
+  v.set(1, 11, 7, 'black');
+  v.set(-1, 12, 5, 'brown'); // ears
+  v.set(1, 12, 5, 'brown');
+  v.box(0, 7, 2, 0, 11, 2, 'choco'); // mane
+  v.box(0, 12, 3, 0, 12, 5, 'choco');
+  v.box(0, 4, -7, 0, 7, -6, 'choco'); // tail
+  return v;
+}
+
+function windmill() {
+  const v = new Voxels();
+  v.box(-3, 0, -3, 3, 4, 3, 'cream'); // tower, narrowing upwards
+  v.box(-2, 5, -2, 2, 13, 2, 'cream');
+  v.box(-3, 0, -3, 3, 0, 3, 'brown'); // stone footing
+  v.box(-1, 0, 3, 1, 2, 3, 'brown'); // door
+  v.set(0, 8, 2, 'sky'); // window
+  v.box(-2, 14, -2, 2, 14, 2, 'barn'); // roof
+  v.box(-1, 15, -1, 1, 15, 1, 'barn');
+  v.set(0, 16, 0, 'barn');
+  v.box(0, 11, 3, 0, 11, 4, 'brown'); // axle
+  // four blades in a plus, each with a white sail on one side so they look like they turn
+  v.box(0, 4, 5, 0, 18, 5, 'brown');
+  v.box(-7, 11, 5, 7, 11, 5, 'brown');
+  v.box(1, 13, 5, 2, 18, 5, 'white');
+  v.box(2, 9, 5, 7, 10, 5, 'white');
+  v.box(-2, 4, 5, -1, 9, 5, 'white');
+  v.box(-7, 12, 5, -2, 13, 5, 'white');
+  return v;
+}
+
+function barn() {
+  const v = new Voxels();
+  v.box(-4, 0, -5, 4, 5, 5, 'barn'); // walls
+  for (let i = 0; i <= 4; i++) v.box(-4 + i, 6 + i, -5, 4 - i, 6 + i, 5, 'barn'); // gable
+  v.paint((x, y, z) => y >= 6 && v.exposed(x, y, z, 0, 1, 0), 'grey'); // stepped roof
+  v.paint((x, y, z) => y <= 5 && Math.abs(x) === 4 && Math.abs(z) === 5, 'white'); // corner trim
+  // big front door: white frame with a white cross
+  v.paint((x, y, z) => z === 5 && Math.abs(x) <= 2 && y <= 4 && (Math.abs(x) === 2 || y === 4 || x === y - 2 || -x === y - 2), 'white');
+  v.set(0, 7, 5, 'choco'); // hay loft
+  v.set(-1, 7, 5, 'white');
+  v.set(1, 7, 5, 'white');
+  v.set(0, 8, 5, 'white');
+  return v;
+}
+
+function farmer() {
+  const v = new Voxels();
+  for (const s of [-1, 1]) {
+    const x0 = s < 0 ? -2 : 1;
+    v.box(x0, 0, -1, x0 + 1, 4, 1, 'denim'); // legs
+    v.box(x0, 0, -1, x0 + 1, 1, 1, 'choco'); // boots
+    v.box(s * 4, 6, -1, s * 4, 9, 1, 'red'); // arms
+    v.box(s * 4, 5, -1, s * 4, 5, 1, 'peach'); // hands
+  }
+  v.box(-3, 5, -1, 3, 9, 1, 'red'); // shirt
+  v.paint((x, y, z) => y >= 5 && y <= 9 && z === 1 && Math.abs(x) <= 2 && (y <= 8 || Math.abs(x) === 2), 'denim'); // overalls bib + straps
+  v.paint((x, y, z) => y >= 5 && y <= 6 && Math.abs(x) <= 3, 'denim');
+  v.box(-2, 10, -2, 2, 14, 2, 'peach'); // head
+  v.set(-1, 13, 2, 'black'); // eyes
+  v.set(1, 13, 2, 'black');
+  v.box(-1, 11, 2, 1, 11, 2, 'choco'); // moustache
+  v.box(-4, 15, -4, 4, 15, 4, 'straw'); // hat brim
+  v.box(-2, 16, -2, 2, 17, 2, 'straw'); // hat crown
+  v.paint((x, y, z) => y === 16, 'barn'); // hat band
+  return v;
+}
+
 export const SIZES = {
   S: { name: 'Small', min: 50, max: 150 },
   M: { name: 'Medium', min: 200, max: 350 },
@@ -286,6 +425,20 @@ export const SERIES = [
       { id: 'saturn', name: 'Saturn', build: saturn },
       { id: 'uranus', name: 'Uranus', build: uranus },
       { id: 'neptune', name: 'Neptune', build: neptune },
+    ],
+  },
+  {
+    id: 'farm',
+    name: 'Farm Life',
+    colorSet: { name: 'Farm Life colours', colors: ['peach', 'straw', 'denim', 'barn', 'cream', 'brown'] },
+    models: [
+      { id: 'cow', name: 'Cow', build: cow },
+      { id: 'sheep', name: 'Sheep', build: sheep },
+      { id: 'chicken', name: 'Chicken', build: chicken },
+      { id: 'horse', name: 'Horse', build: horse },
+      { id: 'windmill', name: 'Windmill', build: windmill },
+      { id: 'barn', name: 'Barn', build: barn },
+      { id: 'farmer', name: 'Farmer', build: farmer },
     ],
   },
 ];
