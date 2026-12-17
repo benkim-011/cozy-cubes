@@ -30,6 +30,9 @@ if (BLOCKY && typeof location !== 'undefined') {
   if (q.has('from')) BLOCKY_LOOK.sunFrom = q.get('from').split(',').map(Number);
 }
 export const SHADOWS = BLOCKY && BLOCKY_LOOK.shadowDark > 0;
+// Ben: "make it more flat so that i don't see the cracks between the cubes." Faces where two cubes
+// touch are not drawn, so a flat side of the model is one smooth surface with no lines.
+export const JOIN_FACES = BLOCKY;
 
 export const PLASTIC = {
   roughness: 0.28, // soft highlight, not a mirror

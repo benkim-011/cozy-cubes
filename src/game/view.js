@@ -4,9 +4,10 @@
 // Each constant names the original minified constant it came from.
 // New in v2: the sky-blue look, the floating palette cubes, free build and the menus around it.
 import * as THREE from 'three';
-import { applyLook, addLookLights, plastic, cubeGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS } from './look.js';
+import { applyLook, addLookLights, plastic, cubeGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS, JOIN_FACES } from './look.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
+import { DIRS } from './board.js';
 import * as fx from './fx.js';
 
 // ---- constants from the original ----
@@ -211,7 +212,7 @@ export class BuildView {
     for (const [k, c] of this.board.cubes) {
       const m = this.meshes.get(k);
       if (!m) this.growing.push({ m: this.addCube(k), t: GROW_MS * 0.8 });
-      else if (m.material !== this.mat(c)) {
+      else if ((Array.isArray(m.material) ? m.userData.baseMat : m.material) !== this.mat(c)) {
         m.material = this.mat(c);
         this.growing.push({ m, t: GROW_MS * 0.8 });
       }
@@ -742,9 +743,38 @@ export class BuildView {
     const n = Math.min(50, now - this.last); // original: Math.min(deltaMS, 50)
     this.last = now;
     this.step(n);
+    if (JOIN_FACES) this.joinFaces();
     this.renderer.autoClear = true;
     this.renderer.render(this.scene, this.camera);
     this.renderHud(now, n);
+  }
+
+  // Blocky look: hide every face that touches a settled neighbour cube, so touching cubes read as one
+  // flat block with no seam lines. A cube still flying in or growing counts as not there yet, so its
+  // neighbours never show a hole. BoxGeometry face order (+x, -x, +y, -y, +z, -z) matches DIRS.
+  joinFaces() {
+    const hidden = this.hiddenFaceMat || (this.hiddenFaceMat = new THREE.MeshBasicMaterial({ visible: false }));
+    const settled = (m, k) => {
+      if (!m || m.scale.x < 0.999) return false;
+      const [x, y, z] = unkey(k);
+      return Math.abs(m.position.x - x) + Math.abs(m.position.y - y) + Math.abs(m.position.z - z) < 1e-3 && m.quaternion.w > 0.99999;
+    };
+    for (const [k, m] of this.meshes) {
+      const base = Array.isArray(m.material) ? m.userData.baseMat : m.material;
+      const [x, y, z] = unkey(k);
+      let mask = 0;
+      if (settled(m, k)) {
+        DIRS.forEach((d, i) => {
+          const nk = key(x + d[0], y + d[1], z + d[2]);
+          if (settled(this.meshes.get(nk), nk)) mask |= 1 << i;
+        });
+      }
+      if (!Array.isArray(m.material) && !mask) continue;
+      if (Array.isArray(m.material) && m.userData.faceMask === mask && m.userData.baseMat === base) continue;
+      m.userData.baseMat = base;
+      m.userData.faceMask = mask;
+      m.material = mask ? DIRS.map((_, i) => (mask & (1 << i) ? hidden : base)) : base;
+    }
   }
 
   // One frame of movement, n = milliseconds since the last frame (original render(n)).
