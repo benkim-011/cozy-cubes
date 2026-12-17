@@ -24,6 +24,7 @@ function store() {
   local.names.models = local.names.models || {};
   local.names.series = local.names.series || {};
   local.sketches = local.sketches || [];
+  local.custom = local.custom || []; // designs made from sketches: [{ id, series, name }]
   return local;
 }
 function persist() {
@@ -106,6 +107,17 @@ export function updateSketch(id, fields) {
   const s = store().sketches.find((x) => x.id === id);
   if (s) Object.assign(s, fields);
   persist();
+}
+
+// Ben: "add the make this a design button". A sketch becomes a new Draft design in a group, with its
+// own cubes; it then works like any other design (Edit, Test, Approve, rename, Discard).
+export const customDesigns = () => store().custom;
+export function makeDesign(sketch, seriesId) {
+  const id = `c${Date.now().toString(36)}`;
+  store().custom.push({ id, series: seriesId, name: sketch.name });
+  store().designs[id] = { cubes: { ...sketch.cubes }, status: DRAFT };
+  persist();
+  return id;
 }
 
 // Load a Studio export: every design in it becomes this device's version.

@@ -2,7 +2,7 @@
 // These are stand-ins until Ben approves real designs through the design agent.
 // Each model is built in code so it is easy to tweak.
 import { Voxels } from './voxel.js';
-import { designOf, onDesignsChange, APPROVED, nameOf } from './designs.js';
+import { designOf, onDesignsChange, APPROVED, nameOf, customDesigns } from './designs.js';
 
 // ---------- Critter series ----------
 
@@ -216,7 +216,9 @@ export function placeholderCubes(id) {
 export function allModels() {
   if (cache.size) return [...cache.values()];
   for (const s of SERIES) {
-    s.models.forEach((m, i) => {
+    // The code models, then designs made from Studio sketches (their cubes come from designOf).
+    const custom = customDesigns().filter((c) => c.series === s.id).map((c) => ({ id: c.id, name: c.name, custom: true, build: () => new Voxels() }));
+    [...s.models, ...custom].forEach((m, i) => {
       const d = designOf(m.id);
       const cubes = d.cubes || m.build().normalised();
       const n = cubes.size;

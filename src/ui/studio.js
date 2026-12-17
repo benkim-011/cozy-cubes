@@ -6,7 +6,8 @@ import { icons } from './icons.js';
 import { topBar } from './common.js';
 import { confirmSheet, renameSheet } from './overlays.js';
 import { allModels, SERIES, SIZES } from '../models/catalog.js';
-import { sketches, newSketch, updateSketch } from '../models/designs.js';
+import { sketches, newSketch, updateSketch, makeDesign } from '../models/designs.js';
+import { choiceSheet } from './overlays.js';
 import { APPROVED, DRAFT, DISCARDED, setName, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
 import { checkDesign } from '../game/board.js';
 import { downloadDesigns } from '../models/designs-file.js';
@@ -39,7 +40,7 @@ export function studioScreen(ctx) {
     fileIn);
 
   const sections = SERIES.map((s) => h('div.studio-series',
-    h('div.section-title', h('span', s.name, renameBtn(ctx, 'series', s.id, s.name, 'Rename group'), h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${s.models.length} approved`))),
+    h('div.section-title', h('span', s.name, renameBtn(ctx, 'series', s.id, s.name, 'Rename group'), h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${models.filter((m) => m.series === s.id).length} approved`))),
     live.filter((m) => m.series === s.id).map((m) => designRow(ctx, m))));
 
   // Free mode: sketches with every colour and tool, no rules.
@@ -114,7 +115,7 @@ function designRow(ctx, m) {
         m.approved
           ? h('button.btn-soft.small', { onClick: () => { setStatus(m.id, DRAFT); ctx.go('studio'); } }, 'Back to draft')
           : h('button.btn-main.small', { onClick: approve }, h('span.ico', { html: icons.check }), 'Approve'),
-        d.edited && h('button.chip.small', {
+        d.edited && !m.custom && h('button.chip.small', {
           onClick: () => confirmSheet('Revert to original?', `Throw away this device's changes to ${m.name} and go back to the original design.`, 'Revert', () => {
             revert(m.id);
             ctx.go('studio');
@@ -139,9 +140,23 @@ function sketchRow(ctx, s) {
       h('div.design-meta', `Sketch · ${n} ${n === 1 ? 'cube' : 'cubes'}`),
       h('div.design-actions',
         h('button.btn-soft.small', { onClick: () => ctx.openSketch(s) }, h('span.ico', { html: icons.edit }), 'Open'),
+        !s.discarded && h('button.btn-main.small', { onClick: () => toDesign(ctx, s) }, h('span.ico', { html: icons.star }), 'Make this a design'),
         s.discarded
           ? h('button.btn-main.small', { onClick: () => { updateSketch(s.id, { discarded: false }); toast(`${s.name} is back`); ctx.go('studio'); } }, 'Restore')
           : h('button.chip.small.discard-btn', { onClick: () => { updateSketch(s.id, { discarded: true }); toast(`${s.name} moved to Discarded`); ctx.go('studio'); } }, h('span.ico', { html: icons.folder }), 'Discard'))));
+}
+
+// Turn a sketch into a new Draft design: it must be one connected piece that can be built tap by tap.
+function toDesign(ctx, s) {
+  const cubes = new Map(Object.entries(s.cubes || {}));
+  const res = checkDesign(cubes);
+  if (!res.ok) return toast(`Can't make it a design yet: ${res.problems.join('; ')}`, 3600);
+  choiceSheet('Make this a design', `Which group should ${s.name} go in? It starts as a Draft you can edit, test and approve.`,
+    [...SERIES.map((x) => ({ label: x.name, main: true, onClick: () => {
+      makeDesign(s, x.id);
+      toast(`${s.name} is now a ${x.name} design`);
+      ctx.go('studio');
+    } })), { label: 'Cancel' }]);
 }
 
 // Small pencil next to a title or group name: opens a pop-up to rename it.
