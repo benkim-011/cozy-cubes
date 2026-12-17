@@ -76,6 +76,8 @@ export class BuildView {
     this.hudCubes = new Map();
 
     this.cubeGeo = cubeGeometry(CUBE); // v2: the original box with a tiny glossy bevel (look.js)
+    this.hudGeo = cubeGeometry(0.985, 'gloss'); // palette cubes always keep the glossy game look
+    this.hudMats = {};
     this.boxRaycast = boxRaycaster(HIT_BOX); // ...but taps still hit the exact original 0.96 box
     this.markGeo = new THREE.PlaneGeometry(MARK, MARK);
     this.frameGeo = new THREE.PlaneGeometry(FRAME, FRAME);
@@ -127,6 +129,9 @@ export class BuildView {
   // v2: cubes are glossy plastic (Ben: "a bit of gloss"); squares stay flat and untoned so their colours match.
   mat(c) {
     return this.mats[c] || (this.mats[c] = plastic(COLORS[c].hex));
+  }
+  hudMat(c) {
+    return this.hudMats[c] || (this.hudMats[c] = plastic(COLORS[c].hex, {}, 'gloss'));
   }
   markMat(c) {
     return this.markMats[c] || (this.markMats[c] = new THREE.MeshBasicMaterial({ color: COLORS[c].hex, side: THREE.DoubleSide, toneMapped: false }));
@@ -298,7 +303,7 @@ export class BuildView {
     this.stripEl = stripEl;
     for (const it of items) {
       if (!it.color) continue;
-      const m = new THREE.Mesh(this.cubeGeo, this.mat(it.color));
+      const m = new THREE.Mesh(this.hudGeo, this.hudMat(it.color));
       m.userData = { el: it.el, color: it.color, lift: 0, spin: 0 };
       this.hudScene.add(m);
       this.hudCubes.set(it.color, m);

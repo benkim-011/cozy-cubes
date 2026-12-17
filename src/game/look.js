@@ -46,11 +46,11 @@ const envs = new WeakMap(); // renderer -> environment texture (each GL context 
 // Turn on tone mapping and the soft room reflection for a renderer and its scenes.
 export function applyLook(renderer, ...scenes) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // Blocky: the model cubes are matte and skip tone mapping (plastic() below), while the palette
+  // cubes keep the game's glossy look (Ben: "keep the light blue background and cube selection").
   if (BLOCKY) {
-    renderer.toneMapping = THREE.NoToneMapping; // colours exactly as picked
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    return; // no shiny room reflection: flat colour only
   }
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = EXPOSURE;
@@ -72,11 +72,11 @@ export function applyLook(renderer, ...scenes) {
 // Lights to pair with the reflection: the original hemisphere + sun, toned down because the
 // room reflection now adds light too.
 export function addLookLights(scene, { hud = false } = {}) {
-  if (BLOCKY) {
+  if (BLOCKY && !hud) {
     scene.add(new THREE.AmbientLight(0xffffff, BLOCKY_LOOK.ambient * Math.PI));
     const sun = new THREE.DirectionalLight(0xffffff, BLOCKY_LOOK.sun * Math.PI) // three.js matte light is 1/pi of its strength;
     sun.position.set(...BLOCKY_LOOK.sunFrom);
-    if (!hud && BLOCKY_LOOK.shadowDark > 0) {
+    if (BLOCKY_LOOK.shadowDark > 0) {
       sun.castShadow = true;
       sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.intensity = BLOCKY_LOOK.shadowDark;
@@ -97,10 +97,10 @@ export function addLookLights(scene, { hud = false } = {}) {
   scene.add(sun);
 }
 
-export function plastic(hex, extra = {}) {
-  if (BLOCKY) {
+export function plastic(hex, extra = {}, style = STYLE) {
+  if (style === 'blocky') {
     const { transparent, opacity, depthWrite } = extra; // keep only see-through settings (ghost cube)
-    const m = new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
+    const m = new THREE.MeshLambertMaterial({ color: hex, flatShading: true, toneMapped: false }); // colours exactly as picked
     if (transparent) Object.assign(m, { transparent, opacity, depthWrite });
     return m;
   }
@@ -115,8 +115,8 @@ export const CUBE_SIZE = BLOCKY ? 1.004 : 0.985; // blocky: cubes overlap a hair
 export const HIT_BOX = 0.96;
 
 // The visible cube shape: a box with a tiny bevel.
-export function cubeGeometry(size) {
-  if (BLOCKY) return new THREE.BoxGeometry(size, size, size); // sharp edges
+export function cubeGeometry(size, style = STYLE) {
+  if (style === 'blocky') return new THREE.BoxGeometry(size, size, size); // sharp edges
   return new RoundedBoxGeometry(size, size, size, 2, BEVEL);
 }
 

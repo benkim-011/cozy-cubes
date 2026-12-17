@@ -1,5 +1,4 @@
-/* Blocky style test: a flat, single-colour backdrop (no gradients), chunky flat cards. */
-body.blocky { background: #bfe3f2; }
+/* Blocky style test: the game's light-blue sky backdrop (style.css), chunky flat cards. */
 .blocky-list .wrap { max-width: 560px; }
 .blocky-head h1 { margin: 6px 0 2px; font-size: 26px; font-weight: 900; }
 .blocky-head p { margin: 0 0 14px; color: var(--ink-soft); font-size: 14px; }
