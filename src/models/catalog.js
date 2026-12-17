@@ -153,14 +153,20 @@ function cake() {
 // Planets are hollow blocky balls (a shell about 2 cubes thick), so every cube is one the player can see
 // and the tap counts stay sensible now that every cube is placed by hand (blocky app).
 
+// Preview switch: blocky.html?planets=cube draws the planets as cubes instead of balls
+// (Ben: "what would the design look like if the spheres were just cubes").
+const CUBE_PLANETS = typeof location !== 'undefined' && new URLSearchParams(location.search).get('planets') === 'cube';
+const dist3 = (x, y, z) => (CUBE_PLANETS ? Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) : Math.hypot(x, y, z));
+
 function shell(r, colour) {
   const v = new Voxels();
+  if (CUBE_PLANETS) r = Math.round(r - 0.4); // a cube of side 2r+1, about as big as the ball
   const R = Math.ceil(r);
   for (let x = -R; x <= R; x++)
     for (let y = -R; y <= R; y++)
       for (let z = -R; z <= R; z++) {
-        const d = Math.hypot(x, y, z);
-        if (d <= r + 0.05 && d > r - 1.7) v.set(x, y, z, colour);
+        const d = dist3(x, y, z);
+        if (d <= r + 0.05 && d > r - (CUBE_PLANETS ? 1 : 1.7)) v.set(x, y, z, colour); // cube preview: one cube thick
       }
   // Ben dislikes single cubes sticking out ("pointy and jagged"): drop any cube with only one neighbour.
   v.each((x, y, z) => {
@@ -224,8 +230,8 @@ function saturn() {
   // the rings: a flat disc around the middle, touching the planet
   for (let x = -7; x <= 7; x++)
     for (let z = -7; z <= 7; z++) {
-      const d = Math.hypot(x, z);
-      if (d > 3.0 && d <= 6.8) v.set(x, 0, z, d > 5.6 ? 'grey' : d > 4.6 ? 'tan' : 'cream');
+      const d = CUBE_PLANETS ? Math.max(Math.abs(x), Math.abs(z)) : Math.hypot(x, z);
+      if (d > (CUBE_PLANETS ? 2.5 : 3.0) && d <= (CUBE_PLANETS ? 5.5 : 6.8)) v.set(x, 0, z, d > (CUBE_PLANETS ? 4.5 : 5.6) ? 'grey' : d > (CUBE_PLANETS ? 3.5 : 4.6) ? 'tan' : 'cream');
     }
   return v;
 }
