@@ -8,7 +8,7 @@ import { confirmSheet, renameSheet } from './overlays.js';
 import { allModels, allSeries, SERIES, SIZES } from '../models/catalog.js';
 import { sketches, newSketch, updateSketch, makeDesign, moveDesign, addGroup, deleteGroup, restoreGroup, groupDeleted } from '../models/designs.js';
 import { choiceSheet } from './overlays.js';
-import { APPROVED, DRAFT, DISCARDED, setName, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
+import { APPROVED, DRAFT, DISCARDED, setName, setStatus, revert, importDesigns, designOf, savesToProject, oldLocalEdits, moveOldEdits, ignoreOldEdits } from '../models/designs.js';
 import { checkDesign } from '../game/board.js';
 import { downloadDesigns } from '../models/designs-file.js';
 import { thumb } from '../game/thumbs.js';
@@ -77,8 +77,11 @@ export function studioScreen(ctx) {
       topBar('Design Studio', () => ctx.go('home')),
       h('div.card.studio-intro',
         h('p', h('b', `${approved} of ${models.length} designs approved. `), 'Edit a design, then approve it. Only approved designs go into capsules and onto the shelf.'),
-        h('p.fine', 'Edits and approvals are saved in the game on this device. To send them to Claude for the official build: tap Export all, put the file in Game Factory \\ designs and tell Claude.'),
+        savesToProject
+          ? h('p.fine.studio-where', 'Every change saves straight into the project on this computer, so every address here shows the same. Ask Claude to push to put it on the phone link.')
+          : h('p.fine.studio-where.local', 'Viewing the project version. Changes made here stay in this browser only. To change the game for everyone, use the Studio on the computer (localhost), or tap Export all and send the file to Claude.'),
         tools),
+      oldEditsCard(ctx),
       free,
       sections,
       h('div.new-group-row', newGroupBtn),
@@ -116,7 +119,7 @@ function designRow(ctx, m) {
       h('div.design-name', m.name, renameBtn(ctx, 'models', m.id, m.name, 'Rename design'), h(`span.status-badge.${m.approved ? 'ok' : 'draft'}`, m.approved ? 'Approved' : 'Draft')),
       h('div.design-meta', `${m.secretName} · ${m.pieces} pieces · ${SIZES[m.size].name}`),
       !sizeOk && h('div.design-warn', `Between sizes (${SIZES[m.size].name} is ${SIZES[m.size].min}–${SIZES[m.size].max} pieces)`),
-      d.edited && h('div.design-meta.edited', 'Edited on this device'),
+      d.edited && h('div.design-meta.edited', savesToProject ? 'Changed, not committed yet' : 'Changed in this browser only'),
       h('div.design-actions',
         h('button.btn-soft.small', { onClick: () => ctx.editDesign(m) }, h('span.ico', { html: icons.edit }), 'Edit'),
         h('button.btn-soft.small', { onClick: () => ctx.testDesign(m), title: 'Build it like a player, from the first cube' }, h('span.ico', { html: icons.play }), 'Test'),
@@ -124,7 +127,7 @@ function designRow(ctx, m) {
           ? h('button.btn-soft.small', { onClick: () => { setStatus(m.id, DRAFT); ctx.go('studio'); } }, 'Back to draft')
           : h('button.btn-main.small', { onClick: approve }, h('span.ico', { html: icons.check }), 'Approve'),
         d.edited && !m.custom && h('button.chip.small', {
-          onClick: () => confirmSheet('Revert to original?', `Throw away this device's changes to ${m.name} and go back to the original design.`, 'Revert', () => {
+          onClick: () => confirmSheet('Revert?', savesToProject ? `Throw away the changes to ${m.name} since the last commit.` : `Throw away this browser's changes to ${m.name} and go back to the project version.`, 'Revert', () => {
             revert(m.id);
             ctx.go('studio');
           }),
@@ -177,6 +180,20 @@ function moveTo(ctx, m) {
       toast(`${m.name} moved to ${x.name}`);
       ctx.go('studio');
     } })), { label: 'Cancel' }]);
+}
+
+// Edits this browser saved before the Studio saved into the project: offered once (dev server only).
+function oldEditsCard(ctx) {
+  const n = oldLocalEdits();
+  if (!n) return null;
+  const parts = [['designs', 'design'], ['renames', 'rename'], ['moves', 'move'], ['groups', 'new group'], ['sketches', 'sketch'], ['deleted', 'deleted group']]
+    .filter(([k]) => n[k]).map(([k, w]) => `${n[k]} ${w}${n[k] === 1 ? '' : k === 'sketches' ? 'es' : 's'}`);
+  return h('div.card.studio-intro.old-edits',
+    h('p', h('b', 'This browser has older Studio changes: '), `${parts.join(', ')}. They were saved only here, before changes saved into the project.`),
+    h('p.fine', 'Move them in only if they are newer than what you see in the project. Either way a copy stays in this browser.'),
+    h('div.studio-tools',
+      h('button.btn-main.small', { onClick: () => { moveOldEdits(); toast('Moved into the project'); ctx.go('studio'); } }, 'Move them into the project'),
+      h('button.btn-soft.small', { onClick: () => { ignoreOldEdits(); toast('Set aside'); ctx.go('studio'); } }, 'Not needed')));
 }
 
 // Ben: "i want to be able to delete categories". Nothing is lost: the group goes to the Discarded folder
