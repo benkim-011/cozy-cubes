@@ -43,7 +43,7 @@ export function studioScreen(ctx) {
   const newGroupBtn = h('button.btn-soft.small.new-group', {
     onClick: () => renameSheet('', (name) => { addGroup(name); toast(`${name} group made. Move designs into it or make one from a sketch.`, 3000); ctx.go('studio'); }, 'New group'),
   }, h('span.ico', { html: icons.plus }), 'New group');
-  const sections = SERIES.map((s) => h('div.studio-series',
+  const sections = SERIES.map((s) => h('div.studio-series', { 'data-key': `group:${s.id}` },
     h('div.section-title', h('span', s.name, renameBtn(ctx, 'series', s.id, s.name, 'Rename group'), SERIES.length > 1 && deleteGroupBtn(ctx, s, models), h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${models.filter((m) => m.series === s.id).length} approved`))),
     live.filter((m) => m.series === s.id).map((m) => designRow(ctx, m)),
     s.made && !live.some((m) => m.series === s.id) && h('div.card.sketch-empty', 'Empty group. Use Move on a design, or Make this a design on a sketch, to fill it.')));
@@ -52,7 +52,7 @@ export function studioScreen(ctx) {
   const allSketches = sketches();
   const liveSketches = allSketches.filter((s) => !s.discarded);
   const binSketches = allSketches.filter((s) => s.discarded);
-  const free = h('div.studio-series.studio-free',
+  const free = h('div.studio-series.studio-free', { 'data-key': 'free' },
     h('div.section-title', h('span', 'Free mode', h('span.count', ' try anything, saved on this device')),
       h('button.btn-main.small.new-sketch', { onClick: () => ctx.openSketch(newSketch()) }, h('span.ico', { html: icons.plus }), 'New sketch')),
     liveSketches.length
@@ -62,7 +62,7 @@ export function studioScreen(ctx) {
   // Discarded designs are kept, out of the way, in a folder that opens and closes.
   const goneGroups = allSeries().filter((g) => groupDeleted(g.id));
   const binCount = binned.length + binSketches.length + goneGroups.length;
-  const bin = binCount > 0 && h(`div.studio-bin${binOpen ? '.open' : ''}`,
+  const bin = binCount > 0 && h(`div.studio-bin${binOpen ? '.open' : ''}`, { 'data-key': 'bin' },
     h('button.bin-head', { onClick: () => { binOpen = !binOpen; ctx.go('studio'); } },
       h('span.ico', { html: icons.folder }),
       h('span.bin-title', 'Discarded'),
@@ -72,7 +72,7 @@ export function studioScreen(ctx) {
     binOpen && binned.map((m) => designRow(ctx, m)),
     binOpen && binSketches.map((s) => sketchRow(ctx, s)));
 
-  return h('div.screen.scroll-screen.studio',
+  const screen = h('div.screen.scroll-screen.studio',
     h('div.wrap',
       topBar('Design Studio', () => ctx.go('home')),
       h('div.card.studio-intro',
@@ -86,6 +86,37 @@ export function studioScreen(ctx) {
       sections,
       h('div.new-group-row', newGroupBtn),
       bin));
+  screen.addEventListener('click', (e) => notePlace(screen, e.target), true);
+  keepPlace(screen);
+  return screen;
+}
+
+// Ben: "if click approve it scrolls to the top of the page everytime. this is frustrating". Every Studio
+// action rebuilds the list, so remember the card that was tapped and where it sat on screen, and put
+// it back in the same spot after the rebuild (else its group, else the same scroll position). The same
+// brings Ben back to the design after Edit or Test.
+let place = null;
+function notePlace(screen, target) {
+  const keys = [];
+  for (let el = target.closest && target.closest('[data-key]'); el && screen.contains(el); el = el.parentElement && el.parentElement.closest('[data-key]')) {
+    keys.push({ key: el.dataset.key, top: el.getBoundingClientRect().top });
+  }
+  place = { scroll: screen.scrollTop, keys };
+}
+function keepPlace(screen) {
+  const p = place;
+  if (!p) return;
+  const put = () => {
+    if (!screen.isConnected) return;
+    for (const { key, top } of p.keys) {
+      const el = screen.querySelector(`[data-key="${CSS.escape(key)}"]`);
+      if (el) return void (screen.scrollTop += el.getBoundingClientRect().top - top);
+    }
+    screen.scrollTop = p.scroll;
+  };
+  // The screen is attached right after this returns; place it before the first paint.
+  queueMicrotask(put);
+  requestAnimationFrame(put);
 }
 
 function designRow(ctx, m) {
@@ -99,7 +130,7 @@ function designRow(ctx, m) {
     ctx.go('studio');
   };
   if (m.status === DISCARDED) {
-    return h('div.card.design-row.discarded',
+    return h('div.card.design-row.discarded', { 'data-key': `design:${m.id}` },
       h('div.design-pic', h('img', { src: thumb(m.cubes, `studio:${m.id}`), alt: m.name })),
       h('div.design-info',
         h('div.design-name', m.name, renameBtn(ctx, 'models', m.id, m.name, 'Rename design'), h('span.status-badge.gone', 'Discarded')),
@@ -113,7 +144,7 @@ function designRow(ctx, m) {
     toast(`${m.name} moved to Discarded`);
     ctx.go('studio');
   };
-  return h(`div.card.design-row.${m.approved ? 'approved' : 'draft'}`,
+  return h(`div.card.design-row.${m.approved ? 'approved' : 'draft'}`, { 'data-key': `design:${m.id}` },
     h('div.design-pic', h('img', { src: thumb(m.cubes, `studio:${m.id}`), alt: m.name })),
     h('div.design-info',
       h('div.design-name', m.name, renameBtn(ctx, 'models', m.id, m.name, 'Rename design'), h(`span.status-badge.${m.approved ? 'ok' : 'draft'}`, m.approved ? 'Approved' : 'Draft')),
@@ -145,7 +176,7 @@ function sketchRow(ctx, s) {
     onClick: () => renameSheet(s.name, (name) => { updateSketch(s.id, { name }); ctx.go('studio'); }, 'Rename sketch'),
   }, h('span.ico', { html: icons.edit }));
   const pic = cubes.size ? h('img', { src: thumb(cubes, `sketch:${s.id}`), alt: s.name }) : h('div.sketch-blank', { html: icons.cube });
-  return h(`div.card.design-row.sketch${s.discarded ? '.discarded' : ''}`,
+  return h(`div.card.design-row.sketch${s.discarded ? '.discarded' : ''}`, { 'data-key': `sketch:${s.id}` },
     h('div.design-pic', pic),
     h('div.design-info',
       h('div.design-name', s.name, rename, s.discarded && h('span.status-badge.gone', 'Discarded')),
@@ -226,7 +257,7 @@ function deleteCategory(ctx, s, models) {
 // A deleted group in the Discarded folder: Restore brings it back, with the designs discarded along with it.
 function goneGroupRow(ctx, g, models) {
   const n = models.filter((m) => m.series === g.id).length;
-  return h('div.card.design-row.discarded.gone-group',
+  return h('div.card.design-row.discarded.gone-group', { 'data-key': `group:${g.id}` },
     h('div.design-pic', h('div.sketch-blank', { html: icons.folder })),
     h('div.design-info',
       h('div.design-name', g.name, h('span.status-badge.gone', 'Deleted group')),
