@@ -2,7 +2,7 @@
 // Test a design like a player, and Edit it (Save, autosave safety net, "Save changes?" on leaving).
 import { h } from './dom.js';
 import { choiceSheet } from './overlays.js';
-import { saveDraft, snapshot, restore } from '../models/designs.js';
+import { saveDraft, snapshot, restore, saveSketch } from '../models/designs.js';
 import { COLORS } from '../colors.js';
 import { cubesHash } from '../game/thumbs.js';
 import * as fx from '../game/fx.js';
@@ -81,5 +81,36 @@ export function studioActions({ ctx, build, show }) {
     if (import.meta.env.DEV && window.__cc) window.__cc.studio = { doSave, dirty };
   }
 
-  return { testDesign, editDesign };
+  // Free mode: build anything with every colour and every tool. Saves itself as you go.
+  function openSketch(s) {
+    show(build);
+    build.coinPill.replaceChildren();
+    build.setRevealing(false);
+    let t = null;
+    const cubes = new Map(Object.entries(s.cubes || {}));
+    build.openFree({ id: s.id, name: s.name, cubes }, Object.keys(COLORS), {
+      studio: true,
+      onSave: () => {
+        clearTimeout(t);
+        saveSketch(s.id, build.board.cubes);
+        build.setSaved(true);
+      },
+      onChange: (c) => {
+        build.setSaved(false);
+        clearTimeout(t);
+        t = setTimeout(() => {
+          saveSketch(s.id, c);
+          build.setSaved(true);
+        }, 400);
+      },
+      onExit: () => {
+        clearTimeout(t);
+        saveSketch(s.id, build.board.cubes);
+        ctx.go('studio');
+      },
+    });
+    build.say('Free mode: try anything. It saves itself.', 2600);
+  }
+
+  return { testDesign, editDesign, openSketch };
 }

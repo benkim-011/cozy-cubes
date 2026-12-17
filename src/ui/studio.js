@@ -6,6 +6,7 @@ import { icons } from './icons.js';
 import { topBar } from './common.js';
 import { confirmSheet, renameSheet } from './overlays.js';
 import { allModels, SERIES, SIZES } from '../models/catalog.js';
+import { sketches, newSketch, updateSketch } from '../models/designs.js';
 import { APPROVED, DRAFT, DISCARDED, setName, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
 import { checkDesign } from '../game/board.js';
 import { downloadDesigns } from '../models/designs-file.js';
@@ -41,14 +42,27 @@ export function studioScreen(ctx) {
     h('div.section-title', h('span', s.name, renameBtn(ctx, 'series', s.id, s.name, 'Rename group'), h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${s.models.length} approved`))),
     live.filter((m) => m.series === s.id).map((m) => designRow(ctx, m))));
 
+  // Free mode: sketches with every colour and tool, no rules.
+  const allSketches = sketches();
+  const liveSketches = allSketches.filter((s) => !s.discarded);
+  const binSketches = allSketches.filter((s) => s.discarded);
+  const free = h('div.studio-series.studio-free',
+    h('div.section-title', h('span', 'Free mode', h('span.count', ' try anything, saved on this device')),
+      h('button.btn-main.small.new-sketch', { onClick: () => ctx.openSketch(newSketch()) }, h('span.ico', { html: icons.plus }), 'New sketch')),
+    liveSketches.length
+      ? liveSketches.map((s) => sketchRow(ctx, s))
+      : h('div.card.sketch-empty', 'Tap New sketch to build anything you like, with every colour.'));
+
   // Discarded designs are kept, out of the way, in a folder that opens and closes.
-  const bin = binned.length > 0 && h(`div.studio-bin${binOpen ? '.open' : ''}`,
+  const binCount = binned.length + binSketches.length;
+  const bin = binCount > 0 && h(`div.studio-bin${binOpen ? '.open' : ''}`,
     h('button.bin-head', { onClick: () => { binOpen = !binOpen; ctx.go('studio'); } },
       h('span.ico', { html: icons.folder }),
       h('span.bin-title', 'Discarded'),
-      h('span.bin-count', String(binned.length)),
+      h('span.bin-count', String(binCount)),
       h('span.bin-hint', binOpen ? 'Close' : 'Open')),
-    binOpen && binned.map((m) => designRow(ctx, m)));
+    binOpen && binned.map((m) => designRow(ctx, m)),
+    binOpen && binSketches.map((s) => sketchRow(ctx, s)));
 
   return h('div.screen.scroll-screen.studio',
     h('div.wrap',
@@ -57,6 +71,7 @@ export function studioScreen(ctx) {
         h('p', h('b', `${approved} of ${models.length} designs approved. `), 'Edit a design, then approve it. Only approved designs go into capsules and onto the shelf.'),
         h('p.fine', 'Edits and approvals are saved in the game on this device. To send them to Claude for the official build: tap Export all, put the file in Game Factory \\ designs and tell Claude.'),
         tools),
+      free,
       sections,
       bin));
 }
@@ -106,6 +121,27 @@ function designRow(ctx, m) {
           }),
         }, 'Revert'),
         h('button.chip.small.discard-btn', { onClick: discard, title: 'Move to the Discarded folder (nothing is deleted)' }, h('span.ico', { html: icons.folder }), 'Discard'))));
+}
+
+// A free mode sketch: picture, name (rename pencil), Open, Discard / Restore.
+function sketchRow(ctx, s) {
+  const cubes = new Map(Object.entries(s.cubes || {}));
+  const n = cubes.size || 1;
+  const rename = h('button.rename-btn', {
+    title: 'Rename sketch', 'aria-label': 'Rename sketch',
+    onClick: () => renameSheet(s.name, (name) => { updateSketch(s.id, { name }); ctx.go('studio'); }, 'Rename sketch'),
+  }, h('span.ico', { html: icons.edit }));
+  const pic = cubes.size ? h('img', { src: thumb(cubes, `sketch:${s.id}`), alt: s.name }) : h('div.sketch-blank', { html: icons.cube });
+  return h(`div.card.design-row.sketch${s.discarded ? '.discarded' : ''}`,
+    h('div.design-pic', pic),
+    h('div.design-info',
+      h('div.design-name', s.name, rename, s.discarded && h('span.status-badge.gone', 'Discarded')),
+      h('div.design-meta', `Sketch · ${n} ${n === 1 ? 'cube' : 'cubes'}`),
+      h('div.design-actions',
+        h('button.btn-soft.small', { onClick: () => ctx.openSketch(s) }, h('span.ico', { html: icons.edit }), 'Open'),
+        s.discarded
+          ? h('button.btn-main.small', { onClick: () => { updateSketch(s.id, { discarded: false }); toast(`${s.name} is back`); ctx.go('studio'); } }, 'Restore')
+          : h('button.chip.small.discard-btn', { onClick: () => { updateSketch(s.id, { discarded: true }); toast(`${s.name} moved to Discarded`); ctx.go('studio'); } }, h('span.ico', { html: icons.folder }), 'Discard'))));
 }
 
 // Small pencil next to a title or group name: opens a pop-up to rename it.

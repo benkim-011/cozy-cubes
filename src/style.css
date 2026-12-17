@@ -490,3 +490,9 @@ svg { display: block; width: 100%; height: 100%; }
 .tool-undo:disabled { color: #c5cbd8; } /* stays a solid white button, just greyed text */
 .tool-undo:not(:disabled):active { transform: scale(0.94); }
 .build-screen.has-tools .hint { bottom: calc(190px + var(--safe-bottom)); }
+/* Design Studio: Free mode sketches */
+.studio-free .section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.new-sketch { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.new-sketch .ico { width: 16px; height: 16px; display: inline-flex; }
+.sketch-empty { padding: 16px; color: var(--ink-soft); font-size: 14px; margin-bottom: 10px; }
+.sketch-blank { width: 40px; height: 40px; color: #b9c6d8; }

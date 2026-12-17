@@ -23,6 +23,7 @@ function store() {
   local.names = local.names || {};
   local.names.models = local.names.models || {};
   local.names.series = local.names.series || {};
+  local.sketches = local.sketches || [];
   return local;
 }
 function persist() {
@@ -84,6 +85,28 @@ export function setName(kind, id, name) {
   persist();
 }
 export const localNames = () => JSON.parse(JSON.stringify(store().names));
+
+// Free mode sketches (Ben: "make a free mode in the design studio so i can try things freely").
+// Anything goes: all colours, no rules, saved on this device. Discarded ones go to the Discarded folder.
+export const sketches = () => store().sketches;
+export function newSketch() {
+  const s = { id: `s${Date.now().toString(36)}`, name: `Sketch ${store().sketches.length + 1}`, cubes: {}, updated: Date.now() };
+  store().sketches.unshift(s);
+  persist();
+  return s;
+}
+export function saveSketch(id, cubes) {
+  const s = store().sketches.find((x) => x.id === id);
+  if (!s) return;
+  s.cubes = Object.fromEntries(cubes);
+  s.updated = Date.now();
+  persist();
+}
+export function updateSketch(id, fields) {
+  const s = store().sketches.find((x) => x.id === id);
+  if (s) Object.assign(s, fields);
+  persist();
+}
 
 // Load a Studio export: every design in it becomes this device's version.
 export function importDesigns(json) {
