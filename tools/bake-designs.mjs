@@ -26,7 +26,7 @@ for (const [id, d] of Object.entries(json.designs)) {
   const wrong = [...cubes.values()].filter((c) => !COLORS[c]);
   const res = checkDesign(cubes);
   const problems = [...res.problems, ...(wrong.length ? [`unknown colours: ${[...new Set(wrong)].join(', ')}`] : [])];
-  const status = d.status === 'approved' ? 'approved' : 'draft';
+  const status = ['approved', 'discarded'].includes(d.status) ? d.status : 'draft';
   if (problems.length) {
     bad++;
     console.log(`BAD   ${id}: ${problems.join('; ')}`);

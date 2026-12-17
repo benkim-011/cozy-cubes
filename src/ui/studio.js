@@ -6,10 +6,13 @@ import { icons } from './icons.js';
 import { topBar } from './common.js';
 import { confirmSheet } from './overlays.js';
 import { allModels, SERIES, SIZES } from '../models/catalog.js';
-import { APPROVED, DRAFT, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
+import { APPROVED, DRAFT, DISCARDED, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
 import { checkDesign } from '../game/board.js';
 import { downloadDesigns } from '../models/designs-file.js';
 import { thumb } from '../game/thumbs.js';
+
+// The Discarded folder stays open or closed while the Studio is in use.
+let binOpen = false;
 
 export function studioScreen(ctx) {
   const fileIn = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } });
@@ -26,6 +29,8 @@ export function studioScreen(ctx) {
   });
 
   const models = allModels();
+  const binned = models.filter((m) => m.status === DISCARDED);
+  const live = models.filter((m) => m.status !== DISCARDED);
   const approved = models.filter((m) => m.approved).length;
   const tools = h('div.studio-tools',
     h('button.btn-soft.small', { onClick: () => exportDesigns() }, h('span.ico', { html: icons.download }), 'Export all'),
@@ -34,7 +39,16 @@ export function studioScreen(ctx) {
 
   const sections = SERIES.map((s) => h('div.studio-series',
     h('div.section-title', h('span', s.name, h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${s.models.length} approved`))),
-    models.filter((m) => m.series === s.id).map((m) => designRow(ctx, m))));
+    live.filter((m) => m.series === s.id).map((m) => designRow(ctx, m))));
+
+  // Discarded designs are kept, out of the way, in a folder that opens and closes.
+  const bin = binned.length > 0 && h(`div.studio-bin${binOpen ? '.open' : ''}`,
+    h('button.bin-head', { onClick: () => { binOpen = !binOpen; ctx.go('studio'); } },
+      h('span.ico', { html: icons.folder }),
+      h('span.bin-title', 'Discarded'),
+      h('span.bin-count', String(binned.length)),
+      h('span.bin-hint', binOpen ? 'Close' : 'Open')),
+    binOpen && binned.map((m) => designRow(ctx, m)));
 
   return h('div.screen.scroll-screen.studio',
     h('div.wrap',
@@ -43,7 +57,8 @@ export function studioScreen(ctx) {
         h('p', h('b', `${approved} of ${models.length} designs approved. `), 'Edit a design, then approve it. Only approved designs go into capsules and onto the shelf.'),
         h('p.fine', 'Edits and approvals are saved in the game on this device. To send them to Claude for the official build: tap Export all, put the file in Game Factory \\ designs and tell Claude.'),
         tools),
-      sections));
+      sections,
+      bin));
 }
 
 function designRow(ctx, m) {
@@ -54,6 +69,21 @@ function designRow(ctx, m) {
     if (!res.ok) return toast(`Can't approve yet: ${res.problems.join('; ')}`, 3600);
     setStatus(m.id, APPROVED);
     toast(`${m.name} approved`);
+    ctx.go('studio');
+  };
+  if (m.status === DISCARDED) {
+    return h('div.card.design-row.discarded',
+      h('div.design-pic', h('img', { src: thumb(m.cubes, `studio:${m.id}`), alt: m.name })),
+      h('div.design-info',
+        h('div.design-name', m.name, h('span.status-badge.gone', 'Discarded')),
+        h('div.design-meta', `${SERIES.find((s) => s.id === m.series)?.name || ''} · ${m.secretName} · ${m.pieces} pieces`),
+        h('div.design-actions',
+          h('button.btn-soft.small', { onClick: () => ctx.editDesign(m) }, h('span.ico', { html: icons.edit }), 'Open'),
+          h('button.btn-main.small', { onClick: () => { setStatus(m.id, DRAFT); toast(`${m.name} is back as a draft`); ctx.go('studio'); } }, 'Restore'))));
+  }
+  const discard = () => {
+    setStatus(m.id, DISCARDED);
+    toast(`${m.name} moved to Discarded`);
     ctx.go('studio');
   };
   return h(`div.card.design-row.${m.approved ? 'approved' : 'draft'}`,
@@ -73,7 +103,8 @@ function designRow(ctx, m) {
             revert(m.id);
             ctx.go('studio');
           }),
-        }, 'Revert'))));
+        }, 'Revert'),
+        h('button.chip.small.discard-btn', { onClick: discard, title: 'Move to the Discarded folder (nothing is deleted)' }, h('span.ico', { html: icons.folder }), 'Discard'))));
 }
 
 // Every design with its status, as a file Ben can send to the builder.

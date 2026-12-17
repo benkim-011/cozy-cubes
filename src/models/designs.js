@@ -3,12 +3,13 @@
 //   1. the placeholder models built in code (catalog.js) - always Draft
 //   2. official designs baked into the game (designs.json, from a Studio export via tools/bake-designs.mjs)
 //   3. edits and approvals made in the Studio on this device (localStorage, survives "Reset progress")
-// Only Approved designs reach players (capsules, shelf collection).
+// Only Approved designs reach players (capsules, shelf collection). Discarded ones sit in the Studio's Discarded folder.
 import baked from './designs.json' with { type: 'json' };
 
 const KEY = 'cozycubes.designs';
 export const DRAFT = 'draft';
 export const APPROVED = 'approved';
+export const DISCARDED = 'discarded'; // moved to the Studio's Discarded folder: kept, never shown to players
 
 let local = null;
 function store() {
@@ -74,7 +75,7 @@ export function importDesigns(json) {
   if (!json || json.format !== 1 || typeof json.designs !== 'object') throw new Error('Not a Cozy Cubes designs file');
   for (const [id, d] of Object.entries(json.designs)) {
     if (!d || typeof d.cubes !== 'object') continue;
-    store().designs[id] = { cubes: d.cubes, status: d.status === APPROVED ? APPROVED : DRAFT };
+    store().designs[id] = { cubes: d.cubes, status: [APPROVED, DISCARDED].includes(d.status) ? d.status : DRAFT };
   }
   persist();
 }
