@@ -16,8 +16,10 @@ const BLOCKY = STYLE === 'blocky';
 // Light amounts are shares of the true colour: a face facing the sun gets ambient + sun = 1, so the
 // top shows the exact palette colour and the sides step down to darker tones of it.
 export const BLOCKY_LOOK = {
-  ambient: 0.55, // the side away from the sun: 55% of the colour (never black)
-  sun: 0.56, // the one-sided light
+  ambient: 0.66, // the side away from the sun: 66% of the colour (never black)
+  sun: 0.42, // the one-sided light (top face ~1.0: the true colour)
+  saturation: 1.22, // Ben: "now can the colors be brighter?" — colours a bit richer...
+  lift: 0.06, // ...and a touch lighter (blacks and whites stay as they are)
   sunFrom: [-5, 8, 3.3], // up and to the left, a little in front
   shadowDark: 0.45, // how dark the cast shadows are (shadow.intensity)
 };
@@ -27,6 +29,8 @@ if (BLOCKY && typeof location !== 'undefined') {
   if (q.has('amb')) BLOCKY_LOOK.ambient = +q.get('amb');
   if (q.has('sun')) BLOCKY_LOOK.sun = +q.get('sun');
   if (q.has('shadow')) BLOCKY_LOOK.shadowDark = +q.get('shadow');
+  if (q.has('sat')) BLOCKY_LOOK.saturation = +q.get('sat');
+  if (q.has('lift')) BLOCKY_LOOK.lift = +q.get('lift');
   if (q.has('from')) BLOCKY_LOOK.sunFrom = q.get('from').split(',').map(Number);
 }
 export const SHADOWS = BLOCKY && BLOCKY_LOOK.shadowDark > 0;
@@ -103,10 +107,20 @@ export function addLookLights(scene, { hud = false } = {}) {
   scene.add(sun);
 }
 
+// Blocky look: richer, slightly lighter version of a palette colour (greys, black and white unchanged).
+function brighter(hex) {
+  const c = new THREE.Color(hex);
+  const hsl = {};
+  c.getHSL(hsl);
+  if (hsl.s < 0.12 || hsl.l < 0.12 || hsl.l > 0.94) return c;
+  c.setHSL(hsl.h, Math.min(1, hsl.s * BLOCKY_LOOK.saturation), hsl.l + (1 - hsl.l) * BLOCKY_LOOK.lift);
+  return c;
+}
+
 export function plastic(hex, extra = {}, style = STYLE) {
   if (style === 'blocky') {
     const { transparent, opacity, depthWrite } = extra; // keep only see-through settings (ghost cube)
-    const m = new THREE.MeshLambertMaterial({ color: hex, flatShading: true, toneMapped: false }); // colours exactly as picked
+    const m = new THREE.MeshLambertMaterial({ color: brighter(hex), flatShading: true, toneMapped: false });
     if (transparent) Object.assign(m, { transparent, opacity, depthWrite });
     return m;
   }
