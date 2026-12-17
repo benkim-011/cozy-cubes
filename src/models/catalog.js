@@ -98,6 +98,52 @@ function iceCream() {
   return v;
 }
 
+// Ben: "ice cream sundae ... neapolitan scoops so one vanilla one strawberry and one chocolate scoop with
+// bananas on the side and sprinkles and a cherry on top. classic sundae"
+function sundae() {
+  const v = new Voxels();
+  v.box(-3, 0, -2, 3, 0, 2, 'sky'); // glass foot
+  v.box(-1, 1, -1, 1, 1, 1, 'sky'); // stem
+  for (let x = -9; x <= 9; x++) // long glass boat, rounded at the ends
+    for (let y = 2; y <= 4; y++)
+      for (let z = -4; z <= 4; z++)
+        if ((x / (7.6 + y * 0.5)) ** 2 + (z / (2.4 + y * 0.45)) ** 2 <= 1) v.set(x, y, z, 'sky');
+  // banana halves along both sides, with darker tips
+  for (const z of [-3, 3]) {
+    v.box(-7, 5, z, 7, 5, z, 'yellow');
+    v.box(-6, 6, z, 6, 6, z, 'cream');
+    v.set(-7, 5, z, 'tan');
+    v.set(7, 5, z, 'tan');
+  }
+  v.box(-6, 5, -2, 6, 5, 2, 'choco'); // chocolate sauce in the dish
+  // three scoops: strawberry, vanilla (in the middle, a bit bigger), chocolate
+  const scoops = [[-4.5, 'pink', 2.4], [0, 'cream', 2.8], [4.5, 'choco', 2.4]];
+  for (const [x, c, r] of [scoops[0], scoops[2], scoops[1]]) v.ellipsoid(x, 8, 0, r, r * 0.95, r, c); // middle one last, in front
+  v.paint((x, y, z, c) => c === 'cream' && y >= 10 && (x + z) % 2 === 0, 'choco'); // hot fudge on the vanilla
+  // whipped cream on each scoop
+  for (const [x, , r] of scoops) {
+    const top = Math.floor(8 + r * 0.95);
+    v.box(Math.round(x) - 1, top + 1, -1, Math.round(x) + 1, top + 1, 1, 'white');
+    v.set(Math.round(x), top + 2, 0, 'white');
+  }
+  // rainbow sprinkles, dotted over the scoops (not the whipped cream)
+  const sprinkles = ['red', 'blue', 'yellow', 'lilac', 'orange'];
+  v.each((x, y, z) => {
+    const c = v.get(x, y, z);
+    if (y >= 8 && ['pink', 'cream', 'choco'].includes(c) && v.exposed(x, y, z, 0, 0, 1) && spot(x, y, z, 11) > 0.7)
+      v.set(x, y, z, sprinkles[Math.floor(spot(x, y, z, 13) * sprinkles.length)]);
+  });
+  // the cherry on top of the middle scoop
+  const peak = Math.floor(8 + 2.8 * 0.95) + 2;
+  v.box(0, peak + 1, 0, 0, peak + 2, 0, 'cherry');
+  v.set(-1, peak + 1, 0, 'cherry');
+  v.set(1, peak + 1, 0, 'cherry');
+  v.set(0, peak + 1, 1, 'cherry');
+  v.set(0, peak + 1, -1, 'cherry');
+  v.set(0, peak + 3, 0, 'forest'); // stem
+  return v;
+}
+
 function strawberry() {
   const v = new Voxels();
   v.cylinder(0, 0, (y) => [0.8, 1.6, 2.2, 2.6, 2.8, 2.8, 2.4][y], 0, 6, 'red');
@@ -422,6 +468,7 @@ export const SERIES = [
       { id: 'strawberry', name: 'Strawberry', build: strawberry },
       { id: 'donut', name: 'Donut', build: donut },
       { id: 'cake', name: 'Birthday Cake', build: cake },
+      { id: 'sundae', name: 'Banana Split Sundae', build: sundae },
     ],
   },
   {
