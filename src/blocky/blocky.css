@@ -28,3 +28,9 @@ body.blocky .blocky-card { background: rgba(255, 255, 255, 0.16); box-shadow: in
 body.blocky .blocky-card:active { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4); transform: translateY(2px); }
 body.blocky .blocky-name { color: #ffffff; }
 body.blocky .blocky-meta { color: rgba(255, 255, 255, 0.85); }
+.blocky-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.blocky-studio { flex: none; padding: 0 14px; }
+/* The Studio inside the blocky app: dark text on its white cards, white text on the blue. */
+body.blocky .studio .section-title, body.blocky .studio .top-title { color: #ffffff; }
+body.blocky .studio .section-title .count { color: rgba(255, 255, 255, 0.85); }
+body.blocky .studio .design-pic { background: #74c8ee; border-radius: 14px; }

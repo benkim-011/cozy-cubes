@@ -3,11 +3,15 @@
 // for lobby just the models and builds.")
 // Same models and building rules as the game; only the look changes (look.js, STYLE 'blocky').
 // No coins, capsules or shelf. Progress is not saved: every build starts from one block.
+// Ben: "I still want to be able to edit the category and names and edit the model and save and approve
+// or disapprove": the game's Design Studio is here too (same designs, saved in this browser).
 import fontUrl from '@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2?url';
 import '../style.css';
 import './blocky.css';
 import { BuildView } from '../game/view.js';
 import { BuildScreen } from '../ui/build-screen.js';
+import { studioScreen } from '../ui/studio.js';
+import { studioActions } from '../ui/studio-actions.js';
 import { allModels, SERIES } from '../models/catalog.js';
 import { DISCARDED } from '../models/designs.js';
 import { thumb } from '../game/thumbs.js';
@@ -39,7 +43,9 @@ function modelsScreen() {
   const models = allModels().filter((m) => m.status !== DISCARDED);
   return h('div.screen.scroll-screen.blocky-list',
     h('div.wrap',
-      h('div.blocky-head', h('h1', 'Blocky style test'), h('p', 'Flat colours, sharp cubes, light from one side. Tap a model to build it.')),
+      h('div.blocky-head',
+        h('div.blocky-title-row', h('h1', 'Blocky style test'), h('button.btn-main.small.blocky-studio', { onClick: () => ctx.go('studio') }, 'Design Studio')),
+        h('p', 'Flat colours, sharp cubes, light from one side. Tap a model to build it.')),
       SERIES.map((s) => {
         const ms = models.filter((m) => m.series === s.id);
         return ms.length && h('div.blocky-series',
@@ -75,5 +81,14 @@ function openModel(m) {
 }
 
 const goList = () => show(modelsScreen());
-if (import.meta.env.DEV) window.__cc = { view, build, openModel, goList, allModels };
+
+// The Studio's way of moving between screens: 'studio' = the Design Studio, 'home' = the models list.
+const ctx = {
+  go(name) {
+    if (name === 'studio') show(studioScreen(ctx));
+    else goList();
+  },
+};
+Object.assign(ctx, studioActions({ ctx, build, show })); // ctx.testDesign, ctx.editDesign
+if (import.meta.env.DEV) window.__cc = { view, build, openModel, goList, allModels, ctx };
 goList();
