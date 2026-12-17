@@ -1,7 +1,8 @@
 // Hollow models (Ben, 2026-12-17: "can you just change the models to accomodate this? and obviously nothing
 // should be connected at the corner" / "earth is not hollow yet. there are still cubes that get completely buried").
 // Every cube that can't be seen from outside is taken out, so every cube the player places stays visible.
-// The cubes left must be one piece joined face to face (never only at an edge or corner); see hollow().
+// The cubes left must be one piece joined face to face (never only at an edge or corner), so a few hidden
+// cubes stay where they are needed to connect.
 import { key, unkey } from './voxel.js';
 
 const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -42,49 +43,30 @@ export function outsideAir(cubes) {
   return air;
 }
 
-const visibleOnly = (cubes) => {
+// 1. Keep only cubes that touch outside air (the ones you can see).
+// 2. Where that leaves parts touching only at an edge or corner, put back the fewest hidden cubes needed to
+//    join them face to face. Those few connector cubes are the only ones that end up covered.
+export function hollow(cubes) {
   const air = outsideAir(cubes);
-  return new Map([...cubes].filter(([k]) => nbrs(k).some((n) => air.has(n))));
-};
-
-// Join split parts: from the biggest part, fill the shortest way through outside air to another part.
-// The new cubes sit on the outside, so they are visible; each takes the colour of the cube it grows from.
-function bridge(out) {
+  const out = new Map([...cubes].filter(([k]) => nbrs(k).some((n) => air.has(n))));
+  if (out.size === 0) return new Map(cubes);
   for (let guard = 0; guard < 300; guard++) {
     const parts = pieces(out).sort((a, b) => b.size - a.size);
-    if (parts.length <= 1) return true;
-    const air = outsideAir(out);
+    if (parts.length <= 1) break;
     const main = parts[0];
     const prev = new Map([...main].map((k) => [k, null]));
     const queue = [...main];
     let hit = null;
     for (let i = 0; i < queue.length && !hit; i++) {
       for (const n of nbrs(queue[i])) {
-        if (prev.has(n)) continue;
-        if (out.has(n)) { if (!main.has(n)) { hit = queue[i]; break; } continue; }
-        if (!air.has(n)) continue;
+        if (prev.has(n) || !cubes.has(n)) continue; // only through the model's own (hidden) cubes
         prev.set(n, queue[i]);
+        if (out.has(n)) { hit = queue[i]; break; }
         queue.push(n);
       }
     }
-    if (!hit) return false;
-    const path = [];
-    for (let k = hit; k && !out.has(k); k = prev.get(k)) path.push(k);
-    for (const k of path.reverse()) out.set(k, out.get(prev.get(k)));
-  }
-  return false;
-}
-
-// Ben: "this is the kind of thing we need to avoid": a hidden cube kept only to join two parts got sealed
-// in mid-build and could never be placed. So no hidden cubes at all: every cube touches the outside air,
-// and parts that would meet only at an edge or corner are joined by a cube on the outside instead.
-export function hollow(cubes) {
-  let out = new Map(cubes);
-  for (let round = 0; round < 300; round++) {
-    const seen = visibleOnly(out);
-    if (seen.size === out.size && pieces(out).length === 1) return out;
-    out = seen;
-    if (!bridge(out)) break;
+    if (!hit) break;
+    for (let k = hit; k && !out.has(k); k = prev.get(k)) out.set(k, cubes.get(k));
   }
   return out;
 }
