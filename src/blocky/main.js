@@ -62,6 +62,7 @@ function openModel(m) {
   build.coinPill.replaceChildren();
   build.setRevealing(false);
   build.openPuzzle(m, [], {
+    allowErase: true,
     onDone: () => {
       build.setRevealing(true);
       fx.confetti();

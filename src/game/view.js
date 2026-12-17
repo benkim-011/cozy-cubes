@@ -578,7 +578,8 @@ export class BuildView {
         const n = hit.face.normal;
         const dir = [Math.round(n.x), Math.round(n.y), Math.round(n.z)];
         if (h.erase) {
-          h.snap = this.board.cubes.size > 1 ? { to: from } : null;
+          const ok = this.mode === 'puzzle' ? this.board.canRemove(from) : this.board.cubes.size > 1;
+          h.snap = ok ? { to: from } : null;
           return;
         }
         if (h.paint) {
@@ -643,13 +644,18 @@ export class BuildView {
       return;
     }
     if (h.erase) {
-      if (h.snap && this.board.remove(h.snap.to)) {
-        const m = this.meshes.get(h.snap.to);
-        this.meshes.delete(h.snap.to);
-        this.fades.push({ m, t: 0 });
+      const gone = h.snap && this.board.remove(h.snap.to);
+      if (gone) {
+        for (const k of Array.isArray(gone) ? gone : [h.snap.to]) {
+          const m = this.meshes.get(k);
+          if (!m) continue;
+          this.meshes.delete(k);
+          this.fades.push({ m, t: 0 });
+        }
         fx.landSnap(); // free-build erase is new; it uses the original snap rather than a made-up sound
         if (this.mode === 'free') this.measureFit();
         this.recentre(this.builtKeys());
+        if (this.mode === 'puzzle') this.refreshMarkers();
         this.emit('change');
       }
       this.dropHeld();

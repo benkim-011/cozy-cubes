@@ -54,6 +54,54 @@ export class PuzzleBoard {
     for (const k of added) this.placed.add(k); // all at once: no chaining within one tap
     return added;
   }
+  // Erase while building (Ben: "There should be an erase button when building models too. so you can take
+  // out the auto placing of the block."). Any placed cube except the first; inside cubes that only came in
+  // because of it go back out too (no placed outside cube next to them and open to the air again).
+  // Returns the keys taken out, or null.
+  canRemove(k) {
+    return this.placed.has(k) && k !== this.start && !this.inside.has(k);
+  }
+  remove(k) {
+    if (!this.canRemove(k)) return null;
+    this.placed.delete(k);
+    const out = [k];
+    let again = true;
+    while (again) {
+      again = false;
+      const air = this.airCells();
+      for (const p of [...this.placed]) {
+        if (!this.inside.has(p)) continue;
+        const ns = DIRS.map((d) => add(p, d));
+        const held = ns.some((n) => this.placed.has(n) && !this.inside.has(n));
+        if (!held && ns.some((n) => air.has(n))) {
+          this.placed.delete(p);
+          out.push(p);
+          again = true;
+        }
+      }
+    }
+    return out;
+  }
+  // Empty or unplaced cells reachable from outside the model's box.
+  airCells() {
+    const pts = [...this.cubes.keys()].map(unkey);
+    const lo = [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i])) - 1);
+    const hi = [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])) + 1);
+    const air = new Set([key(...lo)]);
+    const stack = [lo];
+    while (stack.length) {
+      const p = stack.pop();
+      for (const d of DIRS) {
+        const q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
+        if (q.some((v, i) => v < lo[i] || v > hi[i])) continue;
+        const k = key(...q);
+        if (air.has(k) || this.placed.has(k)) continue;
+        air.add(k);
+        stack.push(q);
+      }
+    }
+    return air;
+  }
   // Original OP(): cubes now sealed off from the outside air by placed cubes fill in too.
   fillSealed() {
     const pts = [...this.cubes.keys()].map(unkey);

@@ -89,6 +89,13 @@ export class BuildScreen {
     this.title.textContent = model.secretName;
     this.extra.replaceChildren();
     this.buildPalette(this.board.colors(), false);
+    // Blocky app: an Erase button while building (hooks.allowErase). Not in the game, where placing
+    // pays coins.
+    if (hooks.allowErase) {
+      this.root.classList.add('has-tools');
+      this.toolBtns = { erase: h('button.tool-btn.tool-erase', { onClick: () => this.setPuzzleErase(this.tool !== 'erase'), 'aria-label': 'Erase' }, h('span.ico', { html: icons.erase }), h('span', 'Erase')) };
+      this.tools.replaceChildren(h('div.tool-group', this.toolBtns.erase));
+    }
     this.select(null); // like the original, no colour is picked at the start
     this.refresh();
     this.say(savedKeys.length ? 'Welcome back: carry on building' : 'Tap a colour, then tap matching squares', 2600);
@@ -156,8 +163,21 @@ export class BuildScreen {
     this.view.setPalette(items, this.palWrap);
   }
 
+  // Puzzle Erase on/off. Picking a colour turns it off again.
+  setPuzzleErase(on) {
+    this.tool = on ? 'erase' : 'add';
+    this.toolBtns.erase.classList.toggle('on', on);
+    if (on) {
+      this.view.setTool('erase');
+      for (const s of this.slots.values()) s.el.classList.remove('sel');
+      this.selected = null;
+      this.say('Tap a cube to take it out', 2000);
+    } else this.select(null);
+  }
+
   // Original choose(): tapping the picked colour again puts it down; a used-up colour can't be picked.
   choose(c) {
+    if (this.tool === 'erase') this.setPuzzleErase(false);
     if (this.selected === c) {
       this.select(null);
       this.say('');
