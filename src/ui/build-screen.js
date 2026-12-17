@@ -88,6 +88,9 @@ export class BuildScreen {
     // Blocky app: loose building (no automatic cubes, wrong colours allowed) and an Erase button.
     const blocky = STYLE === 'blocky';
     this.board = new PuzzleBoard(model.cubes, savedKeys, { loose: hooks.loose ?? blocky });
+    this.history = []; // Undo while building (blocky app): earlier { placed, wrong } states, newest last
+    this.lastState = this.puzzleState();
+    this.undoBtn = null;
     hooks.allowErase = hooks.allowErase ?? blocky;
     this.view.load(this.board, 'puzzle');
     this.title.textContent = model.secretName;
@@ -98,7 +101,10 @@ export class BuildScreen {
     if (hooks.allowErase) {
       this.root.classList.add('has-tools');
       this.toolBtns = { erase: h('button.tool-btn.tool-erase', { onClick: () => this.setPuzzleErase(this.tool !== 'erase'), 'aria-label': 'Erase' }, h('span.ico', { html: icons.erase }), h('span', 'Erase')) };
-      this.tools.replaceChildren(h('div.tool-group', this.toolBtns.erase));
+      // Ben: "add an undo button in the model as well": Undo next to Erase while building.
+      this.undoBtn = h('button.tool-btn.tool-undo', { onClick: () => this.undo(), 'aria-label': 'Undo', title: 'Undo' }, h('span.ico', { html: icons.undo }), h('span', 'Undo'));
+      this.tools.replaceChildren(h('div.tool-group', this.toolBtns.erase), this.undoBtn);
+      this.updateUndo();
     }
     this.select(null); // like the original, no colour is picked at the start
     this.refresh();
@@ -262,7 +268,18 @@ export class BuildScreen {
       } else this.say(''); // inside cubes fill in unseen once covered, so no message about them // original clears the message after a tap placement
     }
   }
+  puzzleState() {
+    return { placed: new Set(this.board.placed), wrong: new Map(this.board.wrong) };
+  }
   onChange() {
+    if (this.mode === 'puzzle' && this.undoBtn) {
+      if (!this.undoing) {
+        this.history.push(this.lastState);
+        if (this.history.length > UNDO_STEPS) this.history.shift();
+      }
+      this.lastState = this.puzzleState();
+      this.updateUndo();
+    }
     if (this.mode === 'free') {
       if (!this.undoing) {
         this.history.push(this.lastState);
@@ -305,9 +322,21 @@ export class BuildScreen {
     requestAnimationFrame(step);
   }
 
-  // Undo the last add, erase or paint (free build and Studio editor).
+  // Undo the last add, erase or paint (free build, Studio editor, and building a model in the blocky app).
   undo() {
-    if (this.mode !== 'free' || !this.history.length) return;
+    if (!this.history.length) return;
+    if (this.mode === 'puzzle') {
+      if (this.board.isDone()) return; // finished models stay finished
+      const prev = this.history.pop();
+      this.board.placed = new Set(prev.placed);
+      this.board.wrong = new Map(prev.wrong);
+      this.view.syncCubes();
+      this.undoing = true;
+      this.onChange();
+      this.undoing = false;
+      return;
+    }
+    if (this.mode !== 'free') return;
     const prev = this.history.pop();
     this.board.cubes.clear();
     for (const [k, c] of prev) this.board.cubes.set(k, c);
@@ -317,7 +346,7 @@ export class BuildScreen {
     this.undoing = false;
   }
   updateUndo() {
-    if (this.undoBtn) this.undoBtn.disabled = !this.history.length;
+    if (this.undoBtn) this.undoBtn.disabled = !this.history.length || (this.mode === 'puzzle' && this.board.isDone());
   }
 
   // "Unsaved changes" in the Studio editor (hidden once saved).

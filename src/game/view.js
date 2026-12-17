@@ -218,13 +218,15 @@ export class BuildView {
   syncCubes() {
     this.cancelAim();
     this.dropHeld();
+    // What should be on screen: every built cube and its shown colour (puzzle: placed and wrong cubes).
+    const want = new Map(this.builtKeys().map((k) => [k, this.board.colorAt ? this.board.colorAt(k) : this.board.cubes.get(k)]));
     for (const [k, m] of this.meshes) {
-      if (!this.board.cubes.has(k)) {
-        this.root.remove(m);
+      if (!want.has(k)) {
         this.meshes.delete(k);
+        this.fades.push({ m, t: 0 });
       }
     }
-    for (const [k, c] of this.board.cubes) {
+    for (const [k, c] of want) {
       const m = this.meshes.get(k);
       if (!m) this.growing.push({ m: this.addCube(k), t: GROW_MS * 0.8 });
       else if ((Array.isArray(m.material) ? m.userData.baseMat : m.material) !== this.mat(c)) {
@@ -232,7 +234,8 @@ export class BuildView {
         this.growing.push({ m, t: GROW_MS * 0.8 });
       }
     }
-    this.measureFit();
+    if (this.mode === 'free') this.measureFit();
+    else this.recentre(this.builtKeys());
     this.refreshMarkers();
   }
 
