@@ -14,6 +14,7 @@ export const icons = {
   shelf: svg('<path d="M3 20h18M3 13h18M5 13V5h5v8M13 13V8h5v5M6 20v-4h4v4M14 20v-4h4v4"/>'),
   build: svg('<path d="M14.5 4.5l5 5L9 20H4v-5z"/><path d="M12.5 6.5l5 5"/>'),
   erase: svg('<path d="M7 21h10M5.5 15.5l9-9a2 2 0 012.8 0l1.2 1.2a2 2 0 010 2.8L11 18H7.5z"/><path d="M10 11l4 4"/>'),
+  move: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   folder: svg('<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>'),
   trash: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),

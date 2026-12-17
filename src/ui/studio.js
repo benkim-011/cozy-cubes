@@ -6,7 +6,7 @@ import { icons } from './icons.js';
 import { topBar } from './common.js';
 import { confirmSheet, renameSheet } from './overlays.js';
 import { allModels, SERIES, SIZES } from '../models/catalog.js';
-import { sketches, newSketch, updateSketch, makeDesign } from '../models/designs.js';
+import { sketches, newSketch, updateSketch, makeDesign, moveDesign } from '../models/designs.js';
 import { choiceSheet } from './overlays.js';
 import { APPROVED, DRAFT, DISCARDED, setName, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
 import { checkDesign } from '../game/board.js';
@@ -121,6 +121,7 @@ function designRow(ctx, m) {
             ctx.go('studio');
           }),
         }, 'Revert'),
+        h('button.chip.small', { onClick: () => moveTo(ctx, m), title: 'Move to another group' }, h('span.ico', { html: icons.move }), 'Move'),
         h('button.chip.small.discard-btn', { onClick: discard, title: 'Move to the Discarded folder (nothing is deleted)' }, h('span.ico', { html: icons.folder }), 'Discard'))));
 }
 
@@ -155,6 +156,17 @@ function toDesign(ctx, s) {
     [...SERIES.map((x) => ({ label: x.name, main: true, onClick: () => {
       makeDesign(s, x.id);
       toast(`${s.name} is now a ${x.name} design`);
+      ctx.go('studio');
+    } })), { label: 'Cancel' }]);
+}
+
+// Ben: "i want to move a design to a different category": pick the group it should go in.
+function moveTo(ctx, m) {
+  const others = SERIES.filter((x) => x.id !== m.series);
+  choiceSheet(`Move ${m.name}`, 'Which group should it go in? It keeps its status and edits.',
+    [...others.map((x) => ({ label: x.name, main: true, onClick: () => {
+      moveDesign(m.id, x.id);
+      toast(`${m.name} moved to ${x.name}`);
       ctx.go('studio');
     } })), { label: 'Cancel' }]);
 }

@@ -25,6 +25,7 @@ function store() {
   local.names.series = local.names.series || {};
   local.sketches = local.sketches || [];
   local.custom = local.custom || []; // designs made from sketches: [{ id, series, name }]
+  local.groups = local.groups || {}; // designs moved to another group (series): id -> series id
   return local;
 }
 function persist() {
@@ -120,12 +121,28 @@ export function makeDesign(sketch, seriesId) {
   return id;
 }
 
+// Ben: "i want to move a design to a different category". Which group a design is in: this device's
+// move, else the baked one (designs.json groups), else where the code put it.
+const bakedGroups = baked.groups || {};
+export function groupOf(id, fallback) {
+  const c = store().custom.find((x) => x.id === id);
+  if (c) return c.series;
+  return store().groups[id] || bakedGroups[id] || fallback;
+}
+export function moveDesign(id, seriesId) {
+  const c = store().custom.find((x) => x.id === id);
+  if (c) c.series = seriesId;
+  else store().groups[id] = seriesId;
+  persist();
+}
+
 // Load a Studio export: every design in it becomes this device's version.
 export function importDesigns(json) {
   if (!json || json.format !== 1 || typeof json.designs !== 'object') throw new Error('Not a Cozy Cubes designs file');
   for (const [id, d] of Object.entries(json.designs)) {
     if (!d || typeof d.cubes !== 'object') continue;
     store().designs[id] = { cubes: d.cubes, status: [APPROVED, DISCARDED].includes(d.status) ? d.status : DRAFT };
+    if (typeof d.series === 'string' && !store().custom.some((c) => c.id === id)) store().groups[id] = d.series;
   }
   for (const kind of ['models', 'series']) {
     for (const [id, n] of Object.entries((json.names && json.names[kind]) || {})) {
