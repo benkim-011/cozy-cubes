@@ -30,7 +30,7 @@ export function choiceSheet(title, text, buttons) {
     h('div.row.choices', buttons.map((b) => h(b.main ? 'button.btn-main' : 'button.btn-soft', { onClick: () => { o.remove(); b.onClick && b.onClick(); } }, b.label)))));
 }
 
-export function renameSheet(current, onSave) {
+export function renameSheet(current, onSave, title = 'Name your build') {
   const o = overlay();
   const input = h('input.text-input', { value: current, maxlength: 28, 'aria-label': 'Name' });
   const done = () => {
@@ -39,7 +39,7 @@ export function renameSheet(current, onSave) {
     if (v) onSave(v);
   };
   input.addEventListener('keydown', (e) => e.key === 'Enter' && done());
-  o.append(h('div.card.sheet', h('h2', 'Name your build'), input, h('div.row', h('button.btn-soft', { onClick: () => o.remove() }, 'Cancel'), h('button.btn-main', { onClick: done }, 'Save'))));
+  o.append(h('div.card.sheet', h('h2', title), input, h('div.row', h('button.btn-soft', { onClick: () => o.remove() }, 'Cancel'), h('button.btn-main', { onClick: done }, 'Save'))));
   setTimeout(() => input.focus(), 50);
 }
 

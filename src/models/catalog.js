@@ -2,7 +2,7 @@
 // These are stand-ins until Ben approves real designs through the design agent.
 // Each model is built in code so it is easy to tweak.
 import { Voxels } from './voxel.js';
-import { designOf, onDesignsChange, APPROVED } from './designs.js';
+import { designOf, onDesignsChange, APPROVED, nameOf } from './designs.js';
 
 // ---------- Critter series ----------
 
@@ -185,7 +185,18 @@ export const STARTER_COLORS = { name: 'Starter colours', colors: ['white', 'blac
 // Build every model once and attach its cube map, piece count, size and secret number.
 // The cubes come from the Design Studio data when there is any (designs.js), else the placeholder code.
 const cache = new Map();
-onDesignsChange(() => cache.clear());
+
+// Ben's Studio renames: series (group) names and their colour-set names follow them everywhere.
+function applyNames() {
+  for (const s of SERIES) {
+    s.baseName = s.baseName || s.name;
+    s.colorSet.baseName = s.colorSet.baseName || s.colorSet.name;
+    s.name = nameOf('series', s.id, s.baseName);
+    s.colorSet.name = s.name === s.baseName ? s.colorSet.baseName : `${s.name} colours`;
+  }
+}
+applyNames();
+onDesignsChange(() => (cache.clear(), applyNames()));
 
 // Size tier from the piece count; a count between tiers goes to the nearest one.
 export function sizeFor(n) {
@@ -210,7 +221,7 @@ export function allModels() {
       const cubes = d.cubes || m.build().normalised();
       const n = cubes.size;
       cache.set(m.id, {
-        ...m, series: s.id, seriesName: s.name, number: i + 1, secretName: `${s.name} ${i + 1}`,
+        ...m, name: nameOf('models', m.id, m.name), series: s.id, seriesName: s.name, number: i + 1, secretName: `${s.name} ${i + 1}`,
         cubes, pieces: n, size: sizeFor(n), status: d.status, approved: d.status === APPROVED, edited: d.edited,
       });
     });

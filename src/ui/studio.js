@@ -4,9 +4,9 @@
 import { h, toast } from './dom.js';
 import { icons } from './icons.js';
 import { topBar } from './common.js';
-import { confirmSheet } from './overlays.js';
+import { confirmSheet, renameSheet } from './overlays.js';
 import { allModels, SERIES, SIZES } from '../models/catalog.js';
-import { APPROVED, DRAFT, DISCARDED, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
+import { APPROVED, DRAFT, DISCARDED, setName, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
 import { checkDesign } from '../game/board.js';
 import { downloadDesigns } from '../models/designs-file.js';
 import { thumb } from '../game/thumbs.js';
@@ -38,7 +38,7 @@ export function studioScreen(ctx) {
     fileIn);
 
   const sections = SERIES.map((s) => h('div.studio-series',
-    h('div.section-title', h('span', s.name, h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${s.models.length} approved`))),
+    h('div.section-title', h('span', s.name, renameBtn(ctx, 'series', s.id, s.name, 'Rename group'), h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${s.models.length} approved`))),
     live.filter((m) => m.series === s.id).map((m) => designRow(ctx, m))));
 
   // Discarded designs are kept, out of the way, in a folder that opens and closes.
@@ -75,7 +75,7 @@ function designRow(ctx, m) {
     return h('div.card.design-row.discarded',
       h('div.design-pic', h('img', { src: thumb(m.cubes, `studio:${m.id}`), alt: m.name })),
       h('div.design-info',
-        h('div.design-name', m.name, h('span.status-badge.gone', 'Discarded')),
+        h('div.design-name', m.name, renameBtn(ctx, 'models', m.id, m.name, 'Rename design'), h('span.status-badge.gone', 'Discarded')),
         h('div.design-meta', `${SERIES.find((s) => s.id === m.series)?.name || ''} · ${m.secretName} · ${m.pieces} pieces`),
         h('div.design-actions',
           h('button.btn-soft.small', { onClick: () => ctx.editDesign(m) }, h('span.ico', { html: icons.edit }), 'Open'),
@@ -89,7 +89,7 @@ function designRow(ctx, m) {
   return h(`div.card.design-row.${m.approved ? 'approved' : 'draft'}`,
     h('div.design-pic', h('img', { src: thumb(m.cubes, `studio:${m.id}`), alt: m.name })),
     h('div.design-info',
-      h('div.design-name', m.name, h(`span.status-badge.${m.approved ? 'ok' : 'draft'}`, m.approved ? 'Approved' : 'Draft')),
+      h('div.design-name', m.name, renameBtn(ctx, 'models', m.id, m.name, 'Rename design'), h(`span.status-badge.${m.approved ? 'ok' : 'draft'}`, m.approved ? 'Approved' : 'Draft')),
       h('div.design-meta', `${m.secretName} · ${m.pieces} pieces · ${SIZES[m.size].name}`),
       !sizeOk && h('div.design-warn', `Between sizes (${SIZES[m.size].name} is ${SIZES[m.size].min}–${SIZES[m.size].max} pieces)`),
       d.edited && h('div.design-meta.edited', 'Edited on this device'),
@@ -105,6 +105,19 @@ function designRow(ctx, m) {
           }),
         }, 'Revert'),
         h('button.chip.small.discard-btn', { onClick: discard, title: 'Move to the Discarded folder (nothing is deleted)' }, h('span.ico', { html: icons.folder }), 'Discard'))));
+}
+
+// Small pencil next to a title or group name: opens a pop-up to rename it.
+function renameBtn(ctx, kind, id, current, title) {
+  return h('button.rename-btn', {
+    title, 'aria-label': title,
+    onClick: () => renameSheet(current, (name) => {
+      if (name === current) return;
+      setName(kind, id, name);
+      toast(`Renamed to ${name}`);
+      ctx.go('studio');
+    }, title),
+  }, h('span.ico', { html: icons.edit }));
 }
 
 // Every design with its status, as a file Ben can send to the builder.

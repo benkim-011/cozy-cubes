@@ -1,5 +1,5 @@
 // The designs file Ben sends to the builder from "Export all"; tools/bake-designs.mjs reads it.
-import { allModels } from './catalog.js';
+import { allModels, SERIES } from './catalog.js';
 
 export const FILE_NAME = 'cozy-cubes-designs.json';
 
@@ -8,7 +8,12 @@ export function designsExport() {
   for (const m of allModels()) {
     designs[m.id] = { name: m.name, series: m.series, slot: m.number, status: m.status, pieces: m.pieces, cubes: Object.fromEntries([...m.cubes].sort()) };
   }
-  return { format: 1, game: 'cozy-cubes', exported: new Date().toISOString(), designs };
+  // Names as Ben sees them in the Studio (titles and group names), so a bake keeps his renames.
+  const names = {
+    models: Object.fromEntries(allModels().map((m) => [m.id, m.name])),
+    series: Object.fromEntries(SERIES.map((s) => [s.id, s.name])),
+  };
+  return { format: 1, game: 'cozy-cubes', exported: new Date().toISOString(), designs, names };
 }
 const fileText = () => JSON.stringify(designsExport(), null, 1);
 

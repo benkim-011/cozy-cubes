@@ -20,6 +20,9 @@ function store() {
     local = {};
   }
   local.designs = local.designs || {};
+  local.names = local.names || {};
+  local.names.models = local.names.models || {};
+  local.names.series = local.names.series || {};
   return local;
 }
 function persist() {
@@ -70,12 +73,29 @@ export function revert(id) {
   delete store().designs[id];
   persist();
 }
+// Names Ben gives in the Studio: kind is 'models' (a design's title) or 'series' (its group).
+// Later wins: this device's rename, then the baked name, then the name in the code.
+const bakedNames = baked.names || {};
+export function nameOf(kind, id, fallback) {
+  return store().names[kind][id] || (bakedNames[kind] && bakedNames[kind][id]) || fallback;
+}
+export function setName(kind, id, name) {
+  store().names[kind][id] = name;
+  persist();
+}
+export const localNames = () => JSON.parse(JSON.stringify(store().names));
+
 // Load a Studio export: every design in it becomes this device's version.
 export function importDesigns(json) {
   if (!json || json.format !== 1 || typeof json.designs !== 'object') throw new Error('Not a Cozy Cubes designs file');
   for (const [id, d] of Object.entries(json.designs)) {
     if (!d || typeof d.cubes !== 'object') continue;
     store().designs[id] = { cubes: d.cubes, status: [APPROVED, DISCARDED].includes(d.status) ? d.status : DRAFT };
+  }
+  for (const kind of ['models', 'series']) {
+    for (const [id, n] of Object.entries((json.names && json.names[kind]) || {})) {
+      if (typeof n === 'string' && n.trim()) store().names[kind][id] = n.trim().slice(0, 28);
+    }
   }
   persist();
 }

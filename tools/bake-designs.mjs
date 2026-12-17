@@ -39,6 +39,13 @@ if (bad) {
   console.error(`${bad} design(s) have problems; nothing written.`);
   process.exit(1);
 }
+// Titles and group names from the Studio (Ben's renames).
+const names = { models: {}, series: {} };
+for (const kind of ['models', 'series']) {
+  for (const [id, n] of Object.entries((json.names && json.names[kind]) || {})) {
+    if (typeof n === 'string' && n.trim()) names[kind][id] = n.trim().slice(0, 28);
+  }
+}
 const target = new URL('../src/models/designs.json', import.meta.url);
-fs.writeFileSync(target, JSON.stringify({ format: 1, note: `Baked from ${file.split(/[\\/]/).pop()} on ${new Date().toISOString().slice(0, 10)}`, designs: out }, null, 1) + '\n');
+fs.writeFileSync(target, JSON.stringify({ format: 1, note: `Baked from ${file.split(/[\\/]/).pop()} on ${new Date().toISOString().slice(0, 10)}`, designs: out, names }, null, 1) + '\n');
 console.log(`wrote src/models/designs.json (${Object.keys(out).length} designs)`);
