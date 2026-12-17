@@ -2,6 +2,7 @@
 // These are stand-ins until Ben approves real designs through the design agent.
 // Each model is built in code so it is easy to tweak.
 import { Voxels } from './voxel.js';
+import { hollow } from './hollow.js';
 import { designOf, onDesignsChange, APPROVED, nameOf, customDesigns } from './designs.js';
 
 // ---------- Critter series ----------
@@ -329,7 +330,7 @@ export function allModels() {
     const custom = customDesigns().filter((c) => c.series === s.id).map((c) => ({ id: c.id, name: c.name, custom: true, build: () => new Voxels() }));
     [...s.models, ...custom].forEach((m, i) => {
       const d = designOf(m.id);
-      const cubes = d.cubes || m.build().normalised();
+      const cubes = hollow(d.cubes || m.build().normalised()); // every model is hollow (hollow.js)
       const n = cubes.size;
       cache.set(m.id, {
         ...m, name: nameOf('models', m.id, m.name), series: s.id, seriesName: s.name, number: i + 1, secretName: `${s.name} ${i + 1}`,
