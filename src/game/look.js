@@ -7,6 +7,30 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
+// Which look: 'gloss' (the game) or 'blocky' (the style test app, blocky.html, which sets
+// window.COZY_STYLE before anything loads). Ben: "try the hipster whale aesthetic… similar style blocks
+// with light coming from one side. flat colors and no space between blocks."
+export const STYLE = (typeof window !== 'undefined' && window.COZY_STYLE) || 'gloss';
+const BLOCKY = STYLE === 'blocky';
+// Blocky look: matte flat colour, sharp cubes that touch, one strong sun from the side and crisp shadows.
+// Light amounts are shares of the true colour: a face facing the sun gets ambient + sun = 1, so the
+// top shows the exact palette colour and the sides step down to darker tones of it.
+export const BLOCKY_LOOK = {
+  ambient: 0.55, // the side away from the sun: 55% of the colour (never black)
+  sun: 0.56, // the one-sided light
+  sunFrom: [-5, 8, 3.3], // up and to the left, a little in front
+  shadowDark: 0.45, // how dark the cast shadows are (shadow.intensity)
+};
+// Test knobs in the address bar, e.g. blocky.html?amb=0.6&sun=0.5&shadow=0 (for tuning the look).
+if (BLOCKY && typeof location !== 'undefined') {
+  const q = new URLSearchParams(location.search);
+  if (q.has('amb')) BLOCKY_LOOK.ambient = +q.get('amb');
+  if (q.has('sun')) BLOCKY_LOOK.sun = +q.get('sun');
+  if (q.has('shadow')) BLOCKY_LOOK.shadowDark = +q.get('shadow');
+  if (q.has('from')) BLOCKY_LOOK.sunFrom = q.get('from').split(',').map(Number);
+}
+export const SHADOWS = BLOCKY && BLOCKY_LOOK.shadowDark > 0;
+
 export const PLASTIC = {
   roughness: 0.28, // soft highlight, not a mirror
   metalness: 0,
@@ -22,6 +46,12 @@ const envs = new WeakMap(); // renderer -> environment texture (each GL context 
 // Turn on tone mapping and the soft room reflection for a renderer and its scenes.
 export function applyLook(renderer, ...scenes) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  if (BLOCKY) {
+    renderer.toneMapping = THREE.NoToneMapping; // colours exactly as picked
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    return; // no shiny room reflection: flat colour only
+  }
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = EXPOSURE;
   let env = envs.get(renderer);
@@ -41,7 +71,26 @@ export function applyLook(renderer, ...scenes) {
 
 // Lights to pair with the reflection: the original hemisphere + sun, toned down because the
 // room reflection now adds light too.
-export function addLookLights(scene) {
+export function addLookLights(scene, { hud = false } = {}) {
+  if (BLOCKY) {
+    scene.add(new THREE.AmbientLight(0xffffff, BLOCKY_LOOK.ambient * Math.PI));
+    const sun = new THREE.DirectionalLight(0xffffff, BLOCKY_LOOK.sun * Math.PI) // three.js matte light is 1/pi of its strength;
+    sun.position.set(...BLOCKY_LOOK.sunFrom);
+    if (!hud && BLOCKY_LOOK.shadowDark > 0) {
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.intensity = BLOCKY_LOOK.shadowDark;
+      sun.shadow.bias = -0.0004;
+      sun.shadow.normalBias = 0.02;
+      const c = sun.shadow.camera;
+      c.left = c.bottom = -18;
+      c.right = c.top = 18;
+      c.near = 0.5;
+      c.far = 60;
+    }
+    scene.add(sun);
+    return;
+  }
   scene.add(new THREE.HemisphereLight(0xffffff, 0x7a7a7a, 1.0));
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   sun.position.set(4, 8, 6); // original position
@@ -49,18 +98,25 @@ export function addLookLights(scene) {
 }
 
 export function plastic(hex, extra = {}) {
+  if (BLOCKY) {
+    const { transparent, opacity, depthWrite } = extra; // keep only see-through settings (ghost cube)
+    const m = new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
+    if (transparent) Object.assign(m, { transparent, opacity, depthWrite });
+    return m;
+  }
   return new THREE.MeshPhysicalMaterial({ color: hex, ...PLASTIC, ...extra });
 }
 
 // Ben: "i like the slightly rounded edges of the cubes but there is too much space between the cubes."
 // Cubes now fill 0.985 of the grid (the original drew 0.96), so neighbours nearly touch like snapped
 // toy bricks, with only a hairline seam where the rounded edges meet.
-export const CUBE_SIZE = 0.985;
+export const CUBE_SIZE = BLOCKY ? 1.004 : 0.985; // blocky: cubes overlap a hair, so no seam lines show at all
 // The original's 0.96 box: still used for tap hit-testing and hiding checks, so aiming feels the same.
 export const HIT_BOX = 0.96;
 
 // The visible cube shape: a box with a tiny bevel.
 export function cubeGeometry(size) {
+  if (BLOCKY) return new THREE.BoxGeometry(size, size, size); // sharp edges
   return new RoundedBoxGeometry(size, size, size, 2, BEVEL);
 }
 

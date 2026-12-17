@@ -4,7 +4,7 @@
 // Each constant names the original minified constant it came from.
 // New in v2: the sky-blue look, the floating palette cubes, free build and the menus around it.
 import * as THREE from 'three';
-import { applyLook, addLookLights, plastic, cubeGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX } from './look.js';
+import { applyLook, addLookLights, plastic, cubeGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS } from './look.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
 import * as fx from './fx.js';
@@ -71,7 +71,7 @@ export class BuildView {
     // v2: palette cubes live in their own flat scene drawn on top.
     this.hudScene = new THREE.Scene();
     this.hudCam = new THREE.OrthographicCamera(0, 1, 0, -1, -500, 500);
-    this.addLights(this.hudScene);
+    addLookLights(this.hudScene, { hud: true });
     applyLook(this.renderer, this.scene, this.hudScene); // v2 glossy plastic look (look.js)
     this.hudCubes = new Map();
 
@@ -187,6 +187,7 @@ export class BuildView {
     m.position.set(...unkey(k));
     m.userData.key = k;
     m.raycast = this.boxRaycast;
+    if (SHADOWS) m.castShadow = m.receiveShadow = true; // blocky style test: cubes shade each other
     this.root.add(m);
     this.meshes.set(k, m);
     return m;

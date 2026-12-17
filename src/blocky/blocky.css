@@ -1,0 +1,14 @@
+/* Blocky style test: a flat, single-colour backdrop (no gradients), chunky flat cards. */
+body.blocky { background: #bfe3f2; }
+.blocky-list .wrap { max-width: 560px; }
+.blocky-head h1 { margin: 6px 0 2px; font-size: 26px; font-weight: 900; }
+.blocky-head p { margin: 0 0 14px; color: var(--ink-soft); font-size: 14px; }
+.blocky-series { margin-bottom: 18px; }
+.blocky-series-name { font-weight: 900; font-size: 17px; margin: 0 2px 8px; }
+.blocky-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.blocky-card { background: #ffffff; border-radius: 14px; padding: 10px 10px 12px; box-shadow: 0 5px 0 #9fcbe0; text-align: center; transition: transform 0.08s; }
+.blocky-card:active { transform: translateY(3px); box-shadow: 0 2px 0 #9fcbe0; }
+.blocky-pic { height: 130px; display: flex; align-items: center; justify-content: center; }
+.blocky-pic img { max-width: 100%; max-height: 100%; }
+.blocky-name { font-weight: 900; font-size: 15px; margin-top: 6px; }
+.blocky-meta { font-size: 12px; color: var(--ink-soft); }
