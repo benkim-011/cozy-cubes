@@ -5,6 +5,7 @@
 // New in v2: the sky-blue look, the floating palette cubes, free build and the menus around it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+let HOLE_COLOR = 0x6c3cf5; // hole outline dashes: a friendly violet (read better than coral on pink and cream)
 import { applyLook, addLookLights, plastic, cubeGeometry, dropGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS, JOIN_FACES } from './look.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
@@ -118,20 +119,22 @@ export class BuildView {
     // dotted?" A dashed outline of the missing cube (each of its 12 edges as 4 short dashes), shown
     // through the cubes in front, still (no animation). Dark dashes on slightly wider light ones, so they
     // read on every colour. Dashes are thin bars, because WebGL lines are only one pixel wide.
-    const dashes = (w) => {
+    const dashes = (w, pad = 0) => {
       const parts = [];
       const E = 0.5, len = 0.15;
       for (const a of [-E, E]) for (const b of [-E, E]) for (const c of [-0.375, -0.125, 0.125, 0.375]) {
         for (const [pos, size] of [[[c, a, b], [len, w, w]], [[a, c, b], [w, len, w]], [[a, b, c], [w, w, len]]]) {
-          const g = new THREE.BoxGeometry(size[0] + (w > 0.06 ? 0.04 : 0), size[1] + (w > 0.06 ? 0.04 : 0), size[2] + (w > 0.06 ? 0.04 : 0));
+          const g = new THREE.BoxGeometry(size[0] + pad, size[1] + pad, size[2] + pad);
           g.translate(...pos);
           parts.push(g);
         }
       }
       return mergeGeometries(parts);
     };
-    this.holeDark = { geo: dashes(0.055), mat: new THREE.MeshBasicMaterial({ color: 0x2a2140, depthTest: false, depthWrite: false, transparent: true, toneMapped: false }) };
-    this.holeLight = { geo: dashes(0.1), mat: new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, toneMapped: false }) };
+    // Ben: "its too thick ... the white outlines around the dashes are too thick. and the black color
+    // doesn't match the playful atmosphere": thin violet dashes with a hairline light rim.
+    this.holeDark = { geo: dashes(0.034), mat: new THREE.MeshBasicMaterial({ color: HOLE_COLOR, depthTest: false, depthWrite: false, transparent: true, toneMapped: false }) };
+    this.holeLight = { geo: dashes(0.034, 0.018), mat: new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, toneMapped: false }) };
     this.mats = {};
     this.markMats = {};
     this.ghostMats = {};
