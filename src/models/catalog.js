@@ -547,7 +547,6 @@ export function allModels() {
     ...customDesigns().map((c) => ({ m: { id: c.id, name: c.name, custom: true, build: () => new Voxels() }, home: c.series })),
   ].map((e) => ({ ...e, group: known.has(groupOf(e.m.id, e.home)) ? groupOf(e.m.id, e.home) : e.home }));
   for (const s of SERIES) {
-    // Designs moved in go after the group's own ones, so the others keep their numbers.
     const mine = every.filter((e) => e.group === s.id);
     const ordered = [...mine.filter((e) => e.group === e.home), ...mine.filter((e) => e.group !== e.home)].map((e) => e.m);
     if (s.made) {
@@ -555,9 +554,12 @@ export function allModels() {
       for (const m of ordered) for (const c of (designOf(m.id).cubes || m.build().normalised()).values()) counts[c] = (counts[c] || 0) + 1;
       s.colorSet.colors = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 6);
     }
-    ordered.forEach((m, i) => {
+    // Ben: "maybe the quantity of the pieces should be the number order of the series": smallest first.
+    const built = ordered.map((m) => {
       const d = designOf(m.id);
-      const cubes = d.cubes || m.build().normalised();
+      return { m, d, cubes: d.cubes || m.build().normalised() };
+    }).sort((a, b) => a.cubes.size - b.cubes.size);
+    built.forEach(({ m, d, cubes }, i) => {
       const n = cubes.size;
       cache.set(m.id, {
         ...m, name: nameOf('models', m.id, m.name), series: s.id, seriesName: s.name, number: i + 1, secretName: `${s.name} ${i + 1}`,
