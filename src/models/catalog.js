@@ -153,14 +153,15 @@ function cake() {
 // Planets are hollow blocky balls (a shell about 2 cubes thick), so every cube is one the player can see
 // and the tap counts stay sensible now that every cube is placed by hand (blocky app).
 
-function shell(r, colour) {
+// t = how thick the shell is; the biggest ones use a thinner shell so they stay buildable by hand.
+function shell(r, colour, t = 1.7) {
   const v = new Voxels();
   const R = Math.ceil(r);
   for (let x = -R; x <= R; x++)
     for (let y = -R; y <= R; y++)
       for (let z = -R; z <= R; z++) {
         const d = Math.hypot(x, y, z);
-        if (d <= r + 0.05 && d > r - 1.7) v.set(x, y, z, colour);
+        if (d <= r + 0.05 && d > r - t) v.set(x, y, z, colour);
       }
   // Ben dislikes single cubes sticking out ("pointy and jagged"): drop any cube with only one neighbour.
   v.each((x, y, z) => {
@@ -179,7 +180,7 @@ const blob = (x, y, z, seed) =>
   Math.sin(x * 0.9 + seed) + Math.sin(z * 0.8 + seed * 2) + Math.sin(y * 1.1 + x * 0.5 + seed * 3) + Math.sin((x + z) * 0.6 + seed);
 
 function sun() {
-  const v = shell(5.2, 'yellow');
+  const v = shell(8, 'yellow', 1.1);
   v.paint((x, y, z) => blob(x, y, z, 2) > 1.6, 'orange');
   v.paint((x, y, z) => spot(x, y, z, 3) > 0.93, 'red');
   return v;
@@ -203,41 +204,41 @@ function earth() {
   return v;
 }
 function mars() {
-  const v = shell(2.9, 'rust');
+  const v = shell(3.1, 'rust');
   v.paint((x, y, z) => blob(x, y, z, 4) > 1.4, 'brown');
   v.paint((x, y, z) => y >= 3 || (y === 2 && Math.abs(x) + Math.abs(z) <= 1), 'white'); // north polar cap
   return v;
 }
 function jupiter() {
-  const v = shell(4.6, 'cream');
+  const v = shell(6.5, 'cream', 1.3);
   const bands = ['cream', 'tan', 'cream', 'brown', 'tan', 'cream', 'tan', 'brown', 'cream', 'tan'];
   v.paint(() => true, 'cream');
-  v.each((x, y, z) => v.set(x, y, z, bands[Math.min(bands.length - 1, Math.floor((y + 5) * bands.length / 10))]));
+  v.each((x, y, z) => v.set(x, y, z, bands[Math.min(bands.length - 1, Math.floor((y + 7) * bands.length / 14))]));
   // the Great Red Spot, on the front
-  v.paint((x, y, z) => z > 2 && Math.hypot((x - 1.5) / 1.6, (y + 1.5) / 0.9) <= 1, 'rust');
+  v.paint((x, y, z) => z > 3.5 && Math.hypot((x - 2) / 2.2, (y + 2) / 1.2) <= 1, 'rust');
   return v;
 }
 function saturn() {
-  const v = shell(3.4, 'cream');
+  const v = shell(5.5, 'cream', 1.3);
   v.paint((x, y, z) => Math.abs(y) % 3 === 1, 'yellow');
-  v.paint((x, y, z) => Math.abs(y) >= 3, 'tan');
+  v.paint((x, y, z) => Math.abs(y) >= 4.5, 'tan');
   // the rings: a flat disc around the middle, touching the planet
-  for (let x = -7; x <= 7; x++)
-    for (let z = -7; z <= 7; z++) {
+  for (let x = -10; x <= 10; x++)
+    for (let z = -10; z <= 10; z++) {
       const d = Math.hypot(x, z);
-      if (d > 3.0 && d <= 6.8) v.set(x, 0, z, d > 5.6 ? 'grey' : d > 4.6 ? 'tan' : 'cream');
+      if (d > 5.0 && d <= 9.3) v.set(x, 0, z, d > 8.2 ? 'grey' : d > 7 ? 'tan' : 'cream');
     }
   return v;
 }
 function uranus() {
-  const v = shell(3.3, 'mint');
-  v.paint((x, y, z) => y >= 2, 'sky');
+  const v = shell(4.5, 'mint');
+  v.paint((x, y, z) => y >= 3, 'sky');
   return v;
 }
 function neptune() {
-  const v = shell(3.3, 'blue');
+  const v = shell(4.4, 'blue');
   v.paint((x, y, z) => Math.abs(y) % 3 === 2, 'navy');
-  v.paint((x, y, z) => y === -1 && z > 1 && x > 0, 'white'); // a bright storm streak
+  v.paint((x, y, z) => y === -1 && z > 2 && x > 0 && x < 4, 'white'); // a bright storm streak
   return v;
 }
 
