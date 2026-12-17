@@ -165,6 +165,21 @@ export function outerFacesGeometry(points, solid) {
   return g;
 }
 
+// A paint drop for the palette's Paint mode: round at the bottom, coming to a soft point at the top,
+// about the size of a palette cube.
+export function dropGeometry() {
+  const pts = [];
+  const N = 40;
+  for (let i = 0; i <= N; i++) {
+    const t = (i / N) * Math.PI; // 0 = tip, pi = bottom
+    const r = Math.sin(t) * Math.pow((1 - Math.cos(t)) / 2, 1.1) * 0.78;
+    pts.push(new THREE.Vector2(Math.max(r, 1e-4), Math.cos(t) * 0.68 + 0.08));
+  }
+  const g = new THREE.LatheGeometry(pts, 40);
+  g.computeVertexNormals();
+  return g;
+}
+
 // The visible cube shape: a box with a tiny bevel.
 export function cubeGeometry(size, style = STYLE) {
   if (style === 'blocky') return new THREE.BoxGeometry(size, size, size); // sharp edges

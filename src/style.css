@@ -118,7 +118,10 @@ svg { display: block; width: 100%; height: 100%; }
   position: fixed; left: 12px; right: 12px; bottom: calc(14px + var(--safe-bottom));
   height: 104px; max-width: 640px; margin: 0 auto; border-radius: 28px;
 }
-.palette-bg { z-index: 1; background: #fff; box-shadow: var(--shadow-lg); }
+.palette-bg { z-index: 2; background: #fff; box-shadow: var(--shadow-lg); } /* above the model's canvas */
+/* The palette cubes' own canvas: above the white card, below the buttons; taps pass through it. */
+#hud-stage { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; display: none; pointer-events: none; }
+#hud-stage.on { display: block; }
 .palette-strip {
   z-index: 3; display: flex; gap: 4px; padding: 0 12px; align-items: stretch;
   overflow: hidden; touch-action: none;
@@ -471,3 +474,19 @@ svg { display: block; width: 100%; height: 100%; }
 .rename-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 0 4px; padding: 0; border: none; border-radius: 9px; background: rgba(255,255,255,0.7); color: var(--ink-soft); cursor: pointer; vertical-align: middle; }
 .rename-btn .ico { width: 16px; height: 16px; display: inline-flex; }
 .rename-btn:hover { background: #fff; color: var(--ink); }
+
+/* Tool bar (free build and Studio editor): Add / Paint / Erase together, then Undo, above the colours.
+   Ben: "The tools like paint, undu and erase, need to be together." */
+.tool-bar { display: none; }
+.build-screen.has-tools .tool-bar {
+  display: flex; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(126px + var(--safe-bottom));
+  gap: 8px; align-items: center; z-index: 4;
+}
+.tool-group { display: flex; gap: 2px; padding: 4px; background: #fff; border-radius: 18px; box-shadow: var(--shadow); }
+.tool-btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 14px; font-weight: 800; font-size: 14px; color: var(--ink-soft); }
+.tool-btn .ico { width: 18px; height: 18px; display: inline-flex; }
+.tool-btn.on { background: var(--accent); color: #fff; }
+.tool-undo { background: #fff; box-shadow: var(--shadow); height: 48px; border-radius: 18px; padding: 0 16px; }
+.tool-undo:disabled { color: #c5cbd8; } /* stays a solid white button, just greyed text */
+.tool-undo:not(:disabled):active { transform: scale(0.94); }
+.build-screen.has-tools .hint { bottom: calc(190px + var(--safe-bottom)); }

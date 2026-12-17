@@ -33,7 +33,10 @@ export class BuildScreen {
     });
     this.hint = h('div.hint');
     this.extra = h('div.build-extra');
-    this.root.append(this.top, this.coinPill, this.extra, this.hint, this.strip);
+    // Free build and Studio editor: the tools sit together just above the colours.
+    // Ben: "The tools like paint, undu and erase, need to be together."
+    this.tools = h('div.tool-bar');
+    this.root.append(this.top, this.coinPill, this.extra, this.hint, this.tools, this.strip);
     view.on('placed', (e) => this.onPlaced(e));
     view.on('change', () => this.onChange());
     view.on('done', () => this.onDone());
@@ -57,7 +60,8 @@ export class BuildScreen {
   }
   layout() {
     const top = this.top.getBoundingClientRect().bottom + 8;
-    const bottom = this.revealing ? Math.min(330, innerHeight * 0.42) : innerHeight - this.strip.getBoundingClientRect().top + 10;
+    const above = this.root.classList.contains('has-tools') ? this.tools : this.strip;
+    const bottom = this.revealing ? Math.min(330, innerHeight * 0.42) : innerHeight - above.getBoundingClientRect().top + 10;
     this.view.setInsets(top, bottom);
   }
   // During the reveal the palette slides away and the model moves up above the reveal card.
@@ -74,7 +78,10 @@ export class BuildScreen {
   openPuzzle(model, savedKeys, hooks) {
     this.mode = 'puzzle';
     this.paintMode = false;
-    this.root.classList.remove('studio');
+    this.tool = 'add';
+    this.root.classList.remove('studio', 'has-tools');
+    this.tools.replaceChildren();
+    this.view.setPaletteShape('cube');
     this.model = model;
     this.hooks = hooks;
     this.board = new PuzzleBoard(model.cubes, savedKeys);
@@ -99,26 +106,17 @@ export class BuildScreen {
     this.lastState = new Map(this.board.cubes);
     this.view.load(this.board, 'free');
     this.title.textContent = project.name;
+    this.paintMode = false;
+    this.tool = 'add';
+    this.root.classList.toggle('studio', !!hooks.studio);
+    this.root.classList.add('has-tools');
     this.buildPalette(colors, true);
+    this.buildTools(!!hooks.studio);
     this.updateUndo();
     this.select(colors.includes('blue') ? 'blue' : colors[0]);
-    this.paintMode = false;
-    this.root.classList.toggle('studio', !!hooks.studio);
     if (hooks.studio) {
-      // Design Studio editor: add / erase like free build, plus Paint to recolour a cube.
-      const add = h('button.chip.on', { onClick: () => setMode(false) }, h('span.ico', { html: icons.plus }), 'Add');
-      // Tapping Paint again turns it off (back to Add). Ben: "i need to be able to toggle the paint off by clicking on it"
-      const paint = h('button.chip', { onClick: () => setMode(!this.paintMode) }, h('span.ico', { html: icons.paint }), 'Paint');
-      const setMode = (on) => {
-        this.paintMode = on;
-        add.classList.toggle('on', !on);
-        paint.classList.toggle('on', on);
-        if (this.selected === 'erase' || !this.selected) this.select(colors[0]);
-        else this.select(this.selected);
-        this.say(on ? 'Tap a cube to give it the picked colour' : 'Tap any side to add a cube', 2200);
-      };
       this.saveState = h('span.chip.save-state');
-      this.extra.replaceChildren(add, paint, this.saveState);
+      this.extra.replaceChildren(this.saveState);
       this.setSaved(true);
       this.refresh();
       this.say('Editing the design. Tap Save when you are happy.', 2600);
@@ -142,26 +140,17 @@ export class BuildScreen {
     // Free build: plain taps, and the strip scrolls sideways for the bigger colour list.
     const buckets = !withEraser;
     this.strip.classList.toggle('buckets', buckets);
-    if (withEraser) {
-      const el = h('button.pal-slot.erase-slot', { onClick: () => this.select('erase'), 'aria-label': 'Eraser', html: icons.erase });
-      this.strip.append(el);
-      this.slots.set('erase', { el });
-    }
     for (const c of colors) {
       const cnt = h('span.pal-count');
       const el = buckets
         ? h('button.pal-slot', { onPointerdown: (e) => this.view.bucketDown(e, c), 'aria-label': COLORS[c].name }, cnt)
-        : h('button.pal-slot', { onClick: () => this.select(c), 'aria-label': COLORS[c].name }, cnt);
+        : h('button.pal-slot', { onClick: () => this.pickColor(c), 'aria-label': COLORS[c].name }, cnt);
       this.palTrack.append(el);
       this.slots.set(c, { el, cnt });
       items.push({ color: c, el });
     }
     this.strip.append(this.palWrap);
-    // Free build and Studio: Undo, pinned on the right (Ben: "i need an undo button as well").
-    if (withEraser) {
-      this.undoBtn = h('button.pal-slot.undo-slot', { onClick: () => this.undo(), 'aria-label': 'Undo', title: 'Undo', html: icons.undo });
-      this.strip.append(this.undoBtn);
-    } else this.undoBtn = null;
+    this.undoBtn = null; // free build and Studio: Undo lives in the tool bar (buildTools)
     this.scroller.set(0);
     requestAnimationFrame(() => this.scroller.refresh());
     this.view.setPalette(items, this.palWrap);
@@ -180,12 +169,39 @@ export class BuildScreen {
 
   select(c) {
     this.selected = c;
-    if (c === 'erase') this.view.setTool('erase');
+    if (this.tool === 'erase') this.view.setTool('erase');
     else if (this.paintMode && c) this.view.setPaint(c);
     else this.view.setBrush(c);
-    for (const [k, s] of this.slots) s.el.classList.toggle('sel', k === c);
+    for (const [k, s] of this.slots) s.el.classList.toggle('sel', k === c && this.tool !== 'erase');
     const s = c && this.slots.get(c);
-    if (s && c !== 'erase') this.scroller.reveal(s.el);
+    if (s) this.scroller.reveal(s.el);
+  }
+
+  // Free build / Studio: tapping a colour while erasing goes back to adding (or painting).
+  pickColor(c) {
+    if (this.tool === 'erase') this.setTool(this.paintMode ? 'paint' : 'add', true);
+    this.select(c);
+  }
+
+  // The tool bar: Add, Paint (Studio editor only), Erase, then Undo, side by side above the colours.
+  buildTools(withPaint) {
+    const btn = (id, icon, label) => h(`button.tool-btn.tool-${id}`, { onClick: () => this.setTool(id === 'paint' && this.tool === 'paint' ? 'add' : id), 'aria-label': label }, h('span.ico', { html: icon }), h('span', label));
+    this.toolBtns = { add: btn('add', icons.plus, 'Add') };
+    // Tapping Paint again turns it off (back to Add). Ben: "i need to be able to toggle the paint off by clicking on it"
+    if (withPaint) this.toolBtns.paint = btn('paint', icons.paint, 'Paint');
+    this.toolBtns.erase = btn('erase', icons.erase, 'Erase');
+    this.undoBtn = h('button.tool-btn.tool-undo', { onClick: () => this.undo(), 'aria-label': 'Undo', title: 'Undo' }, h('span.ico', { html: icons.undo }), h('span', 'Undo'));
+    this.tools.replaceChildren(h('div.tool-group', ...Object.values(this.toolBtns)), this.undoBtn);
+    this.setTool('add', true);
+  }
+  setTool(tool, quiet = false) {
+    this.tool = tool;
+    this.paintMode = tool === 'paint';
+    for (const [k, b] of Object.entries(this.toolBtns || {})) b.classList.toggle('on', k === tool);
+    // Ben: "when you click paint i want the cubes to turn into waterdroplets."
+    this.view.setPaletteShape(tool === 'paint' ? 'drop' : 'cube');
+    this.select(this.selected);
+    if (!quiet) this.say(tool === 'paint' ? 'Tap a cube to give it the picked colour' : tool === 'erase' ? 'Tap a cube to remove it' : 'Tap any side to add a cube', 2200);
   }
 
   refresh() {

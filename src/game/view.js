@@ -4,7 +4,7 @@
 // Each constant names the original minified constant it came from.
 // New in v2: the sky-blue look, the floating palette cubes, free build and the menus around it.
 import * as THREE from 'three';
-import { applyLook, addLookLights, plastic, cubeGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS, JOIN_FACES } from './look.js';
+import { applyLook, addLookLights, plastic, cubeGeometry, dropGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS, JOIN_FACES } from './look.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
 import { DIRS } from './board.js';
@@ -70,15 +70,27 @@ export class BuildView {
     this.scene.add(this.pivot);
 
     // v2: palette cubes live in their own flat scene drawn on top.
+    // Ben: "theres a bug where the model goes in front of the pallet background when zoomed in. the
+    // color palets should always be in front". The palette now has its own see-through canvas, layered
+    // above the palette's white card, which itself sits above the model's canvas.
+    this.hudCanvas = document.createElement('canvas');
+    this.hudCanvas.id = 'hud-stage';
+    canvas.after(this.hudCanvas);
+    this.hudRenderer = new THREE.WebGLRenderer({ canvas: this.hudCanvas, antialias: true, alpha: true });
+    this.hudRenderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    this.hudRenderer.setClearColor(0x000000, 0);
     this.hudScene = new THREE.Scene();
     this.hudScene.userData.hud = true;
     this.hudCam = new THREE.OrthographicCamera(0, 1, 0, -1, -500, 500);
     addLookLights(this.hudScene, { hud: true });
-    applyLook(this.renderer, this.scene, this.hudScene); // v2 glossy plastic look (look.js)
+    applyLook(this.renderer, this.scene); // v2 glossy plastic look (look.js)
+    applyLook(this.hudRenderer, this.hudScene);
     this.hudCubes = new Map();
 
     this.cubeGeo = cubeGeometry(CUBE); // v2: the original box with a tiny glossy bevel (look.js)
     this.hudGeo = cubeGeometry(0.985, 'gloss'); // palette cubes always keep the glossy game look
+    this.dropGeo = dropGeometry(); // Paint tool: the palette cubes turn into paint drops
+    this.paletteShape = 'cube';
     this.hudMats = {};
     this.boxRaycast = boxRaycaster(HIT_BOX); // ...but taps still hit the exact original 0.96 box
     this.markGeo = new THREE.PlaneGeometry(MARK, MARK);
@@ -305,10 +317,19 @@ export class BuildView {
     this.stripEl = stripEl;
     for (const it of items) {
       if (!it.color) continue;
-      const m = new THREE.Mesh(this.hudGeo, this.hudMat(it.color));
+      const m = new THREE.Mesh(this.paletteShape === 'drop' ? this.dropGeo : this.hudGeo, this.hudMat(it.color));
       m.userData = { el: it.el, color: it.color, lift: 0, spin: 0 };
       this.hudScene.add(m);
       this.hudCubes.set(it.color, m);
+    }
+  }
+  // 'cube' or 'drop' (Ben: "when you click paint i want the cubes to turn into waterdroplets").
+  setPaletteShape(shape) {
+    if (shape === this.paletteShape) return;
+    this.paletteShape = shape;
+    for (const m of this.hudCubes.values()) {
+      m.geometry = shape === 'drop' ? this.dropGeo : this.hudGeo;
+      m.userData.morph = 0; // a quick pop as the shape changes
     }
   }
   setBrush(color) {
@@ -711,6 +732,7 @@ export class BuildView {
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
+    this.hudRenderer.setSize(w, h, false);
     this.w = w;
     this.h = h;
     this.camera.aspect = w / h;
@@ -722,6 +744,7 @@ export class BuildView {
 
   start() {
     this.active = true;
+    this.hudCanvas.classList.add('on');
     if (!this.running) {
       this.running = true;
       this.last = performance.now();
@@ -730,6 +753,7 @@ export class BuildView {
   }
   stop() {
     this.active = false;
+    this.hudCanvas.classList.remove('on');
     this.pointers.clear();
     this.pinch = this.mousePan = this.bucket = this.aim = this.drag = null;
     this.dropHeld();
@@ -868,8 +892,11 @@ export class BuildView {
 
   // v2 palette: the selected (or carried) colour's cube floats up and turns slowly.
   renderHud(now, dt) {
-    if (!this.stripEl || !this.hudCubes.size) return;
+    if (!this.stripEl || !this.hudCubes.size) return this.hudRenderer.clear();
     const strip = this.stripEl.getBoundingClientRect();
+    // The palette fades away with its strip (reveal); its canvas follows.
+    const box = this.stripEl.closest('.palette-strip');
+    if (box) this.hudCanvas.style.opacity = getComputedStyle(box).opacity;
     const sel = this.held && !this.held.tap ? this.held.color : this.brush;
     for (const m of this.hudCubes.values()) {
       const u = m.userData;
@@ -877,16 +904,20 @@ export class BuildView {
       const on = sel === u.color;
       u.lift += ((on ? 1 : 0) - u.lift) * Math.min(1, dt / 90);
       u.spin += dt * (on ? 0.0012 : 0);
-      const size = Math.min(r.width, 54) * 0.5 * (1 + u.lift * 0.22);
+      u.morph = Math.min(1, (u.morph ?? 1) + dt / 180);
+      const pop = 1 + Math.sin(u.morph * Math.PI) * 0.18;
+      const size = Math.min(r.width, 54) * 0.5 * (1 + u.lift * 0.22) * pop;
       m.scale.setScalar(size);
       m.position.set(r.left + r.width / 2, -(r.top + r.height * 0.42 - u.lift * 12), 0);
-      m.rotation.set(0.5, -0.75 + u.spin, 0);
+      if (this.paletteShape === 'drop') m.rotation.set(0.12, u.spin, 0); // drops stand upright
+      else m.rotation.set(0.5, -0.75 + u.spin, 0);
     }
-    this.renderer.autoClear = false;
-    this.renderer.clearDepth();
-    this.renderer.setScissorTest(true);
-    this.renderer.setScissor(strip.left, this.h - strip.bottom, strip.width, strip.height + 30);
-    this.renderer.render(this.hudScene, this.hudCam);
-    this.renderer.setScissorTest(false);
+    // Only the palette's own area is drawn (the slots' fade edges cover the rest of the strip).
+    this.hudRenderer.setScissorTest(false);
+    this.hudRenderer.clear();
+    this.hudRenderer.setScissorTest(true);
+    this.hudRenderer.setScissor(strip.left, this.h - strip.bottom, strip.width, strip.height + 30);
+    this.hudRenderer.render(this.hudScene, this.hudCam);
+    this.hudRenderer.setScissorTest(false);
   }
 }
