@@ -48,6 +48,7 @@ const ctx = {
   openProject,
   newProject,
   editDesign,
+  testDesign,
 };
 
 function setCoins(bump) {
@@ -59,8 +60,9 @@ function setCoins(bump) {
   }
 }
 
-// Build a secret model.
-function openModel(m) {
+// Build a secret model. Rebuilding one that's already built (from the shelf) earns nothing and
+// returns to the shelf; a rebuild left halfway carries on next time.
+function openModel(m, { rebuild = false } = {}) {
   show(build);
   const firstTime = !eco.hasBuilt(m.id);
   build.setRevealing(false);
@@ -101,11 +103,12 @@ function openModel(m) {
         });
       }, 700);
     },
-    onExit: () => ctx.go('home'),
+    onExit: () => ctx.go(rebuild ? 'shelf' : 'home'),
   });
 }
 
 // Look at a finished model on the shelf.
+// Ben: "I also want to a rebuild button so i can re build models i've already built before." 
 function viewModel(m) {
   show(build);
   setCoins(false);
@@ -116,7 +119,10 @@ function viewModel(m) {
         h('div.kicker', m.secretName),
         h('h2', m.name),
         h('p', `${m.pieces} cubes · drag to turn it`),
-        h('button.btn-main', { onClick: () => ctx.go('shelf') }, 'Back to shelf')));
+        h('div.row',
+          h('button.btn-soft', { onClick: () => ctx.go('shelf') }, 'Back to shelf'),
+          h('button.btn-main.rebuild-btn', { onClick: () => openModel(m, { rebuild: true }) },
+            h('span.ico', { html: icons.undo }), (state.progress[m.id] || []).length ? 'Carry on rebuilding' : 'Rebuild'))));
       document.body.append(o);
     },
     onExit: () => ctx.go('shelf'),
@@ -165,6 +171,33 @@ function openProject(p) {
 }
 
 // ---------- Design Studio ----------
+
+// Ben: "i also want to try to test the build." Play a design exactly as a player would, from the
+// first cube, without touching coins, capsules, the shelf or saved progress.
+function testDesign(m) {
+  show(build);
+  build.coinPill.replaceChildren();
+  build.setRevealing(false);
+  const run = () => {
+    build.openPuzzle(m, [], {
+      onDone: () => {
+        build.setRevealing(true);
+        fx.confetti();
+        const o = h('div.overlay.clear', h('div.card.sheet',
+          h('div.kicker', 'Test build finished'),
+          h('h2', m.name),
+          h('p', `${m.pieces} cubes · drag to turn it`),
+          h('div.row',
+            h('button.btn-soft', { onClick: () => ctx.go('studio') }, 'Back to Studio'),
+            h('button.btn-main', { onClick: () => { o.remove(); build.setRevealing(false); run(); } }, 'Test again'))));
+        document.body.append(o);
+      },
+      onExit: () => ctx.go('studio'),
+    });
+    build.title.textContent = `Test: ${m.secretName}`;
+  };
+  run();
+}
 
 // Ben: "how do i save the design that i edited?" ... "i meant a save button inside the game. not to
 // download to my computer". Save keeps the design in the game (this browser); no files involved.

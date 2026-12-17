@@ -95,6 +95,7 @@ function designRow(ctx, m) {
       d.edited && h('div.design-meta.edited', 'Edited on this device'),
       h('div.design-actions',
         h('button.btn-soft.small', { onClick: () => ctx.editDesign(m) }, h('span.ico', { html: icons.edit }), 'Edit'),
+        h('button.btn-soft.small', { onClick: () => ctx.testDesign(m), title: 'Build it like a player, from the first cube' }, h('span.ico', { html: icons.play }), 'Test'),
         m.approved
           ? h('button.btn-soft.small', { onClick: () => { setStatus(m.id, DRAFT); ctx.go('studio'); } }, 'Back to draft')
           : h('button.btn-main.small', { onClick: approve }, h('span.ico', { html: icons.check }), 'Approve'),
