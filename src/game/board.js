@@ -115,16 +115,44 @@ export class PuzzleBoard {
     return air;
   }
   // Original OP(): cubes now sealed off from the outside air by placed cubes fill in too.
+  // Ben (sundae): "i think there are some spaces under the ice cream that i couldn't reach after i
+  // completed everything." Air could still get in through a one-cube tunnel, but no straight line of
+  // sight did, so the squares in there could never be tapped. A spot that can't be seen from any angle
+  // any more counts as closed in. Placing cubes only ever blocks more, so once hidden it stays hidden.
   fillSealed() {
     const air = this.airCells();
+    const box = this.box();
     const added = [];
     for (const k of this.cubes.keys()) {
-      if (!this.placed.has(k) && !air.has(k) && !this.wrong.has(k)) {
+      if (!this.blocks(k) && !air.has(k)) (this.placed.add(k), added.push(k));
+    }
+    // Only a spot with a cube next to it is worth the sight test (one in the open can't be hidden yet,
+    // and it gets tested once a cube lands beside it). Filling one can hide its neighbours, so repeat.
+    let check = [...this.cubes.keys()].filter((k) => !this.blocks(k) && DIRS.some((d) => this.blocks(add(k, d))));
+    while (check.length) {
+      const next = new Set();
+      for (const k of check) {
+        if (this.blocks(k) || seesOut(this, k, box)) continue;
         this.placed.add(k);
         added.push(k);
+        for (const d of DIRS) {
+          const n = add(k, d);
+          if (this.cubes.has(n) && !this.blocks(n)) next.add(n);
+        }
       }
+      check = [...next];
     }
     return added;
+  }
+  box() {
+    if (!this._box) {
+      const pts = [...this.cubes.keys()].map(unkey);
+      this._box = { lo: [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i])) - 1), hi: [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])) + 1) };
+    }
+    return this._box;
+  }
+  blocks(k) {
+    return this.placed.has(k) || this.wrong.has(k);
   }
   // Every target square (original Kf): a face of a placed cube with an unplaced model cube behind it.
   // Inside cubes are never targets: the player only builds the outside, and inside cubes fill in on
@@ -208,6 +236,59 @@ export class PuzzleBoard {
   }
 }
 
+// ---------- Line of sight ----------
+// Directions spread evenly over a sphere, the six straight ones first (they settle most spots at once).
+const sphere = (n) => {
+  const out = DIRS.map((d) => d.slice());
+  for (let i = 0; i < n; i++) {
+    const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), t = i * Math.PI * (3 - Math.sqrt(5));
+    out.push([Math.cos(t) * r, y, Math.sin(t) * r]);
+  }
+  return out;
+};
+// Fewer directions for "can this spot still be seen at all" (it runs after every tap); a spot only seen
+// through a pinhole that these miss fills in, which is fine. The square test (canSee, used by the
+// checks) looks harder.
+const OUT_DIRS = sphere(250);
+const SIGHT_DIRS = sphere(600);
+// Does a straight line from point o (inside cell `own`) along d leave the model's box without passing
+// through a cube that blocks (placed or wrong)?
+function rayOut(board, own, o, d, { lo, hi }) {
+  const p = own.slice(), step = [], tMax = [], tD = [];
+  for (let i = 0; i < 3; i++) {
+    step[i] = Math.sign(d[i]);
+    if (!d[i]) (tMax[i] = Infinity), (tD[i] = Infinity);
+    else (tMax[i] = (p[i] + step[i] * 0.5 - o[i]) / d[i]), (tD[i] = Math.abs(1 / d[i]));
+  }
+  for (;;) {
+    const a = tMax[0] < tMax[1] ? (tMax[0] < tMax[2] ? 0 : 2) : tMax[1] < tMax[2] ? 1 : 2;
+    p[a] += step[a];
+    tMax[a] += tD[a];
+    if (p[a] < lo[a] || p[a] > hi[a]) return true;
+    if (board.blocks(key(p[0], p[1], p[2]))) return false;
+  }
+}
+// Can the empty spot k be seen from outside at all (from its middle, in any direction)?
+// Each spot remembers the direction it was last seen from and tries that first (it usually still works).
+const lastSeen = new WeakMap();
+export function seesOut(board, k, box = board.box()) {
+  const c = unkey(k);
+  let mem = lastSeen.get(board);
+  if (!mem) lastSeen.set(board, (mem = new Map()));
+  const prev = mem.get(k);
+  if (prev && rayOut(board, c, c, prev, box)) return true;
+  const d = OUT_DIRS.find((d) => d !== prev && rayOut(board, c, c, d, box));
+  if (d) mem.set(k, d);
+  return !!d;
+}
+// Can this target square be seen, so a tap can land on it? The square is the face of `from` that faces
+// `to`; look out from just in front of it.
+export function canSee(board, t, box = board.box()) {
+  const c = unkey(t.to);
+  const o = c.map((v, i) => v - t.dir[i] * 0.45);
+  return SIGHT_DIRS.some((d) => d[0] * t.dir[0] + d[1] * t.dir[1] + d[2] * t.dir[2] > 0.05 && rayOut(board, c, o, d, box));
+}
+
 export class FreeBoard {
   colorAt(k) {
     return this.cubes.get(k);
@@ -238,7 +319,7 @@ export class FreeBoard {
 }
 
 // Design Studio check: can this design be played start to finish with the tap rules?
-// It must be one connected piece and solvable (the same play-through as tools/check-solvable.mjs).
+// It must be one connected piece and solvable (one play-through of tools/check-solvable.mjs).
 export function checkDesign(cubes) {
   const problems = [];
   if (cubes.size < 2) problems.push('needs at least 2 cubes');
@@ -257,7 +338,7 @@ export function checkDesign(cubes) {
     else {
       const b = new PuzzleBoard(cubes);
       while (!b.isDone()) {
-        const t = b.targets()[0];
+        const t = b.targets().find((t) => canSee(b, t)); // only squares that can be seen count
         if (!t) break;
         b.place(t.to, t.color);
       }

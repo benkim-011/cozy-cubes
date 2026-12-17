@@ -2,6 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     { "name": "cozy-dev", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--port", "5179", "--strictPort"], "port": 5179 },
-    { "name": "cozy-dist", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--port", "5180", "--strictPort"], "port": 5180 }
+    { "name": "cozy-dist", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--port", "5180", "--strictPort"], "port": 5180 },
+    { "name": "cozy-dev-test", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--port", "5181", "--strictPort"], "port": 5181 }
   ]
 }

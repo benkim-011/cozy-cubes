@@ -15,7 +15,7 @@ Rebuild secret cube models by picking a colour and tapping matching squares. Coi
 - Testing: add `?mute=1` to the address for silence (no audio at all).
 
 ## Checks
-- `node tools/check-solvable.mjs` plays every model to the end and fails if one can get stuck.
+- `node tools/check-solvable.mjs` plays every model to the end in many orders (first square, bottom up, top down, shuffled), in the game and the blocky app, tapping only squares that can be seen from some angle. It fails if one can get stuck. Takes a few minutes; `node tools/check-solvable.mjs sundae 4` checks one model quickly.
 - `node tools/bake-designs.mjs <export.json>` checks a Studio export (connected, buildable, real colours) and bakes it in.
 - In the dev server, `__cc.checkShelf()` checks every shelf picture against its model.
 - `node tools/inspect-models.mjs all` prints piece counts, sizes and letter pictures of each model.
