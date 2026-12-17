@@ -716,7 +716,8 @@ export class BuildView {
         if (this.mode === 'free') this.measureFit();
         this.recentre(this.builtKeys());
         this.dropHeld();
-        // Inside cubes now fill in quietly behind the surface (board.fillInside), so no floating "+N" label.
+        // Blocky app: a closed-off pocket fills in by itself; a floating "+N filled inside" says so.
+        if (this.board.loose && res.hidden.length) this.hiddenLabel(res.hidden);
         this.emit('placed', { key: to, color: h.color, hidden: res.hidden, done: res.done, wrong: !!res.wrong });
         this.emit('change');
         if (res.done) this.finish();

@@ -2,7 +2,6 @@
 // These are stand-ins until Ben approves real designs through the design agent.
 // Each model is built in code so it is easy to tweak.
 import { Voxels } from './voxel.js';
-import { hollow } from './hollow.js';
 import { designOf, onDesignsChange, APPROVED, nameOf, customDesigns, groupOf, newGroups } from './designs.js';
 
 // ---------- Critter series ----------
@@ -151,24 +150,37 @@ function cake() {
 }
 
 // ---------- Space series (Ben: "I want to do a solar system series") ----------
-// Planets are hollow blocky balls (a shell about 2 cubes thick), so every cube is one the player can see
-// and the tap counts stay sensible now that every cube is placed by hand (blocky app).
+// Planets are solid blocky balls. Ben: "If it was a human i think they would just go layer by layer" and
+// "have the insides be a different color like expressing the core of it". The surface patterns are painted
+// first, then layers() recolours the cubes inside (not on the surface) by how deep they are.
 
-// t = how thick the shell is; the biggest ones use a thinner shell so they stay buildable by hand.
-function shell(r, colour, t = 1.7) {
+function shell(r, colour) {
   const v = new Voxels();
   const R = Math.ceil(r);
   for (let x = -R; x <= R; x++)
     for (let y = -R; y <= R; y++)
       for (let z = -R; z <= R; z++) {
         const d = Math.hypot(x, y, z);
-        if (d <= r + 0.05 && d > r - t) v.set(x, y, z, colour);
+        if (d <= r + 0.05) v.set(x, y, z, colour);
       }
   // Ben dislikes single cubes sticking out ("pointy and jagged"): drop any cube with only one neighbour.
   v.each((x, y, z) => {
     const n = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].filter(([a, b, c]) => v.has(x + a, y + b, z + c)).length;
     if (n <= 1) v.del(x, y, z);
   });
+  return v;
+}
+// The inside of a planet, roughly how it is really built: [[fraction of the radius, colour], ...] from the
+// centre out. Only cubes with no open side are recoloured, so the surface keeps its look.
+const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+function layers(v, r, list) {
+  const inner = [];
+  v.each((x, y, z) => SIDES.every(([a, b, c]) => v.has(x + a, y + b, z + c)) && inner.push([x, y, z]));
+  for (const [x, y, z] of inner) {
+    const f = Math.hypot(x, y, z) / r;
+    const hit = list.find(([upTo]) => f <= upTo);
+    if (hit) v.set(x, y, z, hit[1]);
+  }
   return v;
 }
 // A steady pseudo-random number for a spot, so patterns look natural but never change.
@@ -181,20 +193,20 @@ const blob = (x, y, z, seed) =>
   Math.sin(x * 0.9 + seed) + Math.sin(z * 0.8 + seed * 2) + Math.sin(y * 1.1 + x * 0.5 + seed * 3) + Math.sin((x + z) * 0.6 + seed);
 
 function sun() {
-  const v = shell(8, 'yellow', 1.1);
+  const v = shell(8, 'yellow');
   v.paint((x, y, z) => blob(x, y, z, 2) > 1.6, 'orange');
   v.paint((x, y, z) => spot(x, y, z, 3) > 0.93, 'red');
-  return v;
+  return layers(v, 8, [[0.3, 'white'], [0.7, 'orange'], [1, 'red']]); // core, radiative zone, convection zone
 }
 function mercury() {
   const v = shell(2.5, 'grey');
   v.paint((x, y, z) => spot(x, y, z, 5) > 0.78, 'slate'); // craters
-  return v;
+  return layers(v, 2.5, [[0.85, 'orange'], [1, 'slate']]); // a huge iron core
 }
 function venus() {
   const v = shell(3.5, 'cream');
   v.paint((x, y, z) => Math.sin(y * 1.3 + Math.sin(x * 0.7) * 1.5) > 0.35, 'tan'); // swirly clouds
-  return v;
+  return layers(v, 3.5, [[0.5, 'yellow'], [1, 'orange']]); // core, mantle
 }
 function earth() {
   const v = shell(3.5, 'blue');
@@ -202,27 +214,28 @@ function earth() {
   v.paint((x, y, z) => blob(x, y, z, 7) > 2.3 && Math.abs(y) < 2, 'tan'); // deserts
   v.paint((x, y, z) => Math.abs(y) >= 3, 'white'); // ice caps
   v.paint((x, y, z) => Math.abs(y) < 3 && spot(x, y, z, 9) > 0.9, 'white'); // a few clouds
-  return v;
+  return layers(v, 3.5, [[0.55, 'yellow'], [1, 'orange']]); // core, mantle
 }
 function mars() {
   const v = shell(3.1, 'rust');
   v.paint((x, y, z) => blob(x, y, z, 4) > 1.4, 'brown');
   v.paint((x, y, z) => y >= 3 || (y === 2 && Math.abs(x) + Math.abs(z) <= 1), 'white'); // north polar cap
-  return v;
+  return layers(v, 3.1, [[0.5, 'yellow'], [1, 'orange']]); // core, mantle
 }
 function jupiter() {
-  const v = shell(6.5, 'cream', 1.3);
+  const v = shell(6.5, 'cream');
   const bands = ['cream', 'tan', 'cream', 'brown', 'tan', 'cream', 'tan', 'brown', 'cream', 'tan'];
   v.paint(() => true, 'cream');
   v.each((x, y, z) => v.set(x, y, z, bands[Math.min(bands.length - 1, Math.floor((y + 7) * bands.length / 14))]));
   // the Great Red Spot, on the front
   v.paint((x, y, z) => z > 3.5 && Math.hypot((x - 2) / 2.2, (y + 2) / 1.2) <= 1, 'rust');
-  return v;
+  return layers(v, 6.5, [[0.2, 'brown'], [0.75, 'slate'], [1, 'grey']]); // rocky core, metallic hydrogen, hydrogen
 }
 function saturn() {
-  const v = shell(5.5, 'cream', 1.3);
+  const v = shell(5.5, 'cream');
   v.paint((x, y, z) => Math.abs(y) % 3 === 1, 'yellow');
   v.paint((x, y, z) => Math.abs(y) >= 4.5, 'tan');
+  layers(v, 5.5, [[0.25, 'brown'], [0.5, 'slate'], [1, 'grey']]); // rocky core, metallic hydrogen, hydrogen
   // the rings: a flat disc around the middle, touching the planet
   for (let x = -10; x <= 10; x++)
     for (let z = -10; z <= 10; z++) {
@@ -234,13 +247,13 @@ function saturn() {
 function uranus() {
   const v = shell(4.5, 'mint');
   v.paint((x, y, z) => y >= 3, 'sky');
-  return v;
+  return layers(v, 4.5, [[0.3, 'brown'], [1, 'white']]); // rocky core, icy mantle
 }
 function neptune() {
   const v = shell(4.4, 'blue');
   v.paint((x, y, z) => Math.abs(y) % 3 === 2, 'navy');
   v.paint((x, y, z) => y === -1 && z > 2 && x > 0 && x < 4, 'white'); // a bright storm streak
-  return v;
+  return layers(v, 4.4, [[0.3, 'brown'], [1, 'white']]); // rocky core, icy mantle
 }
 
 // ---------- Farm Life series ----------
@@ -504,7 +517,7 @@ export function allModels() {
     }
     ordered.forEach((m, i) => {
       const d = designOf(m.id);
-      const cubes = hollow(d.cubes || m.build().normalised()); // every model is hollow (hollow.js)
+      const cubes = d.cubes || m.build().normalised();
       const n = cubes.size;
       cache.set(m.id, {
         ...m, name: nameOf('models', m.id, m.name), series: s.id, seriesName: s.name, number: i + 1, secretName: `${s.name} ${i + 1}`,

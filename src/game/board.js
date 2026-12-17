@@ -107,7 +107,7 @@ export class PuzzleBoard {
         const q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
         if (q.some((v, i) => v < lo[i] || v > hi[i])) continue;
         const k = key(...q);
-        if (air.has(k) || this.placed.has(k)) continue;
+        if (air.has(k) || this.placed.has(k) || this.wrong.has(k)) continue;
         air.add(k);
         stack.push(q);
       }
@@ -116,25 +116,10 @@ export class PuzzleBoard {
   }
   // Original OP(): cubes now sealed off from the outside air by placed cubes fill in too.
   fillSealed() {
-    const pts = [...this.cubes.keys()].map(unkey);
-    const lo = [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i])) - 1);
-    const hi = [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])) + 1);
-    const air = new Set([key(...lo)]);
-    const stack = [lo];
-    while (stack.length) {
-      const p = stack.pop();
-      for (const d of DIRS) {
-        const q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
-        if (q.some((v, i) => v < lo[i] || v > hi[i])) continue;
-        const k = key(...q);
-        if (air.has(k) || this.placed.has(k)) continue;
-        air.add(k);
-        stack.push(q);
-      }
-    }
+    const air = this.airCells();
     const added = [];
     for (const k of this.cubes.keys()) {
-      if (!this.placed.has(k) && !air.has(k)) {
+      if (!this.placed.has(k) && !air.has(k) && !this.wrong.has(k)) {
         this.placed.add(k);
         added.push(k);
       }
@@ -162,12 +147,15 @@ export class PuzzleBoard {
   place(to, color) {
     if (!this.canPlace(to, color)) return null;
     if (this.loose) {
+      // Ben: "anything that is enclosed can be filled up so any cavities that happen will naturally fill
+      // up". Any empty part of the model this cube closes off from the outside fills in by itself.
       if (this.cubes.get(to) !== color) {
         this.wrong.set(to, color);
-        return { hidden: [], done: false, wrong: true };
+        return { hidden: this.fillSealed(), done: false, wrong: true };
       }
       this.placed.add(to);
-      return { hidden: [], done: this.isDone() };
+      const hidden = this.fillSealed();
+      return { hidden, done: this.isDone() };
     }
     this.placed.add(to);
     const hidden = [...this.fillInside(), ...this.fillSealed()];

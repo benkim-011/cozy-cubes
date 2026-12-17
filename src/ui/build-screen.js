@@ -309,7 +309,7 @@ export class BuildScreen {
   }
 
   hiddenLabel({ local, count, delay }) {
-    const el = h('div.hidden-label', {}, count === 1 ? '+1 hidden cube' : `+${count} hidden cubes`);
+    const el = h('div.hidden-label', {}, `+${count} filled inside`);
     this.root.append(el);
     const t0 = performance.now() + delay;
     const step = (now) => {
