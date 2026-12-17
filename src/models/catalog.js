@@ -116,8 +116,7 @@ function sundae() {
     for (const x of [-6, 6]) { v.del(x, 4, z0); v.del(x, 4, z1); v.del(x, 3, out); } // rounded tips
     for (let x = -5; x <= 5; x++) v.set(x, 4, (x + 8) % 2 ? z0 : z1, 'choco'); // zigzag
   }
-  // whipped cream at both ends of the dish
-  for (const x of [-7, 7]) v.box(x, 3, -1, x, 3, 1, 'white');
+  v.del(0, 0, -3); v.del(0, 0, 3); // Ben's Studio edit: no whipped cream at the ends, two dish cubes out
   // three round scoops (about five cherries wide): vanilla with fudge, strawberry, chocolate with fudge
   for (const [x, c, fudge] of [[-5, 'cream', true], [0, 'pink', false], [5, 'brown', true]]) {
     v.ellipsoid(x, 5, 0, 2.45, 2.45, 2.45, c);
@@ -133,6 +132,12 @@ function sundae() {
     if (['choco', 'pink'].includes(c) && y >= 5 && Math.abs(z) <= 3 && spot(x, y, z, 21) > 0.68 && DIRS6.some(([a, b, d]) => !v.has(x + a, y + b, z + d)) && !DIRS6.some(([a, b, d]) => sprinkle.includes(v.get(x + a, y + b, z + d)) && v.get(x + a, y + b, z + d) !== 'white'))
       v.set(x, y, z, sprinkle[i++ % sprinkle.length]);
   });
+  // Ben: "the ice cream looks like it has one layer too many on the bottom creating a tube. i think we can
+  // get rid of the bottom layer and bring all of the icecream down one." Everything between the bananas
+  // above the dish (scoops and their toppings) drops one; the scoops' narrow bottom row goes.
+  const scoops = [];
+  v.each((x, y, z, c) => y >= 3 && Math.abs(z) <= 2 && (scoops.push([x, y, z, c]), v.del(x, y, z)));
+  for (const [x, y, z, c] of scoops) if (y > 3) v.set(x, y - 1, z, c);
   return v;
 }
 const DIRS6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
