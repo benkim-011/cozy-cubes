@@ -78,9 +78,15 @@ function openModel(m, { rebuild = false } = {}) {
       state.progress[m.id] = keys;
       save.save();
     },
+    // Coins never run ahead of the cubes on the model, however often cubes are erased and placed
+    // again: one coin per piece at most.
     onPlaced: (n) => {
       if (!firstTime) return;
-      eco.addCoins(n * eco.COIN_PER_CUBE);
+      state.paid = state.paid || {};
+      const pay = Math.min(n, build.board.placed.size - 1 - (state.paid[m.id] || 0));
+      if (pay <= 0) return;
+      state.paid[m.id] = (state.paid[m.id] || 0) + pay;
+      eco.addCoins(pay * eco.COIN_PER_CUBE);
       setCoins(true);
     },
     onDone: () => {

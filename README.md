@@ -2,6 +2,8 @@
 
 Rebuild secret cube models by picking a colour and tapping matching squares. Coins from building buy capsules with new secret models; finishing a series unlocks its colour set for free build. See `BRIEF.md` for the full brief.
 
+Every cube is placed by the player, so the piece count on the card is the number of cubes placed. A spot that gets covered or hidden before it is filled is marked as a hole (a dashed outline of the missing cube, shown through the cubes in front); erase down to it.
+
 ## Play it
 - **The finished game is one file:** `dist/index.html` (also copied to the vault as `builds/009-cozy-cubes-v2.html`). Open it in any browser, on a phone or a computer. Progress is saved in that browser.
 - To work on it: `npm install`, then `npm run dev` and open the link it prints.
@@ -19,7 +21,7 @@ Rebuild secret cube models by picking a colour and tapping matching squares. Coi
 - Testing: add `?mute=1` to the address for silence (no audio at all). Test Studio changes on a scratch copy: on the dev server they write the real file.
 
 ## Checks
-- `node tools/check-solvable.mjs` plays every model to the end in many orders (first square, bottom up, top down, shuffled), in the game and the blocky app, tapping only squares that can be seen from some angle. It fails if one can get stuck. Takes a few minutes; `node tools/check-solvable.mjs sundae 4` checks one model quickly.
+- `node tools/check-solvable.mjs` plays every model to the end in many orders, in the game and the blocky app, tapping only squares that can be seen and erasing down to holes when needed. Building layer by layer from the bottom must never make a hole. Takes a few minutes; `node tools/check-solvable.mjs sundae 2` checks one model quickly.
 - `node tools/bake-designs.mjs <export.json>` checks a Studio export (connected, buildable, real colours) and bakes it in.
 - In the dev server, `__cc.checkShelf()` checks every shelf picture against its model.
 - `node tools/inspect-models.mjs all` prints piece counts, sizes and letter pictures of each model.

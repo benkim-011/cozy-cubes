@@ -4,6 +4,7 @@
 // Each constant names the original minified constant it came from.
 // New in v2: the sky-blue look, the floating palette cubes, free build and the menus around it.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyLook, addLookLights, plastic, cubeGeometry, dropGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS, JOIN_FACES } from './look.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
@@ -112,6 +113,25 @@ export class BuildView {
     const xTex = new THREE.CanvasTexture(xc);
     xTex.colorSpace = THREE.SRGBColorSpace;
     this.xRayMat = new THREE.SpriteMaterial({ map: xTex, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
+    // A hole (an empty spot of the model that got covered or can't be seen any more). Ben: "can you maybe
+    // make a dotted outline of the missing cubes instead?" ... "not dotted, can you make it more line
+    // dotted?" A dashed outline of the missing cube (each of its 12 edges as 4 short dashes), shown
+    // through the cubes in front, still (no animation). Dark dashes on slightly wider light ones, so they
+    // read on every colour. Dashes are thin bars, because WebGL lines are only one pixel wide.
+    const dashes = (w) => {
+      const parts = [];
+      const E = 0.5, len = 0.15;
+      for (const a of [-E, E]) for (const b of [-E, E]) for (const c of [-0.375, -0.125, 0.125, 0.375]) {
+        for (const [pos, size] of [[[c, a, b], [len, w, w]], [[a, c, b], [w, len, w]], [[a, b, c], [w, w, len]]]) {
+          const g = new THREE.BoxGeometry(size[0] + (w > 0.06 ? 0.04 : 0), size[1] + (w > 0.06 ? 0.04 : 0), size[2] + (w > 0.06 ? 0.04 : 0));
+          g.translate(...pos);
+          parts.push(g);
+        }
+      }
+      return mergeGeometries(parts);
+    };
+    this.holeDark = { geo: dashes(0.055), mat: new THREE.MeshBasicMaterial({ color: 0x2a2140, depthTest: false, depthWrite: false, transparent: true, toneMapped: false }) };
+    this.holeLight = { geo: dashes(0.1), mat: new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, toneMapped: false }) };
     this.mats = {};
     this.markMats = {};
     this.ghostMats = {};
@@ -336,6 +356,18 @@ export class BuildView {
       s.raycast = () => {}; // never catches a tap
       this.root.add(s);
       this.markers.push({ obj: s, face: null });
+    }
+    for (const k of this.board.holes ? this.board.holes() : []) {
+      const outline = new THREE.Group();
+      for (const [part, order] of [[this.holeLight, 11], [this.holeDark, 12]]) {
+        const m = new THREE.Mesh(part.geo, part.mat);
+        m.renderOrder = order; // on top of everything, like the red X
+        m.raycast = () => {};
+        outline.add(m);
+      }
+      outline.position.set(...unkey(k));
+      this.root.add(outline);
+      this.markers.push({ obj: outline, face: null });
     }
     for (const k of this.board.wrong ? this.board.wrong.keys() : []) {
       const [x, y, z] = unkey(k);
@@ -739,8 +771,6 @@ export class BuildView {
         if (this.mode === 'free') this.measureFit();
         this.recentre(this.builtKeys());
         this.dropHeld();
-        // Blocky app: a closed-off pocket fills in by itself; a floating "+N filled inside" says so.
-        if (this.board.loose && res.hidden.length) this.hiddenLabel(res.hidden);
         this.emit('placed', { key: to, color: h.color, hidden: res.hidden, done: res.done, wrong: !!res.wrong });
         this.emit('change');
         if (res.done) this.finish();
@@ -757,13 +787,6 @@ export class BuildView {
   dropHeld() {
     if (this.held) this.scene.remove(this.held.mesh);
     this.held = null;
-  }
-
-  hiddenLabel(keys) {
-    const mid = new THREE.Vector3();
-    keys.forEach((k) => mid.add(new THREE.Vector3(...unkey(k))));
-    mid.divideScalar(keys.length);
-    this.emit('hiddenLabel', { local: mid, count: keys.length, delay: GROW_DELAY_MS });
   }
 
   // Original finish(): swing to the display angle and slowly turn.
@@ -829,6 +852,7 @@ export class BuildView {
     requestAnimationFrame(this.loop);
     const n = Math.min(50, now - this.last); // original: Math.min(deltaMS, 50)
     this.last = now;
+
     this.step(n);
     if (JOIN_FACES) this.joinFaces();
     this.renderer.autoClear = true;

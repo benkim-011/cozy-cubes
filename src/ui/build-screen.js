@@ -6,6 +6,7 @@ import { COLORS } from '../colors.js';
 import { PuzzleBoard, FreeBoard } from '../game/board.js';
 import { PaletteScroller } from './palette-scroll.js';
 import { STYLE } from '../game/look.js';
+import * as fx from '../game/fx.js';
 
 const UNDO_STEPS = 200; // how many steps back Undo can go
 
@@ -44,7 +45,6 @@ export class BuildScreen {
     view.on('hint', (text) => this.say(text));
     view.on('choose', (c) => this.choose(c));
     view.on('carry', () => this.say('')); // original pickUp() clears the message
-    view.on('hiddenLabel', (e) => this.hiddenLabel(e));
   }
 
   mount(parent) {
@@ -91,13 +91,15 @@ export class BuildScreen {
     this.history = []; // Undo while building (blocky app): earlier { placed, wrong } states, newest last
     this.lastState = this.puzzleState();
     this.undoBtn = null;
-    hooks.allowErase = hooks.allowErase ?? blocky;
+    // Erase (and Undo) in the game too now: holes are reached by erasing. Coins can't be farmed by
+    // erasing and placing again (main.js pays at most one coin per piece).
+    hooks.allowErase = hooks.allowErase ?? true;
+    this.holesSeen = this.board.holes().length;
     this.view.load(this.board, 'puzzle');
     this.title.textContent = model.secretName;
     this.extra.replaceChildren();
     this.buildPalette(this.board.colors(), false);
-    // Blocky app: an Erase button while building (hooks.allowErase). Not in the game, where placing
-    // pays coins.
+    // An Erase button while building (hooks.allowErase).
     if (hooks.allowErase) {
       this.root.classList.add('has-tools');
       this.toolBtns = { erase: h('button.tool-btn.tool-erase', { onClick: () => this.setPuzzleErase(this.tool !== 'erase'), 'aria-label': 'Erase' }, h('span.ico', { html: icons.erase }), h('span', 'Erase')) };
@@ -256,7 +258,17 @@ export class BuildScreen {
   onPlaced(e) {
     this.refresh();
     if (this.mode === 'puzzle') {
-      this.hooks.onPlaced && this.hooks.onPlaced(1 + e.hidden.length);
+      this.hooks.onPlaced && this.hooks.onPlaced(1);
+      // Ben: "the holes marked will be obvious enough that you dont complete the model before having to
+      // go back." Say so the moment a hole gets covered.
+      const holes = this.board.holes().length;
+      if (holes > (this.holesSeen || 0)) {
+        this.holesSeen = holes;
+        fx.buzz && fx.buzz([20, 60, 20]);
+        this.say(holes === 1 ? 'A hole is covered. Erase down to it' : `${holes} holes are covered. Erase down to them`, 3600);
+        return;
+      }
+      this.holesSeen = holes;
       const trapped = this.board.trappedWrong ? this.board.trappedWrong().length : 0;
       if (trapped > (this.trappedSeen || 0)) {
         this.trappedSeen = trapped;
@@ -272,13 +284,14 @@ export class BuildScreen {
       if (this.selected && !this.board.remaining()[this.selected] && !e.done) {
         this.say(`All the ${COLORS[this.selected].name} cubes are on`);
         this.select(null);
-      } else this.say(''); // inside cubes fill in unseen once covered, so no message about them // original clears the message after a tap placement
+      } else this.say(''); // original clears the message after a tap placement
     }
   }
   puzzleState() {
     return { placed: new Set(this.board.placed), wrong: new Map(this.board.wrong) };
   }
   onChange() {
+    if (this.mode === 'puzzle') this.holesSeen = Math.min(this.holesSeen || 0, this.board.holes().length); // erased down to one
     if (this.mode === 'puzzle' && this.undoBtn) {
       if (!this.undoing) {
         this.history.push(this.lastState);
@@ -313,20 +326,6 @@ export class BuildScreen {
     this.hint.classList.add('show');
     clearTimeout(this.hintT);
     this.hintT = setTimeout(() => this.hint.classList.remove('show'), ms);
-  }
-
-  hiddenLabel({ local, count, delay }) {
-    const el = h('div.hidden-label', {}, `+${count} filled inside`);
-    this.root.append(el);
-    const t0 = performance.now() + delay;
-    const step = (now) => {
-      const p = this.view.toScreen(local);
-      el.style.transform = `translate(${p.x}px, ${p.y - 20 - Math.max(0, now - t0) * 0.02}px) translate(-50%, -50%)`;
-      el.style.opacity = now < t0 ? 0 : Math.max(0, 1 - (now - t0 - 900) / 500);
-      if (now - t0 < 1400) requestAnimationFrame(step);
-      else el.remove();
-    };
-    requestAnimationFrame(step);
   }
 
   // Undo the last add, erase or paint (free build, Studio editor, and building a model in the blocky app).
