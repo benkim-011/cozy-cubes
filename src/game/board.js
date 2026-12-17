@@ -23,12 +23,16 @@ export class PuzzleBoard {
     this.fillInside(); // original FP calls eh() straight away
   }
   // The first cube: bottom layer, closest to the middle (the original stored a start cube per figure).
+  // Ben: "when i press the reset, the duck doesnt start from one block." A start cube touching a hidden
+  // inside cube pulled the whole inside in with it (19 cubes on the duck), so prefer a start cube with
+  // no inside cube next to it: the model then starts as exactly one block.
   pickStart() {
     let best = null, bestScore = Infinity;
     for (const k of this.cubes.keys()) {
       if (this.inside.has(k)) continue;
       const [x, y, z] = unkey(k);
-      const s = y * 1000 + x * x + z * z;
+      const touchesInside = DIRS.some((d) => this.inside.has(add(k, d)));
+      const s = (touchesInside ? 1e9 : 0) + y * 1000 + x * x + z * z;
       if (s < bestScore) (bestScore = s), (best = k);
     }
     return best;
