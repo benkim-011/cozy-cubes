@@ -99,50 +99,43 @@ function iceCream() {
 }
 
 // Ben: "ice cream sundae ... neapolitan scoops so one vanilla one strawberry and one chocolate scoop with
-// bananas on the side and sprinkles and a cherry on top. classic sundae"
+// bananas on the side and sprinkles and a cherry on top. classic sundae". Rebuilt from Ben's reference photo
+// (a clay banana split): "one red square to represent the cherry ... make that the reference point for the
+// size of the other items" and sprinkles one cube each, like the donut.
 function sundae() {
   const v = new Voxels();
-  v.box(-3, 0, -2, 3, 0, 2, 'sky'); // glass foot
-  v.box(-1, 1, -1, 1, 1, 1, 'sky'); // stem
-  for (let x = -9; x <= 9; x++) // long glass boat, rounded at the ends
-    for (let y = 2; y <= 4; y++)
-      for (let z = -4; z <= 4; z++)
-        if ((x / (7.6 + y * 0.5)) ** 2 + (z / (2.4 + y * 0.45)) ** 2 <= 1) v.set(x, y, z, 'sky');
-  // banana halves along both sides, with darker tips
-  for (const z of [-3, 3]) {
-    v.box(-7, 5, z, 7, 5, z, 'yellow');
-    v.box(-6, 6, z, 6, 6, z, 'cream');
-    v.set(-7, 5, z, 'tan');
-    v.set(7, 5, z, 'tan');
+  // light blue boat dish, rounded at the ends, wider at the top
+  for (let y = 0; y <= 2; y++)
+    for (let x = -9; x <= 9; x++)
+      for (let z = -5; z <= 5; z++)
+        if ((x / (6.6 + y)) ** 2 + (z / (3 + y * 0.7)) ** 2 <= 1) v.set(x, y, z, 'sky');
+  // a banana half along the front and the back, with a chocolate zigzag on top
+  for (const [z0, z1] of [[3, 4], [-4, -3]]) {
+    const out = z0 < 0 ? z0 : z1;
+    v.box(-6, 3, z0, 6, 4, z1, 'yellow');
+    for (const x of [-6, 6]) { v.del(x, 4, z0); v.del(x, 4, z1); v.del(x, 3, out); } // rounded tips
+    for (let x = -5; x <= 5; x++) v.set(x, 4, (x + 8) % 2 ? z0 : z1, 'choco'); // zigzag
   }
-  v.box(-6, 5, -2, 6, 5, 2, 'choco'); // chocolate sauce in the dish
-  // three scoops: strawberry, vanilla (in the middle, a bit bigger), chocolate
-  const scoops = [[-4.5, 'pink', 2.4], [0, 'cream', 2.8], [4.5, 'choco', 2.4]];
-  for (const [x, c, r] of [scoops[0], scoops[2], scoops[1]]) v.ellipsoid(x, 8, 0, r, r * 0.95, r, c); // middle one last, in front
-  v.paint((x, y, z, c) => c === 'cream' && y >= 10 && (x + z) % 2 === 0, 'choco'); // hot fudge on the vanilla
-  // whipped cream on each scoop
-  for (const [x, , r] of scoops) {
-    const top = Math.floor(8 + r * 0.95);
-    v.box(Math.round(x) - 1, top + 1, -1, Math.round(x) + 1, top + 1, 1, 'white');
-    v.set(Math.round(x), top + 2, 0, 'white');
+  // whipped cream at both ends of the dish
+  for (const x of [-7, 7]) v.box(x, 3, -1, x, 3, 1, 'white');
+  // three round scoops (about five cherries wide): vanilla with fudge, strawberry, chocolate with fudge
+  for (const [x, c, fudge] of [[-5, 'cream', true], [0, 'pink', false], [5, 'brown', true]]) {
+    v.ellipsoid(x, 5, 0, 2.45, 2.45, 2.45, c);
+    if (fudge) v.paint((px, py, pz, pc) => pc === c && Math.abs(px - x) <= 3 && (py >= 7 || (py === 6 && (px + pz) % 2 === 0)), 'choco'); // a cap of fudge with drips
+    v.box(x - 1, 8, 0, x + 1, 8, 0, 'white'); // a flat swirl of whipped cream
+    v.box(x, 8, -1, x, 8, 1, 'white');
+    v.set(x, 9, 0, 'red'); // the cherry: one cube
   }
-  // rainbow sprinkles, dotted over the scoops (not the whipped cream)
-  const sprinkles = ['red', 'blue', 'yellow', 'lilac', 'orange'];
-  v.each((x, y, z) => {
-    const c = v.get(x, y, z);
-    if (y >= 8 && ['pink', 'cream', 'choco'].includes(c) && v.exposed(x, y, z, 0, 0, 1) && spot(x, y, z, 11) > 0.7)
-      v.set(x, y, z, sprinkles[Math.floor(spot(x, y, z, 13) * sprinkles.length)]);
+  // sprinkles, one cube each, like the donut
+  const sprinkle = ['yellow', 'blue', 'white', 'mint', 'lilac'];
+  let i = 0;
+  v.each((x, y, z, c) => {
+    if (['choco', 'pink'].includes(c) && y >= 5 && Math.abs(z) <= 3 && spot(x, y, z, 21) > 0.68 && DIRS6.some(([a, b, d]) => !v.has(x + a, y + b, z + d)) && !DIRS6.some(([a, b, d]) => sprinkle.includes(v.get(x + a, y + b, z + d)) && v.get(x + a, y + b, z + d) !== 'white'))
+      v.set(x, y, z, sprinkle[i++ % sprinkle.length]);
   });
-  // the cherry on top of the middle scoop
-  const peak = Math.floor(8 + 2.8 * 0.95) + 2;
-  v.box(0, peak + 1, 0, 0, peak + 2, 0, 'cherry');
-  v.set(-1, peak + 1, 0, 'cherry');
-  v.set(1, peak + 1, 0, 'cherry');
-  v.set(0, peak + 1, 1, 'cherry');
-  v.set(0, peak + 1, -1, 'cherry');
-  v.set(0, peak + 3, 0, 'forest'); // stem
   return v;
 }
+const DIRS6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
 function strawberry() {
   const v = new Voxels();
