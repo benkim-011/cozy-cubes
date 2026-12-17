@@ -37,21 +37,21 @@ export class PuzzleBoard {
     }
     return best;
   }
-  // Original eh(): inside cubes join as soon as they touch a placed cube, repeating until nothing changes.
+  // Inside cubes join when a placed OUTSIDE cube touches them: a few per tap, right behind the surface
+  // just built. Deeper ones (no outside neighbour) fill in once sealed off (fillSealed).
+  // Ben: "when making the donut it created 99 hidden cubes on its own." The original eh() also let
+  // inside cubes pull in their inside neighbours, so one tap could fill a whole connected inside (the
+  // donut's ring) out in the open.
   fillInside() {
     const added = [];
-    let again = true;
-    while (again) {
-      again = false;
-      for (const k of this.inside) {
-        if (this.placed.has(k)) continue;
-        if (DIRS.some((d) => this.placed.has(add(k, d)))) {
-          this.placed.add(k);
-          added.push(k);
-          again = true;
-        }
-      }
+    for (const k of this.inside) {
+      if (this.placed.has(k)) continue;
+      if (DIRS.some((d) => {
+        const n = add(k, d);
+        return this.placed.has(n) && !this.inside.has(n);
+      })) added.push(k);
     }
+    for (const k of added) this.placed.add(k); // all at once: no chaining within one tap
     return added;
   }
   // Original OP(): cubes now sealed off from the outside air by placed cubes fill in too.
@@ -82,18 +82,20 @@ export class PuzzleBoard {
     return added;
   }
   // Every target square (original Kf): a face of a placed cube with an unplaced model cube behind it.
+  // Inside cubes are never targets: the player only builds the outside, and inside cubes fill in on
+  // their own (fillInside / fillSealed).
   targets() {
     const out = [];
     for (const from of this.placed) {
       DIRS.forEach((d) => {
         const to = add(from, d);
-        if (this.cubes.has(to) && !this.placed.has(to)) out.push({ from, dir: d, to, color: this.cubes.get(to) });
+        if (this.cubes.has(to) && !this.placed.has(to) && !this.inside.has(to)) out.push({ from, dir: d, to, color: this.cubes.get(to) });
       });
     }
     return out;
   }
   canPlace(to, color) {
-    return this.cubes.has(to) && !this.placed.has(to) && this.cubes.get(to) === color && DIRS.some((d) => this.placed.has(add(to, d)));
+    return this.cubes.has(to) && !this.placed.has(to) && !this.inside.has(to) && this.cubes.get(to) === color && DIRS.some((d) => this.placed.has(add(to, d)));
   }
   // Original GP(): place, then auto = [...eh(), ...OP()].
   place(to, color) {
@@ -102,12 +104,24 @@ export class PuzzleBoard {
     const hidden = [...this.fillInside(), ...this.fillSealed()];
     return { hidden, done: this.isDone() };
   }
+  // Progress counts only the cubes the player places (inside cubes fill in on their own), so the
+  // counter goes up by one per tap and never jumps.
+  progress() {
+    let done = 0, total = 0;
+    for (const k of this.cubes.keys()) {
+      if (this.inside.has(k)) continue;
+      total++;
+      if (this.placed.has(k)) done++;
+    }
+    return { done, total };
+  }
   isDone() {
     return this.placed.size === this.cubes.size;
   }
+  // Cubes left for the player to place, by colour (inside cubes fill in on their own, so not counted).
   remaining() {
     const r = {};
-    for (const [k, c] of this.cubes) if (!this.placed.has(k)) r[c] = (r[c] || 0) + 1;
+    for (const [k, c] of this.cubes) if (!this.placed.has(k) && !this.inside.has(k)) r[c] = (r[c] || 0) + 1;
     return r;
   }
   colors() {

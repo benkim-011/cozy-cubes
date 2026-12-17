@@ -67,6 +67,9 @@ export function applyLook(renderer, ...scenes) {
     envs.set(renderer, env);
   }
   for (const s of scenes) {
+    // Blocky: the shiny room light is only for the glossy palette cubes. On the matte model cubes it
+    // washed the colours out (whites went pure white with no shading).
+    if (BLOCKY && !s.userData.hud) continue;
     s.environment = env;
     s.environmentIntensity = ENV_STRENGTH;
   }
@@ -116,6 +119,37 @@ export function plastic(hex, extra = {}, style = STYLE) {
 export const CUBE_SIZE = BLOCKY ? 1.004 : 0.985; // blocky: cubes overlap a hair, so no seam lines show at all
 // The original's 0.96 box: still used for tap hit-testing and hiding checks, so aiming feels the same.
 export const HIT_BOX = 0.96;
+
+// Blocky look: one geometry holding only the outside faces of a set of cubes (faces where two cubes
+// touch are left out), for still pictures such as the shelf/list pictures. points = [[x, y, z], ...];
+// solid = Set of "x,y,z" keys of every cube in the model.
+export function outerFacesGeometry(points, solid) {
+  const FACES = [
+    [[1, 0, 0], [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]],
+    [[-1, 0, 0], [[-1, -1, 1], [-1, 1, 1], [-1, 1, -1], [-1, -1, -1]]],
+    [[0, 1, 0], [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]]],
+    [[0, -1, 0], [[-1, -1, 1], [-1, -1, -1], [1, -1, -1], [1, -1, 1]]],
+    [[0, 0, 1], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]],
+    [[0, 0, -1], [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]]],
+  ];
+  const pos = [], nor = [], idx = [];
+  for (const [x, y, z] of points) {
+    for (const [n, corners] of FACES) {
+      if (solid.has(`${x + n[0]},${y + n[1]},${z + n[2]}`)) continue;
+      const base = pos.length / 3;
+      for (const c of corners) {
+        pos.push(x + c[0] * 0.5, y + c[1] * 0.5, z + c[2] * 0.5);
+        nor.push(...n);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
 
 // The visible cube shape: a box with a tiny bevel.
 export function cubeGeometry(size, style = STYLE) {

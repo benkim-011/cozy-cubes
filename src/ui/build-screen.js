@@ -198,7 +198,7 @@ export class BuildScreen {
         if (!n) s.cnt.innerHTML = icons.check;
         this.view.setDimmed(c, !n);
       }
-      const done = this.board.placed.size, total = this.board.cubes.size;
+      const { done, total } = this.board.progress();
       this.count.textContent = `${done} / ${total}`;
       this.bar.style.width = `${(100 * done) / total}%`;
     } else {
@@ -215,9 +215,7 @@ export class BuildScreen {
       if (this.selected && !this.board.remaining()[this.selected] && !e.done) {
         this.say(`All the ${COLORS[this.selected].name} cubes are on`);
         this.select(null);
-      } else if (e.hidden.length) {
-        this.say(e.hidden.length === 1 ? '+1 hidden inside cube filled in' : `+${e.hidden.length} hidden inside cubes filled in`);
-      } else this.say(''); // original clears the message after a tap placement
+      } else this.say(''); // inside cubes fill in unseen once covered, so no message about them // original clears the message after a tap placement
     }
   }
   onChange() {

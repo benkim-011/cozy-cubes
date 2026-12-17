@@ -71,6 +71,7 @@ export class BuildView {
 
     // v2: palette cubes live in their own flat scene drawn on top.
     this.hudScene = new THREE.Scene();
+    this.hudScene.userData.hud = true;
     this.hudCam = new THREE.OrthographicCamera(0, 1, 0, -1, -500, 500);
     addLookLights(this.hudScene, { hud: true });
     applyLook(this.renderer, this.scene, this.hudScene); // v2 glossy plastic look (look.js)
@@ -656,7 +657,7 @@ export class BuildView {
         if (this.mode === 'free') this.measureFit();
         this.recentre(this.builtKeys());
         this.dropHeld();
-        if (res.hidden.length) this.hiddenLabel(res.hidden);
+        // Inside cubes now fill in quietly behind the surface (board.fillInside), so no floating "+N" label.
         this.emit('placed', { key: to, color: h.color, hidden: res.hidden, done: res.done });
         this.emit('change');
         if (res.done) this.finish();

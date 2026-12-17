@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { COLORS } from '../colors.js';
 import { unkey } from '../models/voxel.js';
-import { applyLook, addLookLights, plastic, cubeGeometry, CUBE_SIZE } from './look.js';
+import { applyLook, addLookLights, plastic, cubeGeometry, CUBE_SIZE, JOIN_FACES, outerFacesGeometry } from './look.js';
 
 const SIZE = 512; // render size before trimming (large, so the shelf scales it down smoothly)
 let renderer, scene, camera, geo;
@@ -78,6 +78,12 @@ export function thumb(cubes, label = '') {
   const box = new THREE.Box3();
   for (const [c, pts] of Object.entries(byColor)) {
     mats[c] = mats[c] || plastic(COLORS[c].hex);
+    if (JOIN_FACES) {
+      // Blocky look: one seamless shape per colour, outside faces only.
+      group.add(new THREE.Mesh(outerFacesGeometry(pts, new Set(cubes.keys())), mats[c]));
+      pts.forEach((p) => box.expandByPoint(new THREE.Vector3(...p)));
+      continue;
+    }
     const im = new THREE.InstancedMesh(geo, mats[c], pts.length);
     const m4 = new THREE.Matrix4();
     pts.forEach((p, i) => {
@@ -99,7 +105,7 @@ export function thumb(cubes, label = '') {
   renderer.render(scene, camera);
   const url = trimmed(renderer.domElement).toDataURL('image/png');
   scene.remove(inner);
-  inner.traverse((o) => o.isInstancedMesh && o.dispose());
+  inner.traverse((o) => (o.isInstancedMesh ? o.dispose() : o.isMesh && JOIN_FACES && o.geometry.dispose()));
   cache.set(cacheKey, url);
   return url;
 }
