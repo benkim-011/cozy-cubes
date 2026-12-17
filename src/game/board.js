@@ -14,13 +14,20 @@ const add = (k, d) => {
 
 export class PuzzleBoard {
   // Rules ported 1:1 from the original 009 build (FP / eh / Kf / GP / OP).
-  constructor(cubes, placedKeys = []) {
+  // opts.loose (blocky app). Ben: "don't add automatic cubes. also since there is an erase button, make it
+  // so that you can place wrong cubes so the player needs to look at the color that needs to be placed."
+  // Loose: every cube is placed by the player (inside ones too), any colour can go on any square, and a
+  // wrong colour stays as a wrong cube (this.wrong) until erased. The model is done when every cube is
+  // there in its right colour.
+  constructor(cubes, placedKeys = [], opts = {}) {
+    this.loose = !!opts.loose;
+    this.wrong = new Map(); // loose: key -> the wrong colour put there
     this.cubes = cubes; // Map key -> colour
     // "Inside" cubes: all six neighbours are part of the model (original FP: e.inside).
     this.inside = new Set([...cubes.keys()].filter((k) => DIRS.every((d) => cubes.has(add(k, d)))));
     this.start = this.pickStart();
     this.placed = new Set([this.start, ...placedKeys.filter((k) => cubes.has(k))]);
-    this.fillInside(); // original FP calls eh() straight away
+    if (!this.loose) this.fillInside(); // original FP calls eh() straight away
   }
   // The first cube: bottom layer, closest to the middle (the original stored a start cube per figure).
   // Ben: "when i press the reset, the duck doesnt start from one block." A start cube touching a hidden
@@ -59,10 +66,15 @@ export class PuzzleBoard {
   // because of it go back out too (no placed outside cube next to them and open to the air again).
   // Returns the keys taken out, or null.
   canRemove(k) {
+    if (this.loose) return this.wrong.has(k) || (this.placed.has(k) && k !== this.start);
     return this.placed.has(k) && k !== this.start && !this.inside.has(k);
   }
   remove(k) {
     if (!this.canRemove(k)) return null;
+    if (this.loose) {
+      if (!this.wrong.delete(k)) this.placed.delete(k);
+      return [k];
+    }
     this.placed.delete(k);
     const out = [k];
     let again = true;
@@ -137,17 +149,26 @@ export class PuzzleBoard {
     for (const from of this.placed) {
       DIRS.forEach((d) => {
         const to = add(from, d);
-        if (this.cubes.has(to) && !this.placed.has(to) && !this.inside.has(to)) out.push({ from, dir: d, to, color: this.cubes.get(to) });
+        if (this.cubes.has(to) && !this.placed.has(to) && !this.wrong.has(to) && (this.loose || !this.inside.has(to))) out.push({ from, dir: d, to, color: this.cubes.get(to) });
       });
     }
     return out;
   }
   canPlace(to, color) {
+    if (this.loose) return this.cubes.has(to) && !this.placed.has(to) && !this.wrong.has(to) && DIRS.some((d) => this.placed.has(add(to, d)));
     return this.cubes.has(to) && !this.placed.has(to) && !this.inside.has(to) && this.cubes.get(to) === color && DIRS.some((d) => this.placed.has(add(to, d)));
   }
   // Original GP(): place, then auto = [...eh(), ...OP()].
   place(to, color) {
     if (!this.canPlace(to, color)) return null;
+    if (this.loose) {
+      if (this.cubes.get(to) !== color) {
+        this.wrong.set(to, color);
+        return { hidden: [], done: false, wrong: true };
+      }
+      this.placed.add(to);
+      return { hidden: [], done: this.isDone() };
+    }
     this.placed.add(to);
     const hidden = [...this.fillInside(), ...this.fillSealed()];
     return { hidden, done: this.isDone() };
@@ -157,11 +178,15 @@ export class PuzzleBoard {
   progress() {
     let done = 0, total = 0;
     for (const k of this.cubes.keys()) {
-      if (this.inside.has(k)) continue;
+      if (this.inside.has(k) && !this.loose) continue;
       total++;
       if (this.placed.has(k)) done++;
     }
     return { done, total };
+  }
+  // The colour shown at a spot: a wrong cube's colour, else the model's.
+  colorAt(k) {
+    return this.wrong.get(k) || this.cubes.get(k);
   }
   isDone() {
     return this.placed.size === this.cubes.size;
@@ -169,7 +194,7 @@ export class PuzzleBoard {
   // Cubes left for the player to place, by colour (inside cubes fill in on their own, so not counted).
   remaining() {
     const r = {};
-    for (const [k, c] of this.cubes) if (!this.placed.has(k) && !this.inside.has(k)) r[c] = (r[c] || 0) + 1;
+    for (const [k, c] of this.cubes) if (!this.placed.has(k) && (this.loose || !this.inside.has(k))) r[c] = (r[c] || 0) + 1;
     return r;
   }
   colors() {
@@ -188,6 +213,9 @@ export class PuzzleBoard {
 }
 
 export class FreeBoard {
+  colorAt(k) {
+    return this.cubes.get(k);
+  }
   constructor(cubes) {
     this.cubes = new Map(cubes && cubes.size ? cubes : [[key(0, 0, 0), 'white']]);
   }

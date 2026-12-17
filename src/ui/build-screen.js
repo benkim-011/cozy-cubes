@@ -5,6 +5,7 @@ import { icons } from './icons.js';
 import { COLORS } from '../colors.js';
 import { PuzzleBoard, FreeBoard } from '../game/board.js';
 import { PaletteScroller } from './palette-scroll.js';
+import { STYLE } from '../game/look.js';
 
 const UNDO_STEPS = 200; // how many steps back Undo can go
 
@@ -84,7 +85,10 @@ export class BuildScreen {
     this.view.setPaletteShape('cube');
     this.model = model;
     this.hooks = hooks;
-    this.board = new PuzzleBoard(model.cubes, savedKeys);
+    // Blocky app: loose building (no automatic cubes, wrong colours allowed) and an Erase button.
+    const blocky = STYLE === 'blocky';
+    this.board = new PuzzleBoard(model.cubes, savedKeys, { loose: hooks.loose ?? blocky });
+    hooks.allowErase = hooks.allowErase ?? blocky;
     this.view.load(this.board, 'puzzle');
     this.title.textContent = model.secretName;
     this.extra.replaceChildren();
@@ -247,6 +251,10 @@ export class BuildScreen {
     this.refresh();
     if (this.mode === 'puzzle') {
       this.hooks.onPlaced && this.hooks.onPlaced(1 + e.hidden.length);
+      if (e.wrong) {
+        this.say(`That's not the right colour. Erase it and try again`, 2200);
+        return;
+      }
       // Original letGo(): when the picked colour runs out it is put down, with a message.
       if (this.selected && !this.board.remaining()[this.selected] && !e.done) {
         this.say(`All the ${COLORS[this.selected].name} cubes are on`);

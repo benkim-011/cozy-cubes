@@ -96,6 +96,8 @@ export class BuildView {
     this.markGeo = new THREE.PlaneGeometry(MARK, MARK);
     this.frameGeo = new THREE.PlaneGeometry(FRAME, FRAME);
     this.frameMat = new THREE.MeshBasicMaterial({ color: FRAME_COLOR, side: THREE.DoubleSide, toneMapped: false });
+    this.xGeo = new THREE.PlaneGeometry(0.62, 0.12); // one bar of the red X on a wrong cube
+    this.xMat = new THREE.MeshBasicMaterial({ color: 0xe8333f, side: THREE.DoubleSide, toneMapped: false });
     this.mats = {};
     this.markMats = {};
     this.ghostMats = {};
@@ -198,11 +200,11 @@ export class BuildView {
 
   // Cubes that are on the model right now.
   builtKeys() {
-    return this.mode === 'puzzle' ? [...this.board.placed] : [...this.board.cubes.keys()];
+    return this.mode === 'puzzle' ? [...this.board.placed, ...this.board.wrong.keys()] : [...this.board.cubes.keys()];
   }
 
   addCube(k) {
-    const m = new THREE.Mesh(this.cubeGeo, this.mat(this.board.cubes.get(k)));
+    const m = new THREE.Mesh(this.cubeGeo, this.mat(this.board.colorAt(k)));
     m.position.set(...unkey(k));
     m.userData.key = k;
     m.raycast = this.boxRaycast;
@@ -306,6 +308,33 @@ export class BuildView {
         this.spreading.push({ obj: g, t: -Math.max(0, wait) });
       }
       this.markers.push({ obj: g, face: f });
+    }
+    // Loose building: a wrong cube shows a red X on each open side instead of colour squares.
+    // Ben: "when a wrong cube is placed, make a red x appear on the facet instead of color indicators."
+    for (const k of this.board.wrong ? this.board.wrong.keys() : []) {
+      const [x, y, z] = unkey(k);
+      for (const [u, v, w] of DIRS) {
+        const n = key(x + u, y + v, z + w);
+        if (this.board.placed.has(n) || this.board.wrong.has(n)) continue;
+        const g = new THREE.Group();
+        g.add(new THREE.Mesh(this.frameGeo, this.frameMat));
+        for (const a of [Math.PI / 4, -Math.PI / 4]) {
+          const bar = new THREE.Mesh(this.xGeo, this.xMat);
+          bar.rotation.z = a;
+          bar.position.z = 0.004;
+          g.add(bar);
+        }
+        g.position.set(x + u * FACE_OFF, y + v * FACE_OFF, z + w * FACE_OFF);
+        g.lookAt(g.position.x + u, g.position.y + v, g.position.z + w);
+        this.root.add(g);
+        const m = this.meshes.get(k);
+        const p = this.pressing.find((q) => q.m === m);
+        if (p) {
+          g.scale.setScalar(0.001);
+          this.spreading.push({ obj: g, t: -Math.max(0, THROW_MS - p.t) });
+        }
+        this.markers.push({ obj: g, face: null });
+      }
     }
   }
 
@@ -592,7 +621,7 @@ export class BuildView {
           h.snap = this.board.canPlace(to) ? { to, from, dir } : null;
           return;
         }
-        const mk = this.markers.find((m) => m.face.from === from && m.face.color === h.color && m.face.dir.every((v, i) => v === dir[i]));
+        const mk = this.markers.find((m) => m.face && m.face.from === from && (this.board.loose || m.face.color === h.color) && m.face.dir.every((v, i) => v === dir[i]));
         if (mk) {
           h.snap = mk.face;
           return;
@@ -610,7 +639,7 @@ export class BuildView {
     const seen = new Set();
     for (const mk of this.markers) {
       const f = mk.face;
-      if (f.color !== h.color || seen.has(f.to)) continue;
+      if (!f || (!this.board.loose && f.color !== h.color) || seen.has(f.to)) continue;
       seen.add(f.to);
       const w = this.root.localToWorld(new THREE.Vector3(...unkey(f.to)));
       const p = w.clone().project(this.camera);
@@ -685,7 +714,7 @@ export class BuildView {
         this.recentre(this.builtKeys());
         this.dropHeld();
         // Inside cubes now fill in quietly behind the surface (board.fillInside), so no floating "+N" label.
-        this.emit('placed', { key: to, color: h.color, hidden: res.hidden, done: res.done });
+        this.emit('placed', { key: to, color: h.color, hidden: res.hidden, done: res.done, wrong: !!res.wrong });
         this.emit('change');
         if (res.done) this.finish();
         return;
