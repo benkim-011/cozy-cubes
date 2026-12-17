@@ -257,6 +257,13 @@ export class BuildScreen {
     this.refresh();
     if (this.mode === 'puzzle') {
       this.hooks.onPlaced && this.hooks.onPlaced(1 + e.hidden.length);
+      const trapped = this.board.trappedWrong ? this.board.trappedWrong().length : 0;
+      if (trapped > (this.trappedSeen || 0)) {
+        this.trappedSeen = trapped;
+        this.say('A wrong cube is covered. Erase down to it', 3200);
+        return;
+      }
+      this.trappedSeen = trapped;
       if (e.wrong) {
         this.say(`That's not the right colour. Erase it and try again`, 2200);
         return;

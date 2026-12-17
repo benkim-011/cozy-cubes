@@ -172,6 +172,14 @@ export class PuzzleBoard {
     }
     return { done, total };
   }
+  // Wrong cubes closed in on every side (Ben: "you can trap wrong cubes ... make the red x visible through
+  // the other cubes"). They are never swapped for the right colour: the player erases down to them.
+  trappedWrong() {
+    return [...this.wrong.keys()].filter((k) => DIRS.every((d) => {
+      const n = add(k, d);
+      return this.placed.has(n) || this.wrong.has(n);
+    }));
+  }
   // The colour shown at a spot: a wrong cube's colour, else the model's.
   colorAt(k) {
     return this.wrong.get(k) || this.cubes.get(k);

@@ -98,6 +98,20 @@ export class BuildView {
     this.frameMat = new THREE.MeshBasicMaterial({ color: FRAME_COLOR, side: THREE.DoubleSide, toneMapped: false });
     this.xGeo = new THREE.PlaneGeometry(0.62, 0.12); // one bar of the red X on a wrong cube
     this.xMat = new THREE.MeshBasicMaterial({ color: 0xe8333f, side: THREE.DoubleSide, toneMapped: false });
+    // A trapped wrong cube: a red X in a white ring that shows through the cubes in front of it.
+    const xc = document.createElement('canvas');
+    xc.width = xc.height = 128;
+    const g2 = xc.getContext('2d');
+    g2.lineCap = 'round';
+    g2.fillStyle = 'rgba(255,255,255,0.92)';
+    g2.beginPath(); g2.arc(64, 64, 58, 0, Math.PI * 2); g2.fill();
+    g2.strokeStyle = '#e8333f'; g2.lineWidth = 9;
+    g2.beginPath(); g2.arc(64, 64, 52, 0, Math.PI * 2); g2.stroke();
+    g2.lineWidth = 16;
+    g2.beginPath(); g2.moveTo(40, 40); g2.lineTo(88, 88); g2.moveTo(88, 40); g2.lineTo(40, 88); g2.stroke();
+    const xTex = new THREE.CanvasTexture(xc);
+    xTex.colorSpace = THREE.SRGBColorSpace;
+    this.xRayMat = new THREE.SpriteMaterial({ map: xTex, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
     this.mats = {};
     this.markMats = {};
     this.ghostMats = {};
@@ -314,6 +328,15 @@ export class BuildView {
     }
     // Loose building: a wrong cube shows a red X on each open side instead of colour squares.
     // Ben: "when a wrong cube is placed, make a red x appear on the facet instead of color indicators."
+    for (const k of this.board.trappedWrong ? this.board.trappedWrong() : []) {
+      const s = new THREE.Sprite(this.xRayMat);
+      s.position.set(...unkey(k));
+      s.scale.setScalar(0.8);
+      s.renderOrder = 10; // drawn last, on top of the cubes in front of it
+      s.raycast = () => {}; // never catches a tap
+      this.root.add(s);
+      this.markers.push({ obj: s, face: null });
+    }
     for (const k of this.board.wrong ? this.board.wrong.keys() : []) {
       const [x, y, z] = unkey(k);
       for (const [u, v, w] of DIRS) {
