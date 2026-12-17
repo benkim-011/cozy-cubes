@@ -4,7 +4,7 @@
 // then writes src/models/designs.json. Rebuild afterwards (npx vite build).
 import fs from 'fs';
 import { COLORS } from '../src/colors.js';
-import { SERIES } from '../src/models/catalog.js';
+import { allSeries } from '../src/models/catalog.js';
 import { checkDesign } from '../src/game/board.js';
 
 const file = process.argv[2];
@@ -14,7 +14,7 @@ if (!file) {
 }
 const json = JSON.parse(fs.readFileSync(file, 'utf8'));
 if (json.format !== 1 || typeof json.designs !== 'object') throw new Error('Not a Cozy Cubes designs export');
-const known = new Set(SERIES.flatMap((s) => s.models.map((m) => m.id)));
+const known = new Set(allSeries().flatMap((s) => s.models.map((m) => m.id)));
 const out = {};
 let bad = 0;
 for (const [id, d] of Object.entries(json.designs)) {
@@ -50,5 +50,5 @@ for (const kind of ['models', 'series']) {
 const groups = {};
 for (const [id, d] of Object.entries(json.designs)) if (d && typeof d.series === 'string') groups[id] = d.series;
 const target = new URL('../src/models/designs.json', import.meta.url);
-fs.writeFileSync(target, JSON.stringify({ format: 1, note: `Baked from ${file.split(/[\\/]/).pop()} on ${new Date().toISOString().slice(0, 10)}`, designs: out, names, groups, newGroups: (json.newGroups || []).filter((g) => g && g.id && g.name) }, null, 1) + '\n');
+fs.writeFileSync(target, JSON.stringify({ format: 1, note: `Baked from ${file.split(/[\\/]/).pop()} on ${new Date().toISOString().slice(0, 10)}`, designs: out, names, groups, newGroups: (json.newGroups || []).filter((g) => g && g.id && g.name), deletedGroups: (json.deletedGroups || []).filter((id) => typeof id === 'string') }, null, 1) + '\n');
 console.log(`wrote src/models/designs.json (${Object.keys(out).length} designs)`);

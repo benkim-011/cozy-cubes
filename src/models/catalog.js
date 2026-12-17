@@ -2,7 +2,7 @@
 // These are stand-ins until Ben approves real designs through the design agent.
 // Each model is built in code so it is easy to tweak.
 import { Voxels } from './voxel.js';
-import { designOf, onDesignsChange, APPROVED, nameOf, customDesigns, groupOf, newGroups } from './designs.js';
+import { designOf, onDesignsChange, APPROVED, nameOf, customDesigns, groupOf, newGroups, groupDeleted } from './designs.js';
 
 // ---------- Critter series ----------
 
@@ -445,7 +445,8 @@ export const SIZES = {
   L: { name: 'Large', min: 400, max: 600 },
 };
 
-export const SERIES = [
+// Every group, deleted ones too (their designs still exist). SERIES (below) is the groups in use.
+const ALL_SERIES = [
   {
     id: 'critter',
     name: 'Critter',
@@ -501,6 +502,10 @@ export const SERIES = [
   },
 ];
 
+// The groups in use: ALL_SERIES minus the ones Ben deleted in the Studio (kept up to date in place).
+export const SERIES = [];
+export const allSeries = () => ALL_SERIES;
+
 export const STARTER_COLORS = { name: 'Starter colours', colors: ['white', 'black', 'red', 'orange', 'yellow', 'green', 'blue', 'brown'] };
 
 // Build every model once and attach its cube map, piece count, size and secret number.
@@ -512,13 +517,14 @@ const cache = new Map();
 // their designs use (filled in by allModels).
 function addNewGroups() {
   for (const g of newGroups()) {
-    if (SERIES.some((s) => s.id === g.id)) continue;
-    SERIES.push({ id: g.id, name: g.name, made: true, colorSet: { name: `${g.name} colours`, colors: [] }, models: [] });
+    if (ALL_SERIES.some((s) => s.id === g.id)) continue;
+    ALL_SERIES.push({ id: g.id, name: g.name, made: true, colorSet: { name: `${g.name} colours`, colors: [] }, models: [] });
   }
+  SERIES.splice(0, SERIES.length, ...ALL_SERIES.filter((s) => !groupDeleted(s.id)));
 }
 function applyNames() {
   addNewGroups();
-  for (const s of SERIES) {
+  for (const s of ALL_SERIES) {
     s.baseName = s.baseName || s.name;
     s.colorSet.baseName = s.colorSet.baseName || s.colorSet.name;
     s.name = nameOf('series', s.id, s.baseName);
@@ -539,19 +545,20 @@ export function sizeFor(n) {
 }
 
 export function placeholderCubes(id) {
-  for (const s of SERIES) for (const m of s.models) if (m.id === id) return m.build().normalised();
+  for (const s of ALL_SERIES) for (const m of s.models) if (m.id === id) return m.build().normalised();
   return null;
 }
 
 export function allModels() {
   if (cache.size) return [...cache.values()];
   // Every design with the group it is in now (Studio moves: groupOf), in code order, then sketch designs.
-  const known = new Set(SERIES.map((s) => s.id));
+  // Designs left in a deleted group (discarded with it) keep that group, so restoring it brings them back.
+  const known = new Set(ALL_SERIES.map((s) => s.id));
   const every = [
-    ...SERIES.flatMap((s) => s.models.map((m) => ({ m, home: s.id }))),
+    ...ALL_SERIES.flatMap((s) => s.models.map((m) => ({ m, home: s.id }))),
     ...customDesigns().map((c) => ({ m: { id: c.id, name: c.name, custom: true, build: () => new Voxels() }, home: c.series })),
   ].map((e) => ({ ...e, group: known.has(groupOf(e.m.id, e.home)) ? groupOf(e.m.id, e.home) : e.home }));
-  for (const s of SERIES) {
+  for (const s of ALL_SERIES) {
     const mine = every.filter((e) => e.group === s.id);
     const ordered = [...mine.filter((e) => e.group === e.home), ...mine.filter((e) => e.group !== e.home)].map((e) => e.m);
     if (s.made) {
@@ -567,7 +574,7 @@ export function allModels() {
     built.forEach(({ m, d, cubes }, i) => {
       const n = cubes.size;
       cache.set(m.id, {
-        ...m, name: nameOf('models', m.id, m.name), series: s.id, seriesName: s.name, number: i + 1, secretName: `${s.name} ${i + 1}`,
+        ...m, name: nameOf('models', m.id, m.name), series: s.id, seriesName: s.name, groupGone: groupDeleted(s.id), number: i + 1, secretName: `${s.name} ${i + 1}`,
         cubes, pieces: n, size: sizeFor(n), status: d.status, approved: d.status === APPROVED, edited: d.edited,
       });
     });
@@ -575,6 +582,6 @@ export function allModels() {
   return [...cache.values()];
 }
 export const getModel = (id) => (allModels(), cache.get(id));
-export const getSeries = (id) => SERIES.find((s) => s.id === id);
+export const getSeries = (id) => ALL_SERIES.find((s) => s.id === id);
 // What players get: only designs Ben has approved in the Design Studio.
-export const liveModels = () => allModels().filter((m) => m.approved);
+export const liveModels = () => allModels().filter((m) => m.approved && !m.groupGone);

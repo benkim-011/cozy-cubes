@@ -1,5 +1,5 @@
 // Coins, capsules, dust and sets. Soft currency only: nothing here ever uses real money.
-import { allModels, liveModels, getModel, getSeries, SERIES, SIZES, STARTER_COLORS } from '../models/catalog.js';
+import { allModels, liveModels, getModel, getSeries, SERIES, allSeries, SIZES, STARTER_COLORS } from '../models/catalog.js';
 import { load, save, today } from './save.js';
 
 // Starting numbers from the spec; easy to tune here.
@@ -119,7 +119,8 @@ export function seriesStats(seriesId) {
 export function colorSets() {
   return [
     { ...STARTER_COLORS, unlocked: true, how: '' },
-    ...SERIES.map((x) => ({ ...x.colorSet, unlocked: !!s().setsDone[x.id], how: `Finish the ${x.name} set` })),
+    // A colour set already won stays even if its group was deleted in the Studio.
+    ...allSeries().filter((x) => SERIES.includes(x) || s().setsDone[x.id]).map((x) => ({ ...x.colorSet, unlocked: !!s().setsDone[x.id], how: `Finish the ${x.name} set` })),
   ];
 }
 export const ownedColors = () => colorSets().filter((c) => c.unlocked).flatMap((c) => c.colors);

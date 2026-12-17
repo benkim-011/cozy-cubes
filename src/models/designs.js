@@ -27,6 +27,8 @@ function store() {
   local.custom = local.custom || []; // designs made from sketches: [{ id, series, name }]
   local.groups = local.groups || {}; // designs moved to another group (series): id -> series id
   local.newGroups = local.newGroups || []; // groups Ben made in the Studio: [{ id, name }]
+  local.deleted = local.deleted || {}; // groups deleted (true) or brought back (false) on this device
+  local.discardedWith = local.discardedWith || {}; // group id -> designs discarded along with it
   return local;
 }
 function persist() {
@@ -150,6 +152,35 @@ export function addGroup(name) {
   return id;
 }
 
+// Ben: "i want to be able to delete categories". A deleted group is hidden everywhere (Studio, models
+// list, capsules, shelf) but kept, so it can be brought back from the Discarded folder. Its designs are
+// moved to another group or discarded first (Studio). This device's choice, else the baked one.
+const bakedDeleted = new Set(baked.deletedGroups || []);
+export function groupDeleted(id) {
+  const l = store().deleted[id];
+  return l === undefined ? bakedDeleted.has(id) : l;
+}
+// discarded: the designs discarded along with it, which come back with it on Restore.
+// Each keeps the status it had (Approved stays Approved).
+export function deleteGroup(id, discarded = []) {
+  store().deleted[id] = true;
+  const was = {};
+  for (const d of discarded) {
+    was[d] = designOf(d).status;
+    entry(d).status = DISCARDED;
+  }
+  if (discarded.length) store().discardedWith[id] = was;
+  persist();
+}
+export function restoreGroup(id) {
+  store().deleted[id] = false;
+  for (const [d, status] of Object.entries(store().discardedWith[id] || {})) {
+    if (designOf(d).status === DISCARDED) entry(d).status = status;
+  }
+  delete store().discardedWith[id];
+  persist();
+}
+
 // Load a Studio export: every design in it becomes this device's version.
 export function importDesigns(json) {
   if (!json || json.format !== 1 || typeof json.designs !== 'object') throw new Error('Not a Cozy Cubes designs file');
@@ -166,6 +197,7 @@ export function importDesigns(json) {
       if (typeof n === 'string' && n.trim()) store().names[kind][id] = n.trim().slice(0, 28);
     }
   }
+  if (Array.isArray(json.deletedGroups)) for (const id of json.deletedGroups) if (typeof id === 'string') store().deleted[id] = true;
   persist();
 }
 

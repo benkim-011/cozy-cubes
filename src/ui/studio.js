@@ -5,8 +5,8 @@ import { h, toast } from './dom.js';
 import { icons } from './icons.js';
 import { topBar } from './common.js';
 import { confirmSheet, renameSheet } from './overlays.js';
-import { allModels, SERIES, SIZES } from '../models/catalog.js';
-import { sketches, newSketch, updateSketch, makeDesign, moveDesign, addGroup } from '../models/designs.js';
+import { allModels, allSeries, SERIES, SIZES } from '../models/catalog.js';
+import { sketches, newSketch, updateSketch, makeDesign, moveDesign, addGroup, deleteGroup, restoreGroup, groupDeleted } from '../models/designs.js';
 import { choiceSheet } from './overlays.js';
 import { APPROVED, DRAFT, DISCARDED, setName, setStatus, revert, importDesigns, designOf } from '../models/designs.js';
 import { checkDesign } from '../game/board.js';
@@ -44,7 +44,7 @@ export function studioScreen(ctx) {
     onClick: () => renameSheet('', (name) => { addGroup(name); toast(`${name} group made. Move designs into it or make one from a sketch.`, 3000); ctx.go('studio'); }, 'New group'),
   }, h('span.ico', { html: icons.plus }), 'New group');
   const sections = SERIES.map((s) => h('div.studio-series',
-    h('div.section-title', h('span', s.name, renameBtn(ctx, 'series', s.id, s.name, 'Rename group'), h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${models.filter((m) => m.series === s.id).length} approved`))),
+    h('div.section-title', h('span', s.name, renameBtn(ctx, 'series', s.id, s.name, 'Rename group'), SERIES.length > 1 && deleteGroupBtn(ctx, s, models), h('span.count', ` ${models.filter((m) => m.series === s.id && m.approved).length}/${models.filter((m) => m.series === s.id).length} approved`))),
     live.filter((m) => m.series === s.id).map((m) => designRow(ctx, m)),
     s.made && !live.some((m) => m.series === s.id) && h('div.card.sketch-empty', 'Empty group. Use Move on a design, or Make this a design on a sketch, to fill it.')));
 
@@ -60,13 +60,15 @@ export function studioScreen(ctx) {
       : h('div.card.sketch-empty', 'Tap New sketch to build anything you like, with every colour.'));
 
   // Discarded designs are kept, out of the way, in a folder that opens and closes.
-  const binCount = binned.length + binSketches.length;
+  const goneGroups = allSeries().filter((g) => groupDeleted(g.id));
+  const binCount = binned.length + binSketches.length + goneGroups.length;
   const bin = binCount > 0 && h(`div.studio-bin${binOpen ? '.open' : ''}`,
     h('button.bin-head', { onClick: () => { binOpen = !binOpen; ctx.go('studio'); } },
       h('span.ico', { html: icons.folder }),
       h('span.bin-title', 'Discarded'),
       h('span.bin-count', String(binCount)),
       h('span.bin-hint', binOpen ? 'Close' : 'Open')),
+    binOpen && goneGroups.map((g) => goneGroupRow(ctx, g, models)),
     binOpen && binned.map((m) => designRow(ctx, m)),
     binOpen && binSketches.map((s) => sketchRow(ctx, s)));
 
@@ -98,10 +100,10 @@ function designRow(ctx, m) {
       h('div.design-pic', h('img', { src: thumb(m.cubes, `studio:${m.id}`), alt: m.name })),
       h('div.design-info',
         h('div.design-name', m.name, renameBtn(ctx, 'models', m.id, m.name, 'Rename design'), h('span.status-badge.gone', 'Discarded')),
-        h('div.design-meta', `${SERIES.find((s) => s.id === m.series)?.name || ''} · ${m.secretName} · ${m.pieces} pieces`),
+        h('div.design-meta', `${m.seriesName}${m.groupGone ? ' (deleted group)' : ''} · ${m.secretName} · ${m.pieces} pieces`),
         h('div.design-actions',
           h('button.btn-soft.small', { onClick: () => ctx.editDesign(m) }, h('span.ico', { html: icons.edit }), 'Open'),
-          h('button.btn-main.small', { onClick: () => { setStatus(m.id, DRAFT); toast(`${m.name} is back as a draft`); ctx.go('studio'); } }, 'Restore'))));
+          h('button.btn-main.small', { onClick: () => restoreDesign(ctx, m) }, 'Restore'))));
   }
   const discard = () => {
     setStatus(m.id, DISCARDED);
@@ -175,6 +177,55 @@ function moveTo(ctx, m) {
       toast(`${m.name} moved to ${x.name}`);
       ctx.go('studio');
     } })), { label: 'Cancel' }]);
+}
+
+// Ben: "i want to be able to delete categories". Nothing is lost: the group goes to the Discarded folder
+// (Restore brings it back) and its designs are either moved to another group or discarded with it.
+function deleteGroupBtn(ctx, s, models) {
+  return h('button.rename-btn.delete-group-btn', { title: 'Delete group', 'aria-label': 'Delete group', onClick: () => deleteCategory(ctx, s, models) },
+    h('span.ico', { html: icons.trash }));
+}
+function deleteCategory(ctx, s, models) {
+  const mine = models.filter((m) => m.series === s.id);
+  const done = (text, discard = []) => { deleteGroup(s.id, discard); toast(text, 3200); ctx.go('studio'); };
+  if (!mine.length) {
+    return confirmSheet('Delete this category?', `${s.name} is empty. It goes to the Discarded folder, where Restore brings it back.`, 'Delete',
+      () => done(`${s.name} deleted. It's in the Discarded folder.`));
+  }
+  const n = mine.length === 1 ? '1 design' : `${mine.length} designs`;
+  const others = SERIES.filter((x) => x.id !== s.id);
+  choiceSheet('Delete this category?', `${s.name} has ${n}. Move them to another group, or discard them with it? Either way nothing is lost: the category waits in the Discarded folder, and Restore brings it back with its designs.`, [
+    { label: 'Cancel' },
+    { label: 'Discard them with it', onClick: () => {
+      done(`${s.name} and its ${n} are in the Discarded folder`, mine.filter((m) => m.status !== DISCARDED).map((m) => m.id));
+    } },
+    { label: 'Move them', main: true, onClick: () => choiceSheet(`Move ${n} from ${s.name}`, `Which group should they go in? Then ${s.name} is deleted.`,
+      [...others.map((x) => ({ label: x.name, main: true, onClick: () => {
+        for (const m of mine) moveDesign(m.id, x.id);
+        done(`${n} moved to ${x.name}; ${s.name} deleted`);
+      } })), { label: 'Cancel' }]) },
+  ]);
+}
+// A deleted group in the Discarded folder: Restore brings it back, with the designs discarded along with it.
+function goneGroupRow(ctx, g, models) {
+  const n = models.filter((m) => m.series === g.id).length;
+  return h('div.card.design-row.discarded.gone-group',
+    h('div.design-pic', h('div.sketch-blank', { html: icons.folder })),
+    h('div.design-info',
+      h('div.design-name', g.name, h('span.status-badge.gone', 'Deleted group')),
+      h('div.design-meta', n ? `${n} discarded ${n === 1 ? 'design' : 'designs'} inside` : 'Empty'),
+      h('div.design-actions',
+        h('button.btn-main.small', { onClick: () => { restoreGroup(g.id); toast(`${g.name} is back`); ctx.go('studio'); } }, 'Restore'))));
+}
+// Restore a discarded design. If its group was deleted, pick a group for it (or bring that group back).
+function restoreDesign(ctx, m) {
+  const back = () => { setStatus(m.id, DRAFT); toast(`${m.name} is back as a draft`); ctx.go('studio'); };
+  if (!m.groupGone) return back();
+  choiceSheet(`Restore ${m.name}`, `Its group, ${m.seriesName}, was deleted. Which group should it go in?`, [
+    ...SERIES.map((x) => ({ label: x.name, main: true, onClick: () => { moveDesign(m.id, x.id); back(); } })),
+    { label: `Bring back ${m.seriesName}`, onClick: () => { restoreGroup(m.series); back(); } },
+    { label: 'Cancel' },
+  ]);
 }
 
 // Small pencil next to a title or group name: opens a pop-up to rename it.
