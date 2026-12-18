@@ -734,6 +734,10 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: rgba(255, 255, 255, 0.92); 
 .machine-strip { padding-left: 0; padding-right: 0; gap: 0; }
 .machine-slide { flex-basis: 100%; max-width: none; padding: 0 16px; box-sizing: border-box; }
 .machine-slide .m-label { max-width: 360px; }
+/* Ben: the machine you tapped is shown much bigger, so the lineup card on the glass is easy to read */
+.machine-slide .machine { zoom: 1.3; }
+@media (max-width: 370px) { .machine-slide .machine { zoom: 1.15; } }
+.machine-arrow { top: 230px; }
 /* models you own but haven't finished, on the shelf */
 .gcap.opened .gcap-top { transform: translate(-24%, -34%) rotate(-38deg); }
 .shelf-slot.working .stand .gcap { width: 100%; max-width: 74px; margin: 0 auto 2px; }
