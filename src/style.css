@@ -743,3 +743,12 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: #a07250; }
 .machine-area { max-width: 520px; margin: 0 auto; }
 .machine-strip { padding-left: 12%; padding-right: 12%; }
 .machine-slide { flex-basis: 76%; }
+/* models you own but haven't finished, on the shelf */
+.gcap.opened .gcap-top { transform: translate(-24%, -34%) rotate(-38deg); }
+.gcap-peek { position: absolute; left: 22%; right: 22%; top: 12%; }
+.gcap-peek .mystery { width: 100% !important; height: auto !important; margin: 0 !important; }
+.shelf-slot.working .stand .gcap { width: 100%; max-width: 74px; margin: 0 auto 2px; }
+.shelf-slot.working .figure { opacity: 0.95; }
+.arranging .shelf-slot.working { touch-action: none; cursor: grab; }
+.mini-progress { width: 70%; height: 5px; margin-top: 2px; border-radius: 3px; background: rgba(0, 0, 0, 0.1); overflow: hidden; }
+.mini-progress i { display: block; height: 100%; background: #2fbf71; border-radius: 3px; }

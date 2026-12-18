@@ -11,6 +11,7 @@ import { load, save, reset } from '../meta/save.js';
 import { allModels, liveModels, SERIES, SIZES } from '../models/catalog.js';
 import { thumb, cubesHash, drawnFrom } from '../game/thumbs.js';
 import * as fx from '../game/fx.js';
+import { PuzzleBoard } from '../game/board.js';
 import { PLAY } from '../game/look.js';
 
 // ---------- Home ----------
@@ -199,11 +200,20 @@ export function syncShelves() {
   st.shelves = st.shelves || [];
   const order = new Map(SERIES.map((x, k) => [x.id, k]));
   const models = liveModels().filter((m) => st.built[m.id]).sort((a, b) => (order.get(a.series) ?? 99) - (order.get(b.series) ?? 99) || a.number - b.number);
-  const valid = new Set([...models.map((m) => m.id), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
+  // Ben: "when opened and not started, i want it to appear on my shelf at the current state": models you
+  // own but haven't finished (a copy from a capsule) stand there too as "w:<id>", an open capsule or the
+  // build so far.
+  const working = liveModels().filter((m) => (st.copies[m.id] || 0) > 0).sort((a, b) => (order.get(a.series) ?? 99) - (order.get(b.series) ?? 99) || a.number - b.number);
+  const valid = new Set([...models.map((m) => m.id), ...working.map((m) => `w:${m.id}`), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
   const seen = new Set();
+  const onShelf = new Set(st.shelves.flatMap((q) => q.items).filter(Boolean));
   for (const sh of st.shelves) {
     sh.items = Array.from({ length: PER_SHELF }, (_, k) => sh.items[k] ?? null)
-      .map((x) => (x && valid.has(x) && !seen.has(x) ? (seen.add(x), x) : null));
+      .map((x) => {
+        // a build just finished takes the spot where it stood while you were building it
+        if (x && x.startsWith('w:') && !valid.has(x) && valid.has(x.slice(2)) && !onShelf.has(x.slice(2)) && !seen.has(x.slice(2))) x = x.slice(2);
+        return x && valid.has(x) && !seen.has(x) ? (seen.add(x), x) : null;
+      });
   }
   const place = (id, tag, name) => {
     let sh = st.shelves.find((q) => q.tag === tag && q.items.includes(null));
@@ -216,6 +226,7 @@ export function syncShelves() {
     seen.add(id);
   };
   for (const m of models) if (!seen.has(m.id)) place(m.id, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
+  for (const m of working) if (!seen.has(`w:${m.id}`)) place(`w:${m.id}`, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
   for (const p of st.projects) if (p.onShelf && !seen.has(`p:${p.id}`)) place(`p:${p.id}`, 'builds', 'My builds');
   // the starting shelf (made while there was nothing to show) goes once real shelves exist and it's empty
   const isStarter = (q) => q.tag === 'default' || (q.tag === '' && q.name === 'My shelf');
@@ -267,6 +278,22 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
     }), PER_SHELF));
 
   const itemFigure = (id) => {
+    if (id.startsWith('w:')) {
+      const m = liveModels().find((x) => x.id === id.slice(2));
+      if (!m) return null;
+      const keys = st.progress[m.id] || [];
+      const name = eco.hasBuilt(m.id) ? m.name : m.secretName;
+      if (!keys.length) {
+        // just opened: the capsule with its lid tipped back and the secret peeking out
+        const cap = capsuleEl(eco.capsuleColor(m).c, '.opened');
+        cap.insertBefore(h('div.gcap-peek', mystery(true)), cap.querySelector('.gcap-top'));
+        return { el: cap, name, sub: 'Not started', open: () => ctx.openModel(m), working: 0 };
+      }
+      // part built: exactly the cubes placed so far
+      const board = new PuzzleBoard(m.cubes, keys);
+      const sofar = new Map([...board.placed].map((k) => [k, m.cubes.get(k)]));
+      return { el: h('img.figure', { src: thumb(sofar, id), alt: name, draggable: 'false' }), name, open: () => ctx.openModel(m), working: board.placed.size / m.pieces };
+    }
     if (id.startsWith('p:')) {
       const p = st.projects.find((x) => `p:${x.id}` === id);
       return p && { el: h('img.figure', { src: thumb(new Map(Object.entries(p.cubes)), id), alt: p.name, draggable: 'false' }), name: p.name, open: () => ctx.openProject(p) };
@@ -294,7 +321,8 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
     if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) {
       drag.on = true;
       picked = null;
-      drag.ghost = h('img.shelf-ghost', { src: drag.figure.src, alt: '' });
+      drag.ghost = drag.figure.cloneNode(true); // a picture or an open capsule
+      drag.ghost.className = `shelf-ghost ${drag.figure.className}`;
       document.body.append(drag.ghost);
       drag.figure.classList.add('dragging');
       fx.buzz(6);
@@ -351,7 +379,7 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
             onClick: () => { if (arranging && picked) { move(picked, { s: si, i }); picked = null; render(); } } },
             h('div.stand', h('i.spot-mark')), h('div.tag'));
         }
-        const slot = h(`button.shelf-slot.built${isPicked ? '.picked' : ''}`, { 'data-s': si, 'data-i': i, 'data-id': id, title: f.name,
+        const slot = h(`button.shelf-slot${f.working !== undefined ? '.working' : '.built'}${isPicked ? '.picked' : ''}`, { 'data-s': si, 'data-i': i, 'data-id': id, title: f.name,
           onClick: () => {
             if (box.dataset.justDragged) return;
             if (!arranging) return f.open();
@@ -361,7 +389,7 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
             render();
           } },
           h('div.stand', f.el, h('i.contact')),
-          h('div.tag', h('b', f.name)));
+          h('div.tag', h('b', f.name), f.working !== undefined && (f.working ? h('div.mini-progress', h('i', { style: { width: `${Math.round(f.working * 100)}%` } })) : h('span', f.sub))));
         if (arranging) {
           slot.addEventListener('pointerdown', (e) => { startDrag(e, { s: si, i }, f.el); slot.setPointerCapture(e.pointerId); });
           slot.addEventListener('pointermove', onMove);
