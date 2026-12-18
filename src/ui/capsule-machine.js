@@ -60,7 +60,8 @@ export function capsulesScreen(ctx, focus) {
       dome.append(h('img.m-ball', { src: capsuleSrc(c), alt: '', draggable: 'false', style: { left: `${x}%`, top: `${y}%`, transform: `rotate(${Math.round(rnd(i, 9) * 360)}deg)`, '--d': `${Math.round(rnd(i, 11) * 120)}ms` } }));
     }
 
-    const crank = h('div.m-crank', h('i'));
+    // the crank works too: turn it to buy (same as the price button)
+    const crank = h('button.m-crank', { 'aria-label': 'Turn the crank', onClick: () => buy.disabled || pay(!!free) }, h('i'));
     const tray = h('div.m-tray');
     const machine = h('div.machine', { style: { '--body-a': bodyA, '--body-b': bodyB } },
       h('div.m-sign', h('b', series.name)),
@@ -177,15 +178,19 @@ export function capsulesScreen(ctx, focus) {
   let drag = null;
   strip.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' || busy) return;
-    drag = { x: e.clientX, left: strip.scrollLeft, moved: false };
-    strip.setPointerCapture(e.pointerId);
-    strip.classList.add('dragging');
+    // Don't grab the mouse yet: a plain click must still reach the buttons (Ben: "right now it doesnt do
+    // anything"). Only a real drag takes over.
+    drag = { x: e.clientX, left: strip.scrollLeft, moved: false, id: e.pointerId };
   });
   strip.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x;
-    if (Math.abs(dx) > 4) drag.moved = true;
-    strip.scrollLeft = drag.left - dx;
+    if (!drag.moved && Math.abs(dx) > 6) {
+      drag.moved = true;
+      strip.setPointerCapture(drag.id);
+      strip.classList.add('dragging');
+    }
+    if (drag.moved) strip.scrollLeft = drag.left - dx;
   });
   const endDrag = () => {
     if (!drag) return;

@@ -738,3 +738,5 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: #a07250; }
 .build-btn .ico.ring svg { fill: #fff; }
 .build-btn.idle .ico.ring { background: radial-gradient(closest-side, #c5d0e0 76%, transparent 78%), #dfe8f3; }
 .build-btn.idle { opacity: 0.75; }
+.m-crank { border: 0; padding: 0; cursor: pointer; }
+.m-crank:active { transform: rotate(40deg); }
