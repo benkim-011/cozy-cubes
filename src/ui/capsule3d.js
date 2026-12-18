@@ -28,7 +28,8 @@ export const CAPSULE_PALETTE = [
 
 const BIG = 256; // owned capsules, drawn at this many pixels
 const SMALL = 112; // capsules inside the machines
-const CUBE = 0.15; // pile cube size (the capsule is 1 wide)
+const CUBE = 0.17; // pile cube size (the capsule is 1 wide)
+const FLOOR = 0.16; // a little above the base's real floor (hidden under the cubes), so the pile shows over the rim
 const cache = new Map();
 let R = null;
 
@@ -91,7 +92,7 @@ function setup() {
 // The model's colors as a loose pile: the mix stays true to the model (small colors count as at least 1 in
 // 10 so they still show), and cubes are dropped one by one at random spots, rolling into the lowest of a
 // few, so they settle into a mound inside the capsule. Same pile every time for the same model.
-export function pileOf(m, N = 44) {
+export function pileOf(m, N = 56) {
   const counts = {};
   for (const c of m.cubes.values()) counts[c] = (counts[c] || 0) + 1;
   const order = Object.entries(counts), total = m.cubes.size;
@@ -109,26 +110,32 @@ export function pileOf(m, N = 44) {
   picks.reverse(); // the last cubes dropped end up on top, where they're seen
   let r = [...m.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 233280;
   const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
-  const G = 0.05, RAD = 0.29, s = CUBE, heights = new Map();
+  const G = 0.05, RAD = 0.29, WIDE = 0.43 - CUBE / 2, s = CUBE, heights = new Map();
   const key = (x, z) => `${Math.round(x / G)},${Math.round(z / G)}`;
   const landing = (x, z) => {
     let top = 0;
-    for (let dx = -s / 2; dx <= s / 2; dx += G) for (let dz = -s / 2; dz <= s / 2; dz += G) top = Math.max(top, heights.get(key(x + dx, z + dz)) || 0);
+    for (let dx = G / 2 - s / 2; dx < s / 2; dx += G) for (let dz = G / 2 - s / 2; dz < s / 2; dz += G) top = Math.max(top, heights.get(key(x + dx, z + dz)) || 0);
     return top;
   };
   const out = [];
   for (let i = 0; i < N; i++) {
     let x = 0, z = 0, best = Infinity;
+    const roomy = (cx, cz) => landing(cx, cz) <= 0.44 - Math.hypot(cx, cz) * 0.25; // under the lid's curved top
     for (let t = 0; t < 6; t++) {
       const cx = ((rnd() + rnd()) / 2 - 0.5) * 2 * RAD, cz = ((rnd() + rnd()) / 2 - 0.5) * 2 * RAD;
       const hh = landing(cx, cz) + Math.hypot(cx, cz) * 0.55; // a slight pull to the middle keeps it a heap
       if (hh < best) { best = hh; x = cx; z = cz; }
     }
+    // the middle is full: roll out toward the sides instead
+    for (let t = 0; t < 24 && !roomy(x, z); t++) {
+      x = (rnd() - 0.5) * 2 * WIDE;
+      z = (rnd() - 0.5) * 2 * WIDE;
+    }
+    if (!roomy(x, z)) continue;
     const top = landing(x, z);
-    if (top > 0.5 - Math.hypot(x, z) * 0.6) continue; // stays under the lid's curved top
     const y = top + s * (0.5 - 0.15 * rnd());
-    for (let dx = -s / 2; dx <= s / 2; dx += G) for (let dz = -s / 2; dz <= s / 2; dz += G) heights.set(key(x + dx, z + dz), y + s / 2);
-    out.push({ c: picks[i], x, y: 0.08 + y, z, rx: (rnd() - 0.5) * 0.6, ry: rnd() * Math.PI, rz: (rnd() - 0.5) * 0.6 });
+    for (let dx = G / 2 - s / 2; dx < s / 2; dx += G) for (let dz = G / 2 - s / 2; dz < s / 2; dz += G) heights.set(key(x + dx, z + dz), y + s / 2);
+    out.push({ c: picks[i], x, y: FLOOR + y, z, rx: (rnd() - 0.5) * 0.6, ry: rnd() * Math.PI, rz: (rnd() - 0.5) * 0.6 });
   }
   return out;
 }
@@ -221,15 +228,25 @@ export function capsuleEl(color, cls = '', m = null) {
     h('img.gcap-top', { src: lidSrc(), alt: '', draggable: 'false' }));
 }
 
-// The big capsule you look at before choosing, and its opening, the one live 3D moment: on play() it
-// rattles with the pile bouncing inside, then the lid pops off and the cubes burst out. Draws into a plain
-// 2D canvas; the shared 3D scene is put back after every use, so nothing is kept.
+// The big capsule you look at before choosing. You can drag it to turn it, and the cubes tumble inside
+// (simple ball physics, only while something moves). play() is the opening, the one big live moment: it
+// rattles, then the lid pops off and the cubes burst out. Draws into a plain 2D canvas; the shared 3D scene
+// is put back after every use, so nothing is kept while it sits still.
+const MID = new THREE.Vector3(0, 0.46, 0); // turn around the capsule's middle
+const IN = { x: 0.43, lo: FLOOR, hi: 0.86 }; // the inside: half width, floor, under the lid's top
+const BALL = CUBE * 0.48;
 export function openingStage(color, m) {
   const px = Math.round(500 * Math.min(2, devicePixelRatio || 1));
   const cv = h('canvas.gcap-live', { width: px, height: px });
   const g = cv.getContext('2d');
   const r = setup();
-  let cubes = [], raf = 0;
+  const cubes = pileOf(m).map((p) => ({
+    p: new THREE.Vector3(p.x, p.y, p.z),
+    v: new THREE.Vector3(),
+    q: new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rx, p.ry, p.rz)),
+  }));
+  const turn = new THREE.Quaternion(); // how the capsule is turned
+  let meshes = [], raf = 0, live = false;
   const SHAKE = 1000, END = 1700;
   // a wider view than the still pictures, so the cubes have room to fly (the CSS lets it spill over)
   const prep = () => {
@@ -237,7 +254,12 @@ export function openingStage(color, m) {
     r.cam.updateProjectionMatrix();
     r.base.material.color.set(color);
     r.base.visible = r.lid.visible = true;
-    cubes = fillPile(m).map((mesh) => ({ mesh, home: mesh.position.clone(), v: new THREE.Vector3() }));
+    meshes = fillPile(m);
+  };
+  const place = () => {
+    r.capsule.quaternion.copy(turn);
+    r.capsule.position.copy(MID).sub(MID.clone().applyQuaternion(turn));
+    cubes.forEach((c, i) => { meshes[i].position.copy(c.p); meshes[i].quaternion.copy(c.q); });
   };
   const show = () => {
     r.renderer.setSize(px, px, false);
@@ -247,6 +269,7 @@ export function openingStage(color, m) {
   };
   const reset = () => {
     cancelAnimationFrame(raf);
+    live = false;
     r.pile.clear();
     r.lid.position.set(0, 0, 0);
     r.lid.rotation.set(0, 0, 0);
@@ -257,12 +280,127 @@ export function openingStage(color, m) {
     r.cam.updateProjectionMatrix();
     r.renderer.setSize(BIG, BIG, false); // don't keep a big drawing buffer around
   };
-  prep();
-  show();
-  reset();
+  prep(); place(); show(); reset();
 
-  const play = () => {
+  // ---- turning it by hand ----
+  const tmp = new THREE.Vector3(), w = new THREE.Vector3(), wOld = new THREE.Vector3(), acc = new THREE.Vector3();
+  const lastTurn = new THREE.Quaternion();
+  let held = false, spin = { x: 0, y: 0 }, calm = 0;
+  const step = (dt) => {
+    // the capsule's spin, seen from inside it, pushes the cubes around (they lag behind and fly outward)
+    const d = turn.clone().multiply(lastTurn.clone().invert());
+    const ang = 2 * Math.acos(Math.min(1, Math.abs(d.w)));
+    w.set(d.x, d.y, d.z);
+    if (w.lengthSq() > 1e-12) w.normalize().multiplyScalar((d.w < 0 ? -ang : ang) / dt);
+    else w.set(0, 0, 0);
+    w.applyQuaternion(turn.clone().invert());
+    acc.copy(w).sub(wOld).divideScalar(dt);
+    wOld.copy(w);
+    lastTurn.copy(turn);
+    const down = new THREE.Vector3(0, -9, 0).applyQuaternion(turn.clone().invert());
+    const n = 3, hh = dt / n;
+    let fast = 0;
+    for (let k = 0; k < n; k++) {
+      for (const c of cubes) {
+        const rp = tmp.copy(c.p).sub(MID);
+        const a = down.clone()
+          .sub(new THREE.Vector3().crossVectors(acc, rp))
+          .sub(new THREE.Vector3().crossVectors(w, new THREE.Vector3().crossVectors(w, rp)))
+          .sub(new THREE.Vector3().crossVectors(w, c.v).multiplyScalar(2));
+        c.v.addScaledVector(a, hh).multiplyScalar(0.992);
+        c.p.addScaledVector(c.v, hh);
+        // the walls, floor and lid
+        for (const ax of ['x', 'y', 'z']) {
+          const lo = ax === 'y' ? IN.lo + BALL : -IN.x + BALL, hi = ax === 'y' ? IN.hi - BALL : IN.x - BALL;
+          if (c.p[ax] < lo || c.p[ax] > hi) {
+            c.p[ax] = Math.min(hi, Math.max(lo, c.p[ax]));
+            c.v[ax] *= -0.25;
+            for (const o of ['x', 'y', 'z']) if (o !== ax) c.v[o] *= 0.9; // a little friction
+          }
+        }
+      }
+      // cubes push each other apart (as balls, close enough at this size), a few passes so stacks hold up
+      for (let pass = 0; pass < 3; pass++) for (let i = 0; i < cubes.length; i++) for (let j = i + 1; j < cubes.length; j++) {
+        const A = cubes[i], B = cubes[j];
+        tmp.copy(A.p).sub(B.p);
+        const dist = tmp.length();
+        if (dist >= 2 * BALL || dist < 1e-6) continue;
+        tmp.divideScalar(dist);
+        const push = (2 * BALL - dist) / 2;
+        A.p.addScaledVector(tmp, push);
+        B.p.addScaledVector(tmp, -push);
+        const vn = new THREE.Vector3().subVectors(A.v, B.v).dot(tmp);
+        if (vn < 0) { A.v.addScaledVector(tmp, -vn * 0.6); B.v.addScaledVector(tmp, vn * 0.6); }
+        // grip: touching cubes slide less against each other, so they heap instead of rolling flat
+        const rel = new THREE.Vector3().subVectors(A.v, B.v).multiplyScalar(0.04);
+        A.v.sub(rel); B.v.add(rel);
+      }
+    }
+    for (const c of cubes) {
+      const sp = c.v.length();
+      fast = Math.max(fast, sp);
+      if (sp > 0.05) c.q.premultiply(new THREE.Quaternion().setFromAxisAngle(tmp.set(c.v.z, 0, -c.v.x).normalize(), (sp * dt) / BALL));
+    }
+    return fast;
+  };
+  const tick = () => {
+    const dt = 1 / 60;
+    if (held) {
+      turn.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(spin.y, spin.x, 0)));
+      spin.x = spin.y = 0;
+    } else {
+      turn.slerp(new THREE.Quaternion(), 0.06); // settles back upright when you let go
+    }
+    const fast = step(dt);
+    place();
+    show();
+    const upright = 1 - Math.abs(turn.w) < 1e-5;
+    calm = !held && upright && fast < 0.08 ? calm + 1 : 0;
+    if (calm > 20) {
+      turn.identity();
+      for (const c of cubes) c.v.set(0, 0, 0);
+      place(); show(); reset();
+      return;
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  const wake = () => {
+    if (live) return;
+    live = true;
     prep();
+    lastTurn.copy(turn);
+    wOld.set(0, 0, 0);
+    raf = requestAnimationFrame(tick);
+  };
+  const grab = (el) => {
+    el.style.touchAction = 'none';
+    let x0 = 0, y0 = 0;
+    el.addEventListener('pointerdown', (e) => {
+      held = true;
+      x0 = e.clientX; y0 = e.clientY;
+      el.setPointerCapture(e.pointerId);
+      wake();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!held) return;
+      spin.x += (e.clientX - x0) * 0.012;
+      spin.y += (e.clientY - y0) * 0.012;
+      x0 = e.clientX; y0 = e.clientY;
+    });
+    const up = () => { held = false; };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+
+  // ---- the opening ----
+  const play = () => {
+    held = false;
+    cancelAnimationFrame(raf);
+    turn.identity();
+    if (!live) prep();
+    live = true;
+    place();
+    const homes = cubes.map((c) => c.p.clone());
     const t0 = performance.now();
     let popped = false;
     const frame = (now) => {
@@ -271,24 +409,24 @@ export function openingStage(color, m) {
         const k = Math.sin((t / SHAKE) * Math.PI); // rattle builds and settles
         r.capsule.rotation.z = Math.sin(t / 28) * 0.12 * k;
         r.capsule.position.x = Math.sin(t / 37) * 0.04 * k;
-        for (const c of cubes) c.mesh.position.set(c.home.x + (Math.random() - 0.5) * 0.03 * k, c.home.y + Math.abs(Math.sin(t / 45 + c.home.x * 9)) * 0.06 * k, c.home.z + (Math.random() - 0.5) * 0.03 * k);
+        meshes.forEach((mesh, i) => { const o = homes[i]; mesh.position.set(o.x + (Math.random() - 0.5) * 0.03 * k, o.y + Math.abs(Math.sin(t / 45 + o.x * 9)) * 0.06 * k, o.z + (Math.random() - 0.5) * 0.03 * k); });
       } else {
         if (!popped) {
           popped = true;
           r.capsule.rotation.z = 0;
           r.capsule.position.x = 0;
-          for (const c of cubes) c.v.set((c.home.x + (Math.random() - 0.5) * 0.2) * 5, 2.2 + Math.random() * 2.2, (c.home.z + (Math.random() - 0.5) * 0.2) * 5);
+          cubes.forEach((c, i) => c.v.set((homes[i].x + (Math.random() - 0.5) * 0.2) * 5, 2.2 + Math.random() * 2.2, (homes[i].z + (Math.random() - 0.5) * 0.2) * 5));
         }
         const dt = 1 / 60, u = (t - SHAKE) / (END - SHAKE);
         r.lid.position.y += 0.05;
         r.lid.rotation.z -= 0.04;
         r.lid.material.opacity = 0.3 * Math.max(0, 1 - u * 2);
-        for (const c of cubes) {
+        cubes.forEach((c, i) => {
           c.v.y -= 9 * dt;
-          c.mesh.position.addScaledVector(c.v, dt);
-          c.mesh.rotation.x += 0.15;
-          c.mesh.rotation.z += 0.1;
-        }
+          meshes[i].position.addScaledVector(c.v, dt);
+          meshes[i].rotation.x += 0.15;
+          meshes[i].rotation.z += 0.1;
+        });
       }
       show();
       if (t < END && cv.isConnected) raf = requestAnimationFrame(frame);
@@ -296,5 +434,5 @@ export function openingStage(color, m) {
     };
     raf = requestAnimationFrame(frame);
   };
-  return { el: cv, play, stop: reset, popAt: SHAKE, endAt: END };
+  return { el: cv, grab, play, stop: reset, popAt: SHAKE, endAt: END };
 }

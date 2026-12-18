@@ -589,7 +589,7 @@ body.blocky.play .machines-fine { color: #fff; }
 .gcap-shadow { position: absolute; left: 16%; right: 16%; bottom: -4%; height: 12%; border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 30, 70, 0.32), rgba(20, 30, 70, 0)); }
 /* looking at a capsule before choosing: big in the middle, the buttons below; the opening spills over */
 .inspect-view { display: flex; flex-direction: column; align-items: center; width: min(100%, 380px); text-align: center; animation: pop-in 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
-.inspect-cap { position: relative; width: 250px; height: 250px; animation: gcap-float 2.6s ease-in-out infinite; }
+.inspect-cap { position: relative; width: 250px; height: 250px; animation: gcap-float 2.6s ease-in-out infinite; cursor: grab; }
 .gcap-live { position: absolute; left: 50%; top: 50%; width: 500px; height: 500px; margin: -250px; pointer-events: none; }
 .inspect-info { margin-top: 18px; }
 .inspect-info h2 { margin: 4px 0 2px; font-size: 26px; }

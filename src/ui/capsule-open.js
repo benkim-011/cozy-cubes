@@ -1,6 +1,7 @@
 // Looking at a capsule (from the machine's chute, the tray or the shelf): it sits big in the middle, and you
-// can see the model's colors through the clear lid. Then: keep it for later, discard it for some coins, or
-// build it, which rattles it open (the lid pops, the cubes burst out) and goes straight to building.
+// can see the model's colors through the clear lid, and drag it to turn it and watch them tumble. Then:
+// keep it for later, discard it for some coins (repeats only), or build it, which rattles it open (the lid
+// pops, the cubes burst out) and goes straight to building.
 import { h, toast } from './dom.js';
 import { coinTag } from './common.js';
 import { overlay } from './overlays.js';
@@ -47,7 +48,7 @@ export function openCapsuleFlow(ctx, capId, back) {
     setTimeout(() => { live.stop(); o.remove(); ctx.openModel(m); }, live.endAt + 250);
   };
 
-  // two taps, so a secret model isn't thrown away by accident
+  // two taps, so nothing is thrown away by accident
   let sure = false;
   const discard = h('button.btn-soft', { onClick: () => {
     if (busy) return;
@@ -64,8 +65,10 @@ export function openCapsuleFlow(ctx, capId, back) {
   } }, 'Discard ', coinTag(worth));
 
   const buildBtn = h('button.btn-main', { onClick: build }, repeat ? 'Build again' : 'Build now');
+  const holder = h('div.inspect-cap', live.el);
+  live.grab(holder); // drag it to turn it; the cubes tumble inside
   o.append(h('div.inspect-view',
-    h('div.inspect-cap', live.el),
+    holder,
     h('div.inspect-info',
       h('div.kicker', repeat ? 'A repeat!' : 'New secret model!'),
       h('h2', built ? m.name : m.secretName),
@@ -74,7 +77,7 @@ export function openCapsuleFlow(ctx, capId, back) {
         : `${m.pieces} pieces · ${SIZES[m.size].name}`)),
     h('div.inspect-actions',
       h('button.btn-soft', { onClick: () => { if (!busy) close(); } }, 'Later'),
-      capId === 'starter' ? null : discard, // the tutorial's duckling can't be thrown away
+      repeat ? discard : null, // only a repeat can be thrown away
       buildBtn)));
   setTimeout(() => coach.show('build', buildBtn, "Let's build it!"), 400);
 }
