@@ -12,8 +12,10 @@
 import { h } from './dom.js';
 import { icons } from './icons.js';
 import { coinPill, topBar, coinTag, swatches } from './common.js';
-import { capsuleEl, ballSrc } from './capsule3d.js';
+import { capsuleEl, ballSrc, CAPSULE_PALETTE } from './capsule3d.js';
 import { openCapsuleFlow } from './capsule-open.js';
+import { openBrushFlow } from './brush-open.js';
+import { BRUSHES } from '../models/brushes.js';
 import * as eco from '../meta/economy.js';
 import { SERIES } from '../models/catalog.js';
 import { thumb } from '../game/thumbs.js';
@@ -22,6 +24,15 @@ import * as coach from './coach.js';
 
 // Machine body colors, one per category in order.
 const BODY_COLORS = [['#ff6f91', '#e84d73'], ['#4aa3ff', '#2f86e0'], ['#ffb020', '#ec9600'], ['#40b86a', '#2c9a52'], ['#9b7bff', '#7c59ee'], ['#ff8a4c', '#ec6c2a']];
+
+// The brush machine sits after the model machines: its "models" are the shapes (brushes.js).
+const BRUSH_BODY = ['#24c1bd', '#139e9b'];
+const brushBin = () => ({ id: eco.BRUSH_MACHINE, kind: 'brush', series: { id: eco.BRUSH_MACHINE, name: 'Brushes' }, pool: BRUSHES.map((b) => b.model), price: eco.BRUSH_PRICE });
+const allBins = () => [...eco.machines(), brushBin()];
+// capsule colors: a model machine's own, brushes take turns around the palette
+const binColors = (b) => (b.kind === 'brush' ? new Map(b.pool.map((m, i) => [m.id, CAPSULE_PALETTE[(i * 3) % CAPSULE_PALETTE.length]])) : eco.machineColors(b.id));
+// built (a model) or owned (a brush)
+const got = (m) => (m.brush ? eco.ownsBrush(m.brush) : eco.hasBuilt(m.id));
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // A steady pseudo-random number so the dome looks the same every visit.
@@ -66,8 +77,8 @@ function flyCoin(fromEl, toEl, delay, onLeave) {
 // the handle and the chute.
 function buildMachine(b, onHandle) {
   const si = SERIES.indexOf(b.series);
-  const [bodyA, bodyB] = BODY_COLORS[si % BODY_COLORS.length];
-  const colors = eco.machineColors(b.id);
+  const [bodyA, bodyB] = b.kind === 'brush' ? BRUSH_BODY : BODY_COLORS[si % BODY_COLORS.length];
+  const colors = binColors(b);
   const dome = h('div.m-dome');
   const count = Math.min(20, 8 + b.pool.length * 4);
   for (let i = 0; i < count; i++) {
@@ -84,9 +95,9 @@ function buildMachine(b, onHandle) {
   const shown = b.pool.slice(0, 10);
   const card = h('div.m-card', { style: { '--cols': shown.length <= 4 ? shown.length : Math.ceil(shown.length / 2) } },
     shown.map((m) => {
-      const built = eco.hasBuilt(m.id);
+      const built = got(m);
       return h(`div.m-card-item${built ? '.built' : ''}`,
-        h('img', { src: thumb(m.cubes, m.id), alt: built ? m.name : 'Secret model', class: built ? '' : 'shadow', draggable: 'false' }),
+        h('img', { src: thumb(m.cubes, m.id), alt: built ? m.name : 'Secret', class: built ? '' : 'shadow', draggable: 'false' }),
         h('span', built ? m.name : '?'));
     }));
   const crank = onHandle ? h('button.m-crank', { 'aria-label': 'Turn the handle', onClick: onHandle }, h('i')) : h('div.m-crank', h('i'));
@@ -100,7 +111,7 @@ function buildMachine(b, onHandle) {
 }
 
 function wallScreen(ctx) {
-  const bins = eco.machines();
+  const bins = allBins();
   const daily = eco.dailyReady() ? eco.dailyMachine() : null;
   const tiles = bins.map((b) => {
     const free = daily && daily.id === b.id;
@@ -124,7 +135,7 @@ function wallScreen(ctx) {
 
 export function capsulesScreen(ctx, focus) {
   if (!focus) return wallScreen(ctx);
-  const bins = eco.machines();
+  const bins = allBins();
   const daily = eco.dailyReady() ? eco.dailyMachine() : null;
   const strip = h('div.machine-strip');
   const dots = h('div.machine-dots', bins.map(() => h('i')));
@@ -136,7 +147,9 @@ export function capsulesScreen(ctx, focus) {
   function machineSlide(b, index) {
     const { series, pool, price, id } = b;
     const free = daily && daily.id === id;
-    const colors = eco.machineColors(id);
+    const brushes = b.kind === 'brush';
+    const colors = binColors(b);
+    const afford = () => eco.coins() >= price;
     const back = () => ctx.go('capsules', id);
 
     // the handle: turn it once your coins are in (Ben: "have the turn thing glow for the user to click. the user
@@ -144,8 +157,12 @@ export function capsulesScreen(ctx, focus) {
     const { machine, dome, crank, tray } = buildMachine(b, () => turn());
 
     // the label: every model this machine holds, with its capsule color
-    const builtN = pool.filter((m) => eco.hasBuilt(m.id)).length;
-    const label = h('div.m-label',
+    const builtN = pool.filter(got).length;
+    const label = brushes
+      ? h('div.m-label',
+        h('div.m-label-title', builtN === pool.length ? 'Every brush collected!' : `${builtN} of ${pool.length} brushes`),
+        h('div.m-set', h('span', `A brush places a whole shape in one tap, while building or in Free build. A repeat gives ${eco.BRUSH_REFUND} coins back.`)))
+      : h('div.m-label',
       h('div.m-label-title', builtN === pool.length ? 'Every model built!' : `${builtN} of ${pool.length} built`),
       // the set reward (moved here from the old Collection tab)
       h(`div.m-set${eco.seriesStats(series.id).done ? '.done' : ''}`,
@@ -164,7 +181,7 @@ export function capsulesScreen(ctx, focus) {
 
     async function insert(isFree) {
       if (busy || paidIn !== null) return;
-      if (!isFree && !eco.canAfford(id)) return;
+      if (!isFree && !afford()) return;
       coach.next('coins');
       busy = true;
       strip.classList.add('locked');
@@ -215,8 +232,9 @@ export function capsulesScreen(ctx, focus) {
         return;
       }
       coach.next('handle');
-      const got = eco.buyCapsule(id, paidIn);
-      if (!got) { crank.classList.remove('turn'); turning = false; return back(); }
+      const out = brushes ? eco.buyBrush() : eco.buyCapsule(id, paidIn);
+      if (!out) { crank.classList.remove('turn'); turning = false; return back(); }
+      const modelId = brushes ? out.brush.model.id : out.modelId;
       busy = true;
       screen.querySelector('.top-right').replaceChildren(coinPill());
       buy.disabled = true;
@@ -224,12 +242,12 @@ export function capsulesScreen(ctx, focus) {
       await wait(750);
       crank.classList.remove('turn');
       dome.classList.remove('tumble');
-      const color = colors.get(got.modelId).c;
+      const color = colors.get(modelId).c;
       // one capsule of the right color leaves the dome
-      const ball = [...dome.querySelectorAll('.m-ball')].reverse().find((x) => x.dataset.model === got.modelId);
+      const ball = [...dome.querySelectorAll('.m-ball')].reverse().find((x) => x.dataset.model === modelId);
       if (ball) ball.classList.add('gone');
       // it rolls out of the chute and bounces in the tray
-      const cap = h('button.m-out', { 'aria-label': 'Open the capsule' }, capsuleEl(color, '', pool.find((x) => x.id === got.modelId)));
+      const cap = h('button.m-out', { 'aria-label': 'Open the capsule' }, capsuleEl(color, '', pool.find((x) => x.id === modelId)));
       tray.append(cap);
       await wait(380);
       fx.drop();
@@ -243,7 +261,7 @@ export function capsulesScreen(ctx, focus) {
         done = true;
         coach.next('openNew');
         cap.classList.add('lift');
-        setTimeout(() => openCapsuleFlow(ctx, got.id, back), 200);
+        setTimeout(() => (brushes ? openBrushFlow(out, color, back) : openCapsuleFlow(ctx, out.id, back)), 200);
       });
       buy.replaceWith(h('div.m-hint', 'Tap your capsule!'));
       coach.show('openNew', cap, 'Tap your capsule to look at it');

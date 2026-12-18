@@ -8,8 +8,12 @@ import { PaletteScroller } from './palette-scroll.js';
 import { STYLE } from '../game/look.js';
 import * as fx from '../game/fx.js';
 import * as coach from './coach.js';
+import { ownedBrushes } from '../meta/economy.js';
+import { thumb } from '../game/thumbs.js';
+import { key } from '../models/voxel.js';
 
 const UNDO_STEPS = 200; // how many steps back Undo can go
+const ONE_CUBE = new Map([[key(0, 0, 0), 'white']]); // the shape button's picture for plain one-cube building
 
 export class BuildScreen {
   constructor(view) {
@@ -107,7 +111,7 @@ export class BuildScreen {
       this.toolBtns = { erase: h('button.tool-btn.tool-erase', { onClick: () => this.setPuzzleErase(this.tool !== 'erase'), 'aria-label': 'Erase' }, h('span.ico', { html: icons.erase }), h('span', 'Erase')) };
       // Ben: "add an undo button in the model as well": Undo next to Erase while building.
       this.undoBtn = h('button.tool-btn.tool-undo', { onClick: () => this.undo(), 'aria-label': 'Undo', title: 'Undo' }, h('span.ico', { html: icons.undo }), h('span', 'Undo'));
-      this.tools.replaceChildren(h('div.tool-group', this.toolBtns.erase), this.undoBtn);
+      this.tools.replaceChildren(h('div.tool-group', this.toolBtns.erase), this.shapeTool(), this.undoBtn);
       this.updateUndo();
     }
     this.select(null); // like the original, no color is picked at the start
@@ -184,6 +188,28 @@ export class BuildScreen {
     this.view.setPalette(items, this.palWrap);
   }
 
+  // Shape brushes you own (from the brush machine): a button that opens a little row of shapes. Picking one
+  // makes every add place that whole shape; "1 cube" goes back to normal. Not in the Studio editor.
+  shapeTool() {
+    this.view.setShape(null);
+    const owned = this.hooks.studio ? [] : ownedBrushes();
+    if (!owned.length) return null;
+    const pic = h('img', { alt: '' });
+    const btn = h('button.tool-btn.tool-shape', { onClick: () => pop.classList.toggle('show'), 'aria-label': 'Shape brush', title: 'Shape brush' }, pic);
+    const pick = (b) => {
+      this.view.setShape(b ? b.cells : null);
+      pic.src = b ? thumb(b.model.cubes, b.model.id) : thumb(ONE_CUBE, 'one-cube');
+      btn.classList.toggle('on', !!b);
+      pop.classList.remove('show');
+      if (b) this.say(`${b.name}: tap a square to place ${b.cells.length} cubes at once`, 2400);
+    };
+    const opt = (b) => h('button.shape-opt', { onClick: () => pick(b) },
+      h('img', { src: b ? thumb(b.model.cubes, b.model.id) : thumb(ONE_CUBE, 'one-cube'), alt: '' }), h('span', b ? b.name : '1 cube'));
+    const pop = h('div.shape-pop', opt(null), owned.map(opt));
+    pick(null);
+    return h('div.shape-wrap', pop, btn);
+  }
+
   // Puzzle Erase on/off. Picking a color turns it off again.
   setPuzzleErase(on) {
     this.tool = on ? 'erase' : 'add';
@@ -236,7 +262,7 @@ export class BuildScreen {
     if (withPaint) this.toolBtns.paint = btn('paint', icons.paint, 'Paint');
     this.toolBtns.erase = btn('erase', icons.erase, 'Erase');
     this.undoBtn = h('button.tool-btn.tool-undo', { onClick: () => this.undo(), 'aria-label': 'Undo', title: 'Undo' }, h('span.ico', { html: icons.undo }), h('span', 'Undo'));
-    this.tools.replaceChildren(h('div.tool-group', ...Object.values(this.toolBtns)), this.undoBtn);
+    this.tools.replaceChildren(h('div.tool-group', ...Object.values(this.toolBtns)), this.shapeTool(), this.undoBtn);
     this.setTool('add', true);
   }
   setTool(tool, quiet = false) {
@@ -276,7 +302,7 @@ export class BuildScreen {
         coach.next('place');
         coach.show('turn', null, 'Drag to turn the Duckling and find more squares');
       } else if (coach.is('turn') && n >= coach.TOTAL_TURN) coach.next('turn');
-      this.hooks.onPlaced && this.hooks.onPlaced(1);
+      this.hooks.onPlaced && this.hooks.onPlaced(e.count || 1);
       // Ben: "the holes marked will be obvious enough that you dont complete the model before having to
       // go back." Say so the moment a hole gets covered.
       const holes = this.board.holes().length;

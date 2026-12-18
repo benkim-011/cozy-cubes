@@ -2,6 +2,7 @@
 import { allModels, liveModels, getModel, getSeries, SERIES, allSeries, SIZES, STARTER_COLORS } from '../models/catalog.js';
 import { load, save, today } from './save.js';
 import { CAPSULE_PALETTE } from '../ui/capsule3d.js';
+import { BRUSHES } from '../models/brushes.js';
 
 // Starting numbers from the spec; easy to tune here.
 // Ben: "470 coins is too many and doesnt work with the concept of a gacha machine. it should only be a few
@@ -228,3 +229,25 @@ export function nextModel() {
 }
 
 export { SIZES };
+
+// ---------- shape brushes ----------
+// Ben: "a capsule machine for brushes too, but they need to be expensive. like 15 coins". A repeat gives
+// some coins back (Ben picked "some coins back").
+export const BRUSH_PRICE = 15;
+export const BRUSH_REFUND = 5;
+export const BRUSH_MACHINE = 'brushes';
+export const ownsBrush = (id) => !!(s().brushes || {})[id];
+export const ownedBrushes = () => BRUSHES.filter((b) => ownsBrush(b.id));
+// Turn the handle on the brush machine: you get one of the shapes at random. Returns { brush, repeat }.
+export function buyBrush() {
+  const st = s();
+  if (st.coins < BRUSH_PRICE) return null;
+  st.coins -= BRUSH_PRICE;
+  const brush = BRUSHES[Math.floor(Math.random() * BRUSHES.length)];
+  st.brushes = st.brushes || {};
+  const repeat = !!st.brushes[brush.id];
+  if (repeat) st.coins += BRUSH_REFUND;
+  st.brushes[brush.id] = true;
+  save();
+  return { brush, repeat };
+}

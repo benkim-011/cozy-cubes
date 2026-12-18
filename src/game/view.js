@@ -11,6 +11,7 @@ import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
 import { DIRS } from './board.js';
 import * as fx from './fx.js';
+import { fitShape } from '../models/brushes.js';
 
 // ---- constants from the original ----
 const CAM_POS = new THREE.Vector3(0, 2.2, 20); // n7: camera position at zoom 1
@@ -35,6 +36,7 @@ const THROW_MS = 230; // Oa: a thrown cube flies for 230ms
 const THROW_DIST = 0.45; // jP: it starts 45% of the way from the camera to its spot
 const THROW_ARC = 1.1; // QP: arc height in world units
 const THROW_TUMBLE = 1.4; // Sa: starting tumble angles
+const SHAPE_GAP_MS = 45; // v2 shape brushes: each cube of the shape is thrown this long after the one before
 const THROW_FROM_Y = -0.95; // it starts near the bottom of the screen, under the finger
 const CUBE = CUBE_SIZE; // original cubeGeo = BoxGeometry(0.96, ...); v2: 0.985 so cubes nearly touch (look.js)
 const MARK = 0.44; // markGeo = PlaneGeometry(0.44, 0.44)
@@ -154,6 +156,7 @@ export class BuildView {
     this.spinVel = null;
     this.showing = null;
     this.brush = null;
+    this.shape = null; // a shape brush's cubes (brushes.js), or null for one cube at a time
     this.tool = 'add';
     this.raycaster = new THREE.Raycaster();
     this.active = false;
@@ -198,6 +201,27 @@ export class BuildView {
       color: new THREE.Color(COLORS[c].hex).multiplyScalar(0.8), transparent: true, opacity: 0.7, depthWrite: false }));
     mesh.add(new THREE.LineSegments(this.ghostEdges, lm));
     return mesh;
+  }
+  // The add preview: one see-through cube, or a shape brush's whole shape (shapeGhost fills it in).
+  ghostGroup(c) {
+    const g = new THREE.Group();
+    g.userData.ghost = '';
+    g.add(this.ghostMesh(c));
+    return g;
+  }
+  shapeGhost(h) {
+    const g = h.mesh;
+    const sig = h.cells.join(' ');
+    if (!g.userData || g.userData.ghost === undefined || g.userData.ghost === sig || !h.cells.length) return;
+    g.userData.ghost = sig;
+    g.clear();
+    const [x0, y0, z0] = unkey(h.snap.to);
+    for (const k of h.cells) {
+      const [x, y, z] = unkey(k);
+      const m = this.ghostMesh(h.color);
+      m.position.set(x - x0, y - y0, z - z0);
+      g.add(m);
+    }
   }
   paintMat(c) {
     this.paintMats = this.paintMats || {};
@@ -426,6 +450,9 @@ export class BuildView {
     this.brush = color;
     this.tool = 'add';
   }
+  setShape(cells) {
+    this.shape = cells || null;
+  }
   setTool(tool) {
     this.tool = tool;
     if (tool === 'erase') this.brush = null;
@@ -626,9 +653,9 @@ export class BuildView {
       this.emit('hint', `No ${COLORS[color].name} cubes left to place`);
       return;
     }
-    const mesh = this.ghostMesh(color);
+    const mesh = this.ghostGroup(color);
     this.scene.add(mesh);
-    this.held = { color, mesh, sx: x, sy: y, snap: null, tap: false };
+    this.held = { color, mesh, sx: x, sy: y, snap: null, tap: false, cells: [] };
     mesh.position.copy(this.freePoint());
     this.emit('carry', color);
   }
@@ -638,9 +665,9 @@ export class BuildView {
     const paint = this.tool === 'paint';
     const mesh = erase ? new THREE.Mesh(this.eraseGeo, this.eraseMat)
       : paint ? new THREE.Mesh(this.eraseGeo, this.paintMat(this.brush))
-      : this.ghostMesh(this.brush);
+      : this.ghostGroup(this.brush);
     this.scene.add(mesh);
-    this.held = { color: this.brush, erase, paint, mesh, sx: x, sy: y, snap: null, tap: true };
+    this.held = { color: this.brush, erase, paint, mesh, sx: x, sy: y, snap: null, tap: true, cells: [] };
     this.findSnap();
     mesh.visible = !!this.held.snap;
     if (this.held.snap) mesh.position.copy(this.snapPoint(this.held.snap));
@@ -657,7 +684,24 @@ export class BuildView {
     return this.raycaster.ray.at(this.camera.position.distanceTo(this.pivot.getWorldPosition(new THREE.Vector3())), new THREE.Vector3());
   }
 
+  // Find the square under the finger, then (with a shape brush) how the whole shape fits there.
   findSnap() {
+    this.findSpot();
+    const h = this.held;
+    if (!h || h.erase || h.paint) return;
+    let cells = h.snap ? [h.snap.to] : [];
+    if (h.snap && this.shape) {
+      // a model: only its own empty spots of this color; Free build: anywhere there's room
+      const fits = this.mode === 'puzzle'
+        ? (k) => this.board.cubes.get(k) === h.color && !this.board.blocks(k)
+        : (k) => this.board.canPlace(k);
+      cells = fitShape(this.shape, h.snap.to, h.snap.dir, fits) || cells; // doesn't fit: just the one cube
+    }
+    h.cells = cells;
+    this.shapeGhost(h);
+  }
+
+  findSpot() {
     const h = this.held;
     const meshes = [...this.meshes.values()];
     if (h.tap) {
@@ -752,9 +796,13 @@ export class BuildView {
       return;
     }
     if (h.snap) {
-      const to = h.snap.to;
-      const res = this.board.place(to, h.color);
-      if (res) {
+      // one cube, or every cube of a shape brush, each thrown in a moment after the one before
+      const cells = h.cells && h.cells.length ? h.cells : [h.snap.to];
+      let res = null, n = 0;
+      for (const to of cells) {
+        const r = this.board.place(to, h.color);
+        if (!r) continue;
+        res = r;
         const m = this.addCube(to);
         const home = new THREE.Vector3(...unkey(to));
         const target = this.root.localToWorld(home.clone());
@@ -764,17 +812,21 @@ export class BuildView {
         m.position.copy(this.root.worldToLocal(from.clone()));
         m.quaternion.copy(tumble);
         const pitch = fx.pickPitch(); // picked at throw time, played when it lands
-        this.pressing.push({ m, home, from, tumble, t: 0, land: () => { fx.place(pitch); fx.buzz(10); } });
-        for (const k of res.hidden) {
+        const first = n === 0;
+        this.pressing.push({ m, home, from, tumble, t: -n * SHAPE_GAP_MS, land: () => { fx.place(pitch); if (first) fx.buzz(10); } });
+        for (const k of r.hidden) {
           const g = this.addCube(k);
           g.scale.setScalar(0.01);
           this.growing.push({ m: g, t: -GROW_DELAY_MS });
         }
+        n++;
+      }
+      if (res) {
         this.refreshMarkers();
         if (this.mode === 'free') this.measureFit();
         this.recentre(this.builtKeys());
         this.dropHeld();
-        this.emit('placed', { key: to, color: h.color, hidden: res.hidden, done: res.done, wrong: !!res.wrong });
+        this.emit('placed', { key: cells[0], color: h.color, hidden: res.hidden, done: res.done, wrong: !!res.wrong, count: n });
         this.emit('change');
         if (res.done) this.finish();
         return;
@@ -930,7 +982,7 @@ export class BuildView {
     if (this.pressing.length) {
       for (const o of this.pressing) {
         o.t += n;
-        const a = Math.min(1, o.t / THROW_MS);
+        const a = Math.max(0, Math.min(1, o.t / THROW_MS));
         const c = 1 - (1 - a) * (1 - a);
         const homeW = this.root.localToWorld(o.home.clone());
         const p = o.from.clone().lerp(homeW, c).add(new THREE.Vector3(0, Math.sin(a * Math.PI) * THROW_ARC, 0));
