@@ -86,7 +86,6 @@ export function capsulesScreen(ctx, focus) {
     const buy = free
       ? h('button.btn-main.m-buy', { onClick: () => pay(true) }, h('span.ico', { html: icons.gift }), 'Free today')
       : h('button.btn-main.m-buy', { disabled: short > 0 || null, onClick: () => pay(false) }, coinTag(price));
-    const need = !free && short > 0 ? h('div.m-need', `${short} more coin${short === 1 ? "" : "s"} needed`) : null;
 
     async function pay(isFree) {
       if (busy) return;
@@ -97,7 +96,6 @@ export function capsulesScreen(ctx, focus) {
       strip.classList.add('locked');
       screen.querySelector('.top-right').replaceChildren(coinPill());
       buy.disabled = true;
-      if (need) need.remove();
       // 1. a coin drops into the slot
       const coin = h('div.m-coin', { html: icons.coin });
       machine.append(coin);
@@ -145,7 +143,7 @@ export function capsulesScreen(ctx, focus) {
         h('button.btn-main', { onClick: open }, 'Open')));
     }
 
-    return h('div.machine-slide', { 'data-series': series.id, 'data-index': index }, machine, buy, need, label);
+    return h('div.machine-slide', { 'data-series': series.id, 'data-index': index }, machine, buy, label);
   }
 
   // ---- swiping: native scroll-snap on phones, drag and arrows on a computer ----
