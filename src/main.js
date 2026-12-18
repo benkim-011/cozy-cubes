@@ -61,11 +61,11 @@ function setCoins(bump) {
   }
 }
 
-// Build a secret model. Rebuilding one that's already built (from the shelf) earns nothing and
+// Build a secret model. A copy from a capsule (new or repeat) pays coins; rebuilding for fun earns nothing and
 // returns to the shelf; a rebuild left halfway carries on next time.
 function openModel(m, { rebuild = false } = {}) {
   show(build);
-  const firstTime = !eco.hasBuilt(m.id);
+  const paying = eco.copiesOf(m.id) > 0; // a copy from a capsule pays; rebuilding for fun doesn't
   build.setRevealing(false);
   setCoins(false);
   // If the design was changed in the Studio since this model was started, start it fresh.
@@ -84,7 +84,7 @@ function openModel(m, { rebuild = false } = {}) {
     // Coins never run ahead of the cubes on the model, however often cubes are erased and placed
     // again: one coin per piece at most.
     onPlaced: (n) => {
-      if (!firstTime) return;
+      if (!paying) return;
       state.paid = state.paid || {};
       const pay = Math.min(n, build.board.placed.size - 1 - (state.paid[m.id] || 0));
       if (pay <= 0) return;
@@ -129,7 +129,7 @@ function viewModel(m) {
         h('div.row',
           h('button.btn-soft', { onClick: () => ctx.go('shelf') }, 'Back to shelf'),
           h('button.btn-main.rebuild-btn', { onClick: () => openModel(m, { rebuild: true }) },
-            h('span.ico', { html: icons.undo }), (state.progress[m.id] || []).length ? 'Carry on rebuilding' : 'Rebuild'))));
+            h('span.ico', { html: icons.undo }), eco.copiesOf(m.id) ? 'Build your copy for coins' : (state.progress[m.id] || []).length ? 'Carry on rebuilding' : 'Rebuild'))));
       document.body.append(o);
     },
     onExit: () => ctx.go('shelf'),

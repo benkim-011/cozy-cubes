@@ -82,8 +82,7 @@ export function buzz(ms = 8) {
 }
 
 // Confetti burst from a point (defaults to the top centre of the screen).
-export function confetti(x = innerWidth / 2, y = innerHeight * 0.35, count = 70) {
-  const colors = ['#ff6b6b', '#ff8fb1', '#ffd23f', '#5cc85a', '#4aa3ff', '#b79cff'];
+export function confetti(x = innerWidth / 2, y = innerHeight * 0.35, count = 70, colors = ['#ff6b6b', '#ff8fb1', '#ffd23f', '#5cc85a', '#4aa3ff', '#b79cff']) {
   const layer = document.createElement('div');
   layer.className = 'confetti-layer';
   document.body.appendChild(layer);

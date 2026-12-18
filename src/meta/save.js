@@ -9,6 +9,8 @@ const fresh = () => ({
   progress: {}, // modelId -> [placed cube keys]
   setsDone: {}, // seriesId -> true
   lastDaily: '', // 'YYYY-MM-DD' of the last free capsule
+  capsules: [], // unopened capsules on the shelf: { id, modelId, seriesId, size }
+  copies: {}, // modelId -> copies paid for and not built yet (each one pays coins when built)
   projects: [], // free-build projects
   muted: false,
 });
@@ -18,6 +20,11 @@ export function load() {
   if (data) return data;
   try {
     data = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    // older saves: every owned model not built yet is one copy waiting to be built
+    if (!data.copies || !Object.keys(data.copies).length) {
+      data.copies = data.copies || {};
+      for (const id of Object.keys(data.owned)) if (!data.built[id]) data.copies[id] = 1;
+    }
   } catch {
     data = fresh();
   }
