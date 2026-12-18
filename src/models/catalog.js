@@ -439,6 +439,137 @@ function farmer() {
   return v;
 }
 
+// ---------- Cars series (Ben: "can you make a cars series?") ----------
+// Chunky toy vehicles, no real brands. The front points to +z. A headlight is 1 cube and sets the scale;
+// wheels are 3x3 rounds (corners cut) with a grey hub, 2 cubes thick.
+
+function wheels(v, w, zs) {
+  for (const s of [-1, 1]) for (const z of zs) for (const x of [s * w, s * (w - 1)])
+    for (let y = 0; y <= 2; y++) for (let dz = -1; dz <= 1; dz++) {
+      if (y !== 1 && dz !== 0) continue; // round off the corners
+      v.set(x, y, z + dz, x === s * w && y === 1 && dz === 0 ? 'grey' : 'black');
+    }
+}
+// glass on the sides, front and back of a cabin, leaving pillars at the corners
+function windows(v, x0, x1, y0, y1, z0, z1, pillars = []) {
+  v.paint((x, y, z) => y >= y0 && y <= y1 && z >= z0 && z <= z1 && x >= x0 && x <= x1 &&
+    (((x === x0 || x === x1) && z > z0 && z < z1 && !pillars.includes(z)) || ((z === z0 || z === z1) && x > x0 && x < x1)), 'sky');
+}
+function lights(v, w, y, zf, zb, front = 'white') {
+  for (const s of [-1, 1]) {
+    v.set(s * (w - 1), y, zf, front);
+    v.set(s * (w - 1), y, zb, 'red');
+  }
+}
+
+function taxi() {
+  const v = new Voxels();
+  v.box(-2, 1, -4, 2, 2, 4, 'yellow'); // body
+  v.box(-2, 3, -2, 2, 3, 2, 'yellow'); // cabin
+  windows(v, -2, 2, 3, 3, -2, 2, [0]);
+  v.box(-2, 4, -2, 2, 4, 2, 'yellow'); // roof
+  v.box(-1, 5, 0, 1, 5, 0, 'white'); // roof sign
+  v.set(0, 5, 0, 'black');
+  v.paint((x, y, z) => y === 2 && (x === -2 || x === 2) && z >= -1 && z <= 1, 'black'); // checker band
+  v.paint((x, y, z) => y === 2 && (x === -2 || x === 2) && z === 0, 'white');
+  lights(v, 2, 2, 4, -4);
+  v.box(-1, 1, 5, 1, 1, 5, 'grey'); // bumpers
+  v.box(-1, 1, -5, 1, 1, -5, 'grey');
+  wheels(v, 2, [-2, 2]);
+  return v;
+}
+
+function policeCar() {
+  const v = new Voxels();
+  v.box(-2, 1, -4, 2, 2, 4, 'white');
+  v.paint((x, y, z) => y === 1 || z >= 3 || z <= -3, 'black'); // black nose, tail and sills
+  v.box(-2, 3, -2, 2, 3, 2, 'white');
+  windows(v, -2, 2, 3, 3, -2, 2, [0]);
+  v.box(-2, 4, -2, 2, 4, 2, 'white');
+  v.set(-1, 5, 0, 'red'); // light bar
+  v.set(0, 5, 0, 'grey');
+  v.set(1, 5, 0, 'blue');
+  v.paint((x, y, z) => y === 2 && (x === -2 || x === 2) && z >= -1 && z <= 1, 'blue'); // side stripe
+  lights(v, 2, 2, 4, -4, 'yellow');
+  v.box(-1, 1, 5, 1, 1, 5, 'grey');
+  v.box(-1, 1, -5, 1, 1, -5, 'grey');
+  wheels(v, 2, [-2, 2]);
+  return v;
+}
+
+function raceCar() {
+  const v = new Voxels();
+  v.box(-2, 1, -4, 2, 1, 3, 'red'); // low body
+  v.box(0, 1, 4, 0, 1, 5, 'red'); // nose
+  v.box(-2, 1, 6, 2, 1, 6, 'black'); // front wing
+  v.box(-1, 2, -4, 1, 2, -1, 'red'); // engine cover
+  v.box(0, 2, 0, 0, 2, 1, 'black'); // cockpit
+  v.set(0, 3, 0, 'white'); // helmet
+  v.set(0, 3, 1, 'sky'); // visor
+  v.box(0, 2, -5, 0, 3, -5, 'black'); // rear wing post
+  v.box(-2, 4, -5, 2, 4, -5, 'black'); // rear wing
+  for (const s of [-1, 1]) v.set(s * 1, 2, 0, 'white'); // number panels
+  lights(v, 2, 1, 3, -4);
+  wheels(v, 3, [-3, 3]);
+  return v;
+}
+
+function pickup() {
+  const v = new Voxels();
+  v.box(-2, 1, -6, 2, 2, 4, 'blue'); // body and bed floor
+  v.box(-2, 3, 0, 2, 5, 2, 'blue'); // cab
+  windows(v, -2, 2, 4, 5, 0, 2);
+  v.box(-2, 3, -6, -2, 3, -1, 'blue'); // bed sides
+  v.box(2, 3, -6, 2, 3, -1, 'blue');
+  v.box(-1, 3, -6, 1, 3, -6, 'blue'); // tailgate
+  v.box(-1, 3, -4, 0, 4, -3, 'brown'); // a crate in the back
+  v.set(-1, 4, -4, 'tan');
+  v.set(0, 4, -3, 'tan');
+  v.box(-2, 1, 5, 2, 2, 5, 'grey'); // grille and bumper
+  v.box(-1, 2, 5, 1, 2, 5, 'black');
+  v.set(-2, 2, 5, 'white'); // headlights
+  v.set(2, 2, 5, 'white');
+  v.set(-1, 2, -6, 'red'); // tail lights
+  v.set(1, 2, -6, 'red');
+  wheels(v, 2, [-4, 2]);
+  return v;
+}
+
+function fireTruck() {
+  const v = new Voxels();
+  v.box(-2, 1, -8, 2, 3, 4, 'red'); // body
+  v.box(-2, 4, 1, 2, 5, 4, 'red'); // cab
+  windows(v, -2, 2, 5, 5, 1, 4);
+  v.paint((x, y, z) => y === 3 && (x === -2 || x === 2) && z <= 0, 'white'); // stripe
+  v.box(-1, 4, -8, -1, 4, 0, 'grey'); // ladder rails
+  v.box(1, 4, -8, 1, 4, 0, 'grey');
+  for (let z = -7; z <= -1; z += 2) v.set(0, 4, z, 'grey'); // rungs
+  v.set(-1, 6, 3, 'red'); // siren lights
+  v.set(1, 6, 3, 'blue');
+  lights(v, 2, 2, 4, -8);
+  v.box(-2, 1, 5, 2, 1, 5, 'grey'); // bumper
+  wheels(v, 2, [-6, -3, 2]);
+  return v;
+}
+
+function schoolBus() {
+  const v = new Voxels();
+  v.box(-2, 1, -9, 2, 5, 5, 'yellow'); // body
+  v.box(-2, 1, 6, 2, 3, 7, 'yellow'); // bonnet
+  v.paint((x, y, z) => y === 3 && (x === -2 || x === 2) && z <= 5, 'black'); // side stripe
+  v.paint((x, y, z) => y === 4 && (x === -2 || x === 2) && z >= -8 && z <= 4 && (z + 9) % 3 !== 0, 'sky'); // windows
+  v.paint((x, y, z) => y >= 4 && y <= 5 && z === 5 && x > -2 && x < 2, 'sky'); // windscreen
+  v.paint((x, y, z) => y === 4 && z === -9 && x > -2 && x < 2, 'sky'); // back window
+  v.box(-1, 6, -8, 1, 6, 4, 'white'); // roof
+  v.set(-2, 5, 5, 'red'); // warning lights
+  v.set(2, 5, 5, 'red');
+  lights(v, 2, 2, 7, -9);
+  v.set(0, 2, 8, 'black'); // grille
+  v.box(-2, 1, 8, 2, 1, 8, 'black'); // bumper
+  wheels(v, 2, [-6, 3]);
+  return v;
+}
+
 export const SIZES = {
   S: { name: 'Small', min: 50, max: 150 },
   M: { name: 'Medium', min: 200, max: 350 },
@@ -498,6 +629,19 @@ const ALL_SERIES = [
       { id: 'windmill', name: 'Windmill', build: windmill },
       { id: 'barn', name: 'Barn', build: barn },
       { id: 'farmer', name: 'Farmer', build: farmer },
+    ],
+  },
+  {
+    id: 'cars',
+    name: 'Cars',
+    colorSet: { name: 'Cars colours', colors: ['grey', 'sky', 'navy', 'cherry', 'orange', 'slate'] },
+    models: [
+      { id: 'taxi', name: 'Taxi', build: taxi },
+      { id: 'police', name: 'Police Car', build: policeCar },
+      { id: 'racecar', name: 'Race Car', build: raceCar },
+      { id: 'pickup', name: 'Pickup Truck', build: pickup },
+      { id: 'firetruck', name: 'Fire Truck', build: fireTruck },
+      { id: 'bus', name: 'School Bus', build: schoolBus },
     ],
   },
 ];

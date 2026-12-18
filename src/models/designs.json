@@ -2923,6 +2923,24 @@
   },
   "neptune": {
    "status": "approved"
+  },
+  "taxi": {
+   "status": "approved"
+  },
+  "police": {
+   "status": "approved"
+  },
+  "racecar": {
+   "status": "approved"
+  },
+  "pickup": {
+   "status": "approved"
+  },
+  "firetruck": {
+   "status": "approved"
+  },
+  "bus": {
+   "status": "approved"
   }
  },
  "names": {
