@@ -107,12 +107,6 @@ function lobbyScreen(ctx) {
   const next = eco.nextModel();
   const live = liveModels();
   const builtN = live.filter((m) => eco.hasBuilt(m.id)).length;
-  const sound = iconBtn(st.muted ? icons.mute : icons.sound, 'Sound', () => {
-    st.muted = !st.muted;
-    fx.setMuted(st.muted);
-    save();
-    sound.innerHTML = st.muted ? icons.mute : icons.sound;
-  });
   const leave = (fn) => () => { arranging = false; fn(); };
 
   const head = h('div.lobby-head',
@@ -122,7 +116,7 @@ function lobbyScreen(ctx) {
         h('span.lv-star', { html: icons.star }),
         h('div.lv-bar', h('i', { style: { width: `${(100 * builtN) / Math.max(1, live.length)}%` } })),
         h('b', `${builtN}/${live.length}`))),
-    h('div.top-right', coinPill(), sound, iconBtn(icons.gear, 'Options', () => options())));
+    h('div.top-right', coinPill(), iconBtn(icons.gear, 'Options', () => options())));
 
   // capsules waiting to be opened, sitting in cups on a tray
   const caps = eco.unopened().map((c) => ({ c, m: live.find((m) => m.id === c.modelId) })).filter((x) => x.m);
@@ -162,7 +156,9 @@ function lobbyScreen(ctx) {
       ]);
     }),
   }, h('span.ico.ring', { html: icons.play }), h('span', next && placed > 1 ? 'Continue' : !next && caps.length ? 'Open' : 'Build'));
+  // sound lives here now, to keep the top bar roomy at the bigger size
   function options() { return choiceSheet('Options', 'Cozy Cubes test build.', [
+    { label: st.muted ? 'Sound: off' : 'Sound: on', onClick: () => { st.muted = !st.muted; fx.setMuted(st.muted); save(); options(); } },
     { label: '+1000 test coins', onClick: () => { eco.addCoins(1000); ctx.go('home'); } },
     { label: 'Reset progress', onClick: () => confirmSheet('Start over?', 'This clears all coins, models and builds on this device.', 'Start over', () => { reset(); eco.ensureStarter(); ctx.go('home'); }) },
     { label: 'Close', main: true },
