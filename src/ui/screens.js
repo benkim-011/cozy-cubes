@@ -147,11 +147,20 @@ function lobbyScreen(ctx) {
     h('span.ico', { html: icons.capsule }),
     h('b', 'Capsules'));
   const navBtn = (icon, label, onClick, cls = '') => h(`button.lobby-nav-btn${cls}`, { onClick: leave(onClick) }, h('span.ico', { html: icon }), h('span', label));
-  const buildBtn = h(`button.lobby-nav-btn.build-btn${next ? '' : '.idle'}`, {
+  const buildBtn = h(`button.lobby-nav-btn.build-btn${next || caps.length ? '' : '.idle'}`, {
     style: { '--p': `${next ? Math.round((360 * placed) / next.pieces) : 0}deg` },
     title: next ? (eco.hasBuilt(next.id) ? next.name : next.secretName) : 'Open a capsule to get a model',
-    onClick: leave(() => (next ? ctx.openModel(next) : ctx.go('capsules'))),
-  }, h('span.ico.ring', { html: icons.play }), h('span', next && placed > 1 ? 'Continue' : 'Build'));
+    // Ben: "the build button still takes me to capsules": with no model waiting it opens your next capsule,
+    // else says there's nothing to build and offers Free build or a capsule.
+    onClick: leave(() => {
+      if (next) return ctx.openModel(next);
+      if (caps.length) return openCapsuleFlow(ctx, caps[0].c.id, () => ctx.go('home'));
+      choiceSheet('Nothing to build yet', 'Every model you have is built. Get a capsule for a new one, or make anything you like in Free build.', [
+        { label: 'Free build', onClick: () => ctx.go('free') },
+        { label: 'Get a capsule', main: true, onClick: () => ctx.go('capsules') },
+      ]);
+    }),
+  }, h('span.ico.ring', { html: icons.play }), h('span', next && placed > 1 ? 'Continue' : !next && caps.length ? 'Open' : 'Build'));
   const options = () => choiceSheet('Options', 'Cozy Cubes test build.', [
     { label: '+1000 test coins', onClick: () => { eco.addCoins(1000); ctx.go('home'); } },
     { label: 'Reset progress', onClick: () => confirmSheet('Start over?', 'This clears all coins, models and builds on this device.', 'Start over', () => { reset(); eco.ensureStarter(); ctx.go('home'); }) },
