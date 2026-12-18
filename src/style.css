@@ -623,8 +623,9 @@ img.m-ball { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -2
 .m-out .gcap { width: 52px; }
 .m-out.stash { animation: m-stash 0.6s cubic-bezier(0.5, 0, 0.7, 0.4) forwards; }
 @keyframes m-stash { 30% { transform: translateY(-30px) scale(1.2); } 100% { transform: translate(140px, -420px) scale(0.3) rotate(260deg); opacity: 0; } }
-.m-actions { margin-top: 18px; display: flex; gap: 10px; justify-content: center; }
-.m-actions button { min-width: 0; white-space: nowrap; padding-left: 18px; padding-right: 18px; }
+.m-actions { margin-top: 18px; display: flex; gap: 10px; width: 100%; }
+.m-actions button { flex: 1; min-width: 0; height: 56px; font-size: 18px; white-space: nowrap; }
+.m-actions .btn-main { flex: 1.6; }
 .m-out.ready { animation: m-drop 0.62s cubic-bezier(0.3, 0, 0.4, 1) both, m-ready 1.1s ease-in-out 0.62s infinite; }
 @keyframes m-ready { 0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0)); } 50% { transform: scale(1.1); filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.95)); } }
 .m-label-item { position: relative; }
