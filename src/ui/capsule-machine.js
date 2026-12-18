@@ -87,7 +87,9 @@ export function capsulesScreen(ctx, focus) {
     }
 
     // the crank works too: turn it to buy (same as the price button)
-    const crank = h('button.m-crank', { 'aria-label': 'Turn the crank', onClick: () => buy.disabled || pay(!!free) }, h('i'));
+    // the handle: turn it once your coins are in (Ben: "have the turn thing glow for the user to click. the user
+    // can click it before putting the coins in, but it just turns and does nothing")
+    const crank = h('button.m-crank', { 'aria-label': 'Turn the handle', onClick: () => turn() }, h('i'));
     const tray = h('div.m-tray');
     const machine = h('div.machine', { style: { '--body-a': bodyA, '--body-b': bodyB } },
       h('div.m-sign', h('b', series.name)),
@@ -113,30 +115,30 @@ export function capsulesScreen(ctx, focus) {
           h('span', built ? m.name : eco.owns(m.id) ? '? (yours)' : '?'));
       })));
 
+    // Ben: "click on the orange button to insert coins. and have the turn thing glow for the user to click."
+    // 1. the orange button puts the coins in, 2. the glowing handle gives the capsule. Coins are only really
+    // spent when the handle turns, so leaving after putting them in costs nothing.
     const short = price - eco.coins();
     const buy = free
-      ? h('button.btn-main.m-buy', { onClick: () => pay(true) }, h('span.ico', { html: icons.gift }), 'Free today')
-      : h('button.btn-main.m-buy', { disabled: short > 0 || null, onClick: () => pay(false) }, coinTag(price));
+      ? h('button.btn-main.m-buy', { onClick: () => insert(true) }, h('span.ico', { html: icons.gift }), 'Free today')
+      : h('button.btn-main.m-buy', { disabled: short > 0 || null, onClick: () => insert(false) }, coinTag(price));
+    let paidIn = null; // null = no coins in yet; true/false = in (free or paid)
+    let turning = false;
 
-    async function pay(isFree) {
-      if (busy) return;
-      const got = eco.buyCapsule(id, isFree);
-      if (!got) return;
-      const color = colors.get(got.modelId).c;
+    async function insert(isFree) {
+      if (busy || paidIn !== null) return;
+      if (!isFree && !eco.canAfford(id)) return;
       busy = true;
       strip.classList.add('locked');
       buy.disabled = true;
-      // 1. the coins fly from your coins (top right) into the coin slot, one by one (Ben: "lets have it come
-      // from the coins at the top right and flow into the machine"). The free daily capsule drops a gift coin.
-      const spent = isFree ? 0 : price;
+      // the coins fly from your coins (top right) into the coin slot, one by one; the free one is a gift coin
       const pill = screen.querySelector('.top-right .pill');
       const num = pill && pill.querySelector('.num');
-      const left = eco.coins();
-      if (num) num.textContent = (left + spent).toLocaleString();
       const slot = machine.querySelector('.m-slot');
-      if (spent && pill) {
-        await Promise.all(Array.from({ length: spent }, (_, k) => flyCoin(pill, slot, k * 170, () => {
-          num.textContent = (left + spent - k - 1).toLocaleString();
+      if (!isFree && pill) {
+        const have = eco.coins();
+        await Promise.all(Array.from({ length: price }, (_, k) => flyCoin(pill, slot, k * 170, () => {
+          num.textContent = (have - k - 1).toLocaleString();
           pill.classList.remove('bump');
           void pill.offsetWidth;
           pill.classList.add('bump');
@@ -147,7 +149,6 @@ export function capsulesScreen(ctx, focus) {
           fx.landSnap();
           fx.buzz(8);
         })));
-        await wait(120);
       } else {
         const coin = h('div.m-coin', { html: icons.coin });
         machine.append(coin);
@@ -156,18 +157,42 @@ export function capsulesScreen(ctx, focus) {
         await wait(420);
         coin.remove();
       }
-      screen.querySelector('.top-right').replaceChildren(coinPill());
-      // 2. the crank turns and the capsules tumble
+      paidIn = isFree;
+      busy = false;
+      crank.classList.add('ready'); // glows: turn me
+      buy.replaceChildren(h('span.ico', { html: icons.undo }), 'Turn the handle');
+      buy.classList.add('m-turn-hint');
+      buy.disabled = false;
+      buy.onclick = () => turn();
+    }
+
+    async function turn() {
+      if (turning || busy) return;
+      turning = true;
+      crank.classList.remove('ready');
       crank.classList.add('turn');
-      dome.classList.add('tumble');
       fx.landSnap();
+      if (paidIn === null) {
+        // no coins in: it just turns
+        await wait(750);
+        crank.classList.remove('turn');
+        turning = false;
+        return;
+      }
+      const got = eco.buyCapsule(id, paidIn);
+      if (!got) { crank.classList.remove('turn'); turning = false; return back(); }
+      busy = true;
+      screen.querySelector('.top-right').replaceChildren(coinPill());
+      buy.disabled = true;
+      dome.classList.add('tumble');
       await wait(750);
       crank.classList.remove('turn');
       dome.classList.remove('tumble');
+      const color = colors.get(got.modelId).c;
       // one capsule of the right colour leaves the dome
       const ball = [...dome.querySelectorAll('.m-ball')].reverse().find((x) => x.src === capsuleSrc(color));
       if (ball) ball.classList.add('gone');
-      // 3. it rolls out of the chute and bounces in the tray
+      // it rolls out of the chute and bounces in the tray
       const cap = h('button.m-out', { 'aria-label': 'Open the capsule' }, capsuleEl(color));
       tray.append(cap);
       await wait(380);
@@ -175,7 +200,7 @@ export function capsulesScreen(ctx, focus) {
       fx.buzz(14);
       await wait(260);
       cap.classList.add('ready'); // glows until you choose
-      // 4. open it now, or keep it on the shelf for later
+      // open it now, or keep it on the shelf for later
       let done = false;
       const open = () => {
         if (done) return;

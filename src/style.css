@@ -783,3 +783,13 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: rgba(255, 255, 255, 0.92); 
 .cabinet-dots i { background: rgba(255, 255, 255, 0.45); }
 .cabinet-arrow { top: 50px; }
 .add-cabinet { margin-top: 4px; }
+/* the handle glows once the coins are in */
+.m-crank.ready { animation: m-crank-glow 1s ease-in-out infinite; }
+@keyframes m-crank-glow {
+  0%, 100% { box-shadow: 0 4px 0 rgba(0, 0, 0, 0.14), 0 0 0 0 rgba(255, 226, 90, 0.9); transform: scale(1); }
+  50% { box-shadow: 0 4px 0 rgba(0, 0, 0, 0.14), 0 0 0 10px rgba(255, 226, 90, 0.55), 0 0 26px 10px rgba(255, 240, 150, 0.8); transform: scale(1.08); }
+}
+.m-crank.ready i { animation: m-crank-nudge 1s ease-in-out infinite; }
+@keyframes m-crank-nudge { 50% { transform: rotate(-25deg); } }
+.m-buy.m-turn-hint { background: #fff; color: var(--ink); box-shadow: 0 4px 0 rgba(0, 40, 80, 0.15); }
+.m-buy.m-turn-hint .ico { width: 20px; height: 20px; display: inline-flex; transform: scaleX(-1); }
