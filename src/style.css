@@ -793,3 +793,21 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: rgba(255, 255, 255, 0.92); 
 @keyframes m-crank-nudge { 50% { transform: rotate(-25deg); } }
 .m-buy.m-turn-hint { background: #fff; color: var(--ink); box-shadow: 0 4px 0 rgba(0, 40, 80, 0.15); }
 .m-buy.m-turn-hint .ico { width: 20px; height: 20px; display: inline-flex; transform: scaleX(-1); }
+/* ---------- the machine wall ---------- */
+.machine-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; padding: 6px 2px 24px; }
+.wall-machine { display: flex; flex-direction: column; align-items: center; background: none; border: 0; padding: 0; cursor: pointer; transition: transform 0.12s; }
+.wall-machine:active { transform: scale(0.96); }
+.wm-dome { position: relative; width: 86%; aspect-ratio: 1 / 0.82; border-radius: 50% 50% 14px 14px / 58% 58% 14px 14px; overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.22)); box-shadow: inset 0 0 0 5px rgba(255, 255, 255, 0.9); }
+.wm-ball { position: absolute; width: 30%; aspect-ratio: 1; margin: -15% 0 0 -15%; }
+.wm-shine { position: absolute; left: 16%; top: 14%; width: 14%; height: 38%; border-radius: 10px; background: rgba(255, 255, 255, 0.55); transform: rotate(24deg); }
+.wm-body { width: 100%; margin-top: -3px; padding: 12px 6px 14px; border-radius: 10px 10px 16px 16px; background: linear-gradient(180deg, var(--body-a), var(--body-b));
+  box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.25), inset 0 -6px 0 rgba(0, 0, 0, 0.12); }
+.wm-name { color: #fff; font-weight: 900; font-size: 16px; text-align: center; line-height: 1.1; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wm-info { width: 100%; display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding: 0 4px; }
+.wm-info .tag { background: #fff; padding: 4px 10px; border-radius: 12px; font-size: 14px; color: var(--ink); box-shadow: 0 3px 0 rgba(0, 40, 80, 0.12); }
+.wm-free { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 12px; background: linear-gradient(180deg, #ff9a6b, #ff5c8a); color: #fff; font-weight: 900; font-size: 13px; }
+.wm-free .ico { width: 15px; height: 15px; display: inline-flex; }
+.wm-prog { font-weight: 900; font-size: 14px; color: #fff; }
+.wm-bar { width: calc(100% - 8px); height: 7px; margin-top: 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.4); overflow: hidden; }
+.wm-bar i { display: block; height: 100%; border-radius: 4px; background: #fff; }

@@ -56,7 +56,40 @@ function flyCoin(fromEl, toEl, delay, onLeave) {
   });
 }
 
+// Ben: "i plan to have many capsule machines. so i want to see many machines like a wall that i scroll down
+// through. when i click on the machine i want, then it shows [the machine]. ... in the machine wall view, all
+// i want to see is the category, price, and progress." No focus = the wall; a machine id = that machine.
+function wallScreen(ctx) {
+  const bins = eco.machines();
+  const daily = eco.dailyReady() ? eco.dailyMachine() : null;
+  const tiles = bins.map((b) => {
+    const si = SERIES.indexOf(b.series);
+    const [bodyA, bodyB] = BODY_COLORS[si % BODY_COLORS.length];
+    const colors = eco.machineColors(b.id);
+    const pc = b.pool.map((m) => colors.get(m.id).c);
+    const builtN = b.pool.filter((m) => eco.hasBuilt(m.id)).length;
+    const free = daily && daily.id === b.id;
+    const balls = Array.from({ length: 9 }, (_, i) => {
+      const row = Math.floor(i / 3), col = i % 3;
+      return h('img.wm-ball', { src: capsuleSrc(pc[Math.floor(rnd(i, si * 7 + 3) * pc.length)]), alt: '', draggable: 'false',
+        style: { left: `${24 + col * 26 + (row % 2 ? 13 : 0)}%`, top: `${80 - row * 22}%`, transform: `rotate(${Math.round(rnd(i, 9) * 360)}deg)` } });
+    });
+    return h('button.wall-machine', { style: { '--body-a': bodyA, '--body-b': bodyB }, onClick: () => ctx.go('capsules', b.id), 'aria-label': `${b.series.name} machine` },
+      h('div.wm-dome', balls, h('i.wm-shine')),
+      h('div.wm-body', h('div.wm-name', b.series.name)),
+      h('div.wm-info',
+        free ? h('span.wm-free', h('span.ico', { html: icons.gift }), 'Free') : coinTag(b.price),
+        h('span.wm-prog', `${builtN}/${b.pool.length}`)),
+      h('div.wm-bar', h('i', { style: { width: `${(100 * builtN) / b.pool.length}%` } })));
+  });
+  return h('div.screen.scroll-screen.wall-screen',
+    h('div.wrap',
+      topBar('Capsules', () => ctx.go('home'), coinPill()),
+      tiles.length ? h('div.machine-wall', tiles) : h('div.card.empty-note', h('p', 'New capsules are coming soon.'))));
+}
+
 export function capsulesScreen(ctx, focus) {
+  if (!focus) return wallScreen(ctx);
   const bins = eco.machines();
   const daily = eco.dailyReady() ? eco.dailyMachine() : null;
   const strip = h('div.machine-strip');
@@ -290,7 +323,7 @@ export function capsulesScreen(ctx, focus) {
   const next = h('button.machine-arrow.next', { 'aria-label': 'Next bin', onClick: () => goTo(active() + 1), html: icons.back });
 
   const screen = h('div.screen.capsules-screen',
-    h('div.wrap.machines-top', topBar('Capsules', () => ctx.go('home'), coinPill())),
+    h('div.wrap.machines-top', topBar('Capsules', () => ctx.go('capsules'), coinPill())), // back to the machine wall
     bins.length
       ? h('div.machine-area', strip, prev, next)
       : h('div.wrap', h('div.card.empty-note', h('p', 'New capsules are coming soon.'))),
