@@ -188,8 +188,12 @@ export { capsulesScreen } from './capsule-machine.js';
 // for completing sets).
 const PER_SHELF = 5;
 let arranging = false; // stays on while you move between tabs
+// Ben: "i want to be able to add a whole drawer not just a shelf. this i should be able to look through like
+// the capsule machines". Shelves belong to cabinets (st.cabinets), swiped through one at a time.
+let cabAt = 0; // the cabinet on screen
 
-const newShelf = (name, tag = '') => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, tag, items: Array(PER_SHELF).fill(null) });
+const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const newShelf = (name, tag = '', cabinet = '') => ({ id: rid(), name, tag, cabinet, items: Array(PER_SHELF).fill(null) });
 
 // Keep the shelves in step with the save: every built model and starred free build stands somewhere exactly
 // once. Newcomers go to the first free spot on a shelf of their group (a new shelf if those are full);
@@ -197,6 +201,9 @@ const newShelf = (name, tag = '') => ({ id: Date.now().toString(36) + Math.rando
 export function syncShelves() {
   const st = load();
   st.shelves = st.shelves || [];
+  st.cabinets = st.cabinets && st.cabinets.length ? st.cabinets : [{ id: 'main', name: 'My cabinet' }];
+  const cabIds = new Set(st.cabinets.map((c) => c.id));
+  for (const sh of st.shelves) if (!cabIds.has(sh.cabinet)) sh.cabinet = st.cabinets[0].id;
   const order = new Map(SERIES.map((x, k) => [x.id, k]));
   const models = liveModels().filter((m) => st.built[m.id]).sort((a, b) => (order.get(a.series) ?? 99) - (order.get(b.series) ?? 99) || a.number - b.number);
   // Ben: "when opened and not started, i want it to appear on my shelf at the current state": models you
@@ -217,8 +224,9 @@ export function syncShelves() {
   const place = (id, tag, name) => {
     let sh = st.shelves.find((q) => q.tag === tag && q.items.includes(null));
     if (!sh) {
-      sh = newShelf(name, tag);
+      // a new shelf of a group goes in the cabinet that already has that group, else the first cabinet
       const last = st.shelves.map((q) => q.tag).lastIndexOf(tag);
+      sh = newShelf(name, tag, last < 0 ? st.cabinets[0].id : st.shelves[last].cabinet);
       st.shelves.splice(last < 0 ? st.shelves.length : last + 1, 0, sh);
     }
     sh.items[sh.items.indexOf(null)] = id;
@@ -227,10 +235,11 @@ export function syncShelves() {
   for (const m of models) if (!seen.has(m.id)) place(m.id, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
   for (const m of working) if (!seen.has(`w:${m.id}`)) place(`w:${m.id}`, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
   for (const p of st.projects) if (p.onShelf && !seen.has(`p:${p.id}`)) place(`p:${p.id}`, 'builds', 'My builds');
-  // the starting shelf (made while there was nothing to show) goes once real shelves exist and it's empty
+  // the starting shelf (made while there was nothing to show) goes once its cabinet has real shelves
   const isStarter = (q) => q.tag === 'default' || (q.tag === '' && q.name === 'My shelf');
-  if (st.shelves.length > 1) st.shelves = st.shelves.filter((q) => !(isStarter(q) && q.items.every((x) => !x)));
-  if (!st.shelves.length) st.shelves.push(newShelf('My shelf', 'default'));
+  st.shelves = st.shelves.filter((q) => !(isStarter(q) && q.items.every((x) => !x) && st.shelves.some((o) => o !== q && o.cabinet === q.cabinet)));
+  // every cabinet has at least one shelf
+  for (const c of st.cabinets) if (!st.shelves.some((q) => q.cabinet === c.id)) st.shelves.push(newShelf('My shelf', 'default', c.id));
   save();
   return st.shelves;
 }
@@ -334,23 +343,29 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
   function render() {
     syncShelves();
     const shelves = st.shelves;
+    const cabs = st.cabinets;
+    cabAt = Math.max(0, Math.min(cabs.length - 1, cabAt));
+    const total = shelves.reduce((n, q) => n + q.items.filter(Boolean).length, 0);
     const tools = h('div.shelf-tools',
       arranging
-        ? h('div.shelf-hint', 'Tap or drag a model to move it. Tap a shelf name to rename it.')
-        : h('div.shelf-hint', `${shelves.reduce((n, q) => n + q.items.filter(Boolean).length, 0)} on display`),
+        ? h('div.shelf-hint', 'Tap or drag a model to move it (tap, swipe, tap to move it to another cabinet). Tap a name to rename it.')
+        : h('div.shelf-hint', `${total} on display`),
       h(`button.btn-soft.small.arrange-btn${arranging ? '.on' : ''}`, { onClick: () => { arranging = !arranging; picked = null; render(); } },
         h('span.ico', { html: arranging ? icons.check : icons.move }), arranging ? 'Done' : 'Arrange'));
 
-    const shelfEls = shelves.map((sh, si) => {
+    const shelfEl = (sh, si) => {
       const empty = sh.items.every((x) => !x);
+      const mine = shelves.map((q, k) => k).filter((k) => shelves[k].cabinet === sh.cabinet);
+      const pos = mine.indexOf(si);
+      const swap = (k) => { [shelves[si], shelves[k]] = [shelves[k], shelves[si]]; save(); render(); };
       const head = h('div.shelf-head',
         arranging
           ? h('button.shelf-name.edit', { onClick: () => renameSheet(sh.name, (v) => { sh.name = v; save(); render(); }, 'Name this shelf') }, sh.name, h('span.ico', { html: icons.edit }))
           : h('div.shelf-name', sh.name),
         arranging && h('div.shelf-ctl',
-          h('button.mini-btn.up', { 'aria-label': 'Move shelf up', disabled: si === 0 || null, html: icons.back, onClick: () => { shelves.splice(si - 1, 0, shelves.splice(si, 1)[0]); save(); render(); } }),
-          h('button.mini-btn.down', { 'aria-label': 'Move shelf down', disabled: si === shelves.length - 1 || null, html: icons.back, onClick: () => { shelves.splice(si + 1, 0, shelves.splice(si, 1)[0]); save(); render(); } }),
-          h('button.mini-btn', { 'aria-label': 'Remove shelf', title: empty ? 'Remove shelf' : 'Move the models off first', disabled: (!empty || shelves.length === 1) || null, html: icons.trash, onClick: () => { shelves.splice(si, 1); save(); render(); } })));
+          h('button.mini-btn.up', { 'aria-label': 'Move shelf up', disabled: pos === 0 || null, html: icons.back, onClick: () => swap(mine[pos - 1]) }),
+          h('button.mini-btn.down', { 'aria-label': 'Move shelf down', disabled: pos === mine.length - 1 || null, html: icons.back, onClick: () => swap(mine[pos + 1]) }),
+          h('button.mini-btn', { 'aria-label': 'Remove shelf', title: empty ? 'Remove shelf' : 'Move the models off first', disabled: (!empty || mine.length === 1) || null, html: icons.trash, onClick: () => { shelves.splice(si, 1); save(); render(); } })));
       const slots = sh.items.map((id, i) => {
         const f = id && itemFigure(id);
         const isPicked = picked && picked.s === si && picked.i === i;
@@ -379,16 +394,84 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
         return slot;
       });
       return h('div.user-shelf', head, shelfRows(slots, PER_SHELF));
-    });
+    };
 
-    const nothing = shelves.every((q) => q.items.every((x) => !x));
+    // one page per cabinet, swiped through like the capsule machines
+    const pages = cabs.map((c, ci) => {
+      const mineIdx = shelves.map((q, k) => k).filter((k) => shelves[k].cabinet === c.id);
+      const cabEmpty = mineIdx.every((k) => shelves[k].items.every((x) => !x));
+      return h('div.cabinet-page', { 'data-c': ci },
+        h('div.cabinet-sign',
+          arranging
+            ? h('button.cabinet-name.edit', { onClick: () => renameSheet(c.name, (v) => { c.name = v; save(); render(); }, 'Name this cabinet') }, c.name, h('span.ico', { html: icons.edit }))
+            : h('div.cabinet-name', c.name),
+          arranging && cabs.length > 1 && h('button.mini-btn', { 'aria-label': 'Remove cabinet', title: cabEmpty ? 'Remove cabinet' : 'Move the models out first', disabled: !cabEmpty || null, html: icons.trash,
+            onClick: () => { st.shelves = shelves.filter((q) => q.cabinet !== c.id); st.cabinets = cabs.filter((x) => x !== c); cabAt = Math.max(0, ci - 1); save(); render(); } })),
+        total === 0 && !arranging && ci === 0 ? h('div.card.empty-note', h('p', 'Your shelves are empty. Every model you finish stands here, and you can move them around.')) : '',
+        ...mineIdx.map((k) => shelfEl(shelves[k], k)),
+        arranging ? h('button.btn-soft.add-shelf', { onClick: () => renameSheet('New shelf', (v) => { shelves.push(newShelf(v, '', c.id)); save(); render(); }, 'Name the new shelf') }, h('span.ico', { html: icons.plus }), 'Add a shelf') : '');
+    });
+    const strip = h('div.cabinet-strip', pages);
+    const dots = cabs.length > 1 ? h('div.machine-dots.cabinet-dots', cabs.map((c, k) => h(`i${k === cabAt ? '.on' : ''}`))) : '';
+    const goTo = (k, smooth = true) => {
+      const pg = pages[Math.max(0, Math.min(pages.length - 1, k))];
+      if (pg) strip.scrollTo({ left: pg.offsetLeft, behavior: smooth ? 'smooth' : 'auto' });
+    };
+    // the area is as tall as the cabinet on screen (a short cabinet leaves no empty space under it)
+    const fit = () => {
+      const pg = pages[cabAt];
+      if (pg) strip.style.height = `${pg.offsetHeight}px`;
+    };
+    strip.addEventListener('scroll', () => {
+      const k = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
+      if (k !== cabAt) { cabAt = k; fx.buzz(4); fit(); }
+      if (dots) [...dots.children].forEach((d, n) => d.classList.toggle('on', n === k));
+    }, { passive: true });
+    // mouse: drag the strip to swipe (only once it really moves, so clicks still work)
+    let sd = null;
+    strip.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || (arranging && e.target.closest('.shelf-slot.built, .shelf-slot.working'))) return;
+      sd = { x: e.clientX, left: strip.scrollLeft, moved: false, id: e.pointerId };
+    });
+    strip.addEventListener('pointermove', (e) => {
+      if (!sd) return;
+      const dx = e.clientX - sd.x;
+      if (!sd.moved && Math.abs(dx) > 6) { sd.moved = true; strip.setPointerCapture(sd.id); strip.classList.add('dragging'); }
+      if (sd.moved) strip.scrollLeft = sd.left - dx;
+    });
+    const endSd = () => {
+      if (!sd) return;
+      const moved = sd.moved;
+      sd = null;
+      strip.classList.remove('dragging');
+      if (moved) {
+        box.dataset.justDragged = '1';
+        setTimeout(() => delete box.dataset.justDragged, 0);
+        goTo(Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth)));
+      }
+    };
+    strip.addEventListener('pointerup', endSd);
+    strip.addEventListener('pointercancel', endSd);
+    const arrows = cabs.length > 1 ? [
+      h('button.machine-arrow.prev.cabinet-arrow', { 'aria-label': 'Previous cabinet', html: icons.back, onClick: () => goTo(cabAt - 1) }),
+      h('button.machine-arrow.next.cabinet-arrow', { 'aria-label': 'Next cabinet', html: icons.back, onClick: () => goTo(cabAt + 1) }),
+    ] : [];
+
     box.replaceChildren(
       capsRow || '',
       tools,
-      nothing && !arranging ? h('div.card.empty-note', h('p', 'Your shelves are empty. Every model you finish stands here, and you can move them around.')) : '',
-      ...shelfEls,
-      arranging ? h('button.btn-soft.add-shelf', { onClick: () => renameSheet('New shelf', (v) => { shelves.push(newShelf(v)); save(); render(); }, 'Name the new shelf') }, h('span.ico', { html: icons.plus }), 'Add a shelf') : '');
+      dots,
+      h('div.cabinet-area', strip, ...arrows),
+      arranging ? h('button.btn-soft.add-shelf.add-cabinet', { onClick: () => renameSheet('New cabinet', (v) => {
+        const c = { id: rid(), name: v };
+        st.cabinets.push(c);
+        st.shelves.push(newShelf('My shelf', 'default', c.id));
+        cabAt = st.cabinets.length - 1;
+        save();
+        render();
+      }, 'Name the new cabinet') }, h('span.ico', { html: icons.plus }), 'Add a cabinet') : '');
     box.classList.toggle('arranging', arranging);
+    requestAnimationFrame(() => { goTo(cabAt, false); fit(); });
   }
   render();
   return box;
