@@ -193,7 +193,7 @@ export function capsulesScreen(ctx, focus) {
       };
       cap.addEventListener('click', open);
       buy.replaceWith(h('div.m-actions',
-        h('button.btn-soft', { onClick: keep }, h('span.ico', { html: icons.shelf }), 'Keep for later'),
+        h('button.btn-soft', { onClick: keep }, 'Later'),
         h('button.btn-main', { onClick: open }, 'Open')));
     }
 
