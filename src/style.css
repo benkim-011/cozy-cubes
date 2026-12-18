@@ -791,15 +791,12 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: rgba(255, 255, 255, 0.92); 
 @keyframes m-crank-nudge { 50% { transform: rotate(-25deg); } }
 .m-buy.m-turn-hint { background: #fff; color: var(--ink); box-shadow: 0 4px 0 rgba(0, 40, 80, 0.15); }
 .m-buy.m-turn-hint .ico { width: 20px; height: 20px; display: inline-flex; transform: scaleX(-1); }
-/* ---------- the machine wall: the same machines, smaller, with a faint glow ---------- */
-.machine-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; padding: 10px 0 28px; }
+/* ---------- the machine wall: the same machines, smaller (Ben: bigger and closer together, no glow) ---------- */
+.machine-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 4px; padding: 6px 0 28px; margin: 0 -10px; }
 .wall-machine { position: relative; display: flex; flex-direction: column; align-items: center; background: none; border: 0; padding: 0; cursor: pointer; transition: transform 0.12s; }
 .wall-machine:active { transform: scale(0.96); }
-.wall-machine::before { content: ''; position: absolute; inset: -6% -6% 16%; border-radius: 30px; background: radial-gradient(closest-side, var(--body-a), transparent);
-  opacity: 0.6; filter: blur(16px); animation: wm-glow 3.2s ease-in-out infinite; pointer-events: none; }
-@keyframes wm-glow { 50% { opacity: 0.9; } }
-.wm-scale { position: relative; zoom: 0.66; pointer-events: none; }
-.wm-prog { position: relative; width: 100%; display: flex; align-items: center; gap: 7px; margin-top: 8px; padding: 0 4px; }
+.wm-scale { position: relative; zoom: 0.76; pointer-events: none; }
+.wm-prog { position: relative; width: 100%; display: flex; align-items: center; gap: 7px; margin-top: 6px; padding: 0 12px; }
 .wm-prog .tag { background: #fff; padding: 3px 9px; border-radius: 10px; font-size: 14px; color: var(--ink); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); flex: none; }
 .wm-free { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 10px; background: linear-gradient(180deg, #ff9a6b, #ff5c8a); color: #fff; font-weight: 900; font-size: 13px; flex: none; }
 .wm-free .ico { width: 15px; height: 15px; display: inline-flex; }
