@@ -205,11 +205,13 @@ export function colorSets() {
 }
 export const ownedColors = () => colorSets().filter((c) => c.unlocked).flatMap((c) => c.colors);
 
-// The model to suggest next: a copy in progress, else a copy waiting to be built.
+// The model to suggest next: the one you last worked on (Ben: "when i press continue, i want to continue
+// the last model i was previously working on"), else a copy in progress, else a copy waiting to be built.
 export function nextModel() {
   const st = s();
   const ms = liveModels();
-  return ms.find((m) => st.copies[m.id] && (st.progress[m.id] || []).length) || ms.find((m) => st.copies[m.id]) || null;
+  const last = ms.find((m) => m.id === st.lastModel && st.copies[m.id]);
+  return last || ms.find((m) => st.copies[m.id] && (st.progress[m.id] || []).length) || ms.find((m) => st.copies[m.id]) || null;
 }
 
 export { SIZES };

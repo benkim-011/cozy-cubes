@@ -78,6 +78,7 @@ function setCoins(bump) {
 function openModel(m, { rebuild = false } = {}) {
   show(build);
   const paying = eco.copiesOf(m.id) > 0; // a copy from a capsule pays; rebuilding for fun doesn't
+  if (paying) state.lastModel = m.id; // Continue brings you back here
   build.setRevealing(false);
   setCoins(false);
   // If the design was changed in the Studio since this model was started, start it fresh.
