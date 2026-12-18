@@ -3,7 +3,7 @@
 // one. the label of the capsule will display a shadow of the missing models with a question mark beneath and
 // will show the model when completed with the name.")
 //
-// One machine per bin (category + size), side by side in a strip you swipe through (native scroll-snap, so it
+// One machine per category, side by side in a strip you swipe through (native scroll-snap, so it
 // feels like the phone's own swiping; mouse drag and arrow buttons on a computer). Each machine has a glass
 // dome of capsules (fewer as the bin empties), a coin slot, a crank and a chute. Paying runs: coin drops in,
 // crank turns, the capsules tumble, one capsule rolls out of the chute and bounces; tap it to open.
@@ -63,7 +63,7 @@ export function capsulesScreen(ctx, focus) {
     const crank = h('div.m-crank', h('i'));
     const tray = h('div.m-tray');
     const machine = h('div.machine', { style: { '--body-a': bodyA, '--body-b': bodyB } },
-      h('div.m-sign', h('span', series.name), h('b', b.name)),
+      h('div.m-sign', h('b', series.name)),
       h('div.m-dome-wrap', dome, h('div.m-shine')),
       h('div.m-body',
         h('div.m-slot', h('i')),
@@ -79,7 +79,6 @@ export function capsulesScreen(ctx, focus) {
         const built = eco.hasBuilt(m.id);
         return h(`div.m-label-item${built ? '.built' : ''}`,
           h('img', { src: thumb(m.cubes, m.id), alt: built ? m.name : 'Secret model', class: built ? '' : 'shadow' }),
-          h('img.m-label-cap', { src: capsuleSrc(colors.get(m.id).c), alt: '' }),
           h('span', built ? m.name : eco.owns(m.id) ? '? (yours)' : '?'));
       })));
 
@@ -220,7 +219,6 @@ export function capsulesScreen(ctx, focus) {
   // start on the asked-for category, else the free one, else the first you can afford
   requestAnimationFrame(() => {
     let start = bins.findIndex((b) => b.id === focus);
-    if (start < 0) start = bins.findIndex((b) => b.seriesId === focus);
     if (start < 0 && daily) start = bins.findIndex((b) => b.id === daily.id);
     if (start < 0) start = bins.findIndex((b) => eco.machineNew(b.id).length && eco.canAfford(b.id));
     const s = slides[Math.max(0, start)];

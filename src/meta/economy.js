@@ -12,16 +12,12 @@ export const CAPSULES = {
 export const COIN_PER_CUBE = 1;
 // Ben: "capsule bins labeled by its category. Some bins are cheaper and some bins are more expensive ...
 // Obviously the coin earned needs to be more than the coin spent so that they can save and go to the
-// next bin." and "price of the capsules should be relative to the size of the model. So the models should
-// be similar in size." A machine only holds models of one category whose sizes are close together (the
-// biggest at most MACHINE_SPREAD times the smallest), and costs PRICE_PER_PIECE coins per piece of their
-// AVERAGE size. Building pays about 1.5 coins per piece (1 per cube + the finish bonus), so a model earns
-// back nearly 2 capsules of its own machine: enough to keep going and to save for a bigger machine.
-// (Simulated: at 1.0 or 0.9 a new player gets stuck after the first models; at 0.8 never.)
-export const PRICE_PER_PIECE = 0.8;
-export const MACHINE_SPREAD = 1.3;
-// Machine names by the average size of what's inside.
-const MACHINE_NAMES = [[120, 'Mini'], [220, 'Small'], [380, 'Medium'], [600, 'Large'], [Infinity, 'Jumbo']];
+// next bin." and "just put all the items together within one category. and price according to the average
+// amount of cubes." One machine per category holding all its approved designs, costing PRICE_PER_PIECE
+// coins per piece of their AVERAGE size. Building pays about 1.5 coins per piece (1 per cube + the finish
+// bonus), so a model earns back about 1.5 capsules. (Simulated: a new player needs the day-1 free capsule
+// once after the starter Duckling, then never gets stuck; about 19 capsules collect all 9 models.)
+export const PRICE_PER_PIECE = 1.0;
 export const completionBonus = (pieces) => Math.ceil(pieces * 0.5);
 export const DUST_FOR_DUPLICATE = { S: 25, M: 75, L: 200 };
 export const DUST_TO_MAKE = { S: 75, M: 225, L: 600 }; // three duplicates of the same size
@@ -47,29 +43,14 @@ export function ensureStarter() {
   }
 }
 
-// All capsule machines: every category's approved designs, smallest first, cut into machines of
-// close sizes. id = "series:n" (n counts up from the smallest machine).
+// All capsule machines: one per category with approved designs. id = the category id.
 export function machines() {
   const out = [];
   for (const x of SERIES) {
-    const ms = liveModels().filter((m) => m.series === x.id).sort((a, b) => a.pieces - b.pieces);
-    let group = [];
-    const flush = () => {
-      if (!group.length) return;
-      const avg = group.reduce((n, m) => n + m.pieces, 0) / group.length;
-      out.push({
-        id: `${x.id}:${out.filter((q) => q.seriesId === x.id).length + 1}`,
-        seriesId: x.id, series: x, pool: group, avg,
-        name: MACHINE_NAMES.find(([max]) => avg < max)[1],
-        price: Math.max(10, Math.round((avg * PRICE_PER_PIECE) / 10) * 10),
-      });
-      group = [];
-    };
-    for (const m of ms) {
-      if (group.length && m.pieces > group[0].pieces * MACHINE_SPREAD) flush();
-      group.push(m);
-    }
-    flush();
+    const pool = liveModels().filter((m) => m.series === x.id).sort((a, b) => a.number - b.number);
+    if (!pool.length) continue;
+    const avg = pool.reduce((n, m) => n + m.pieces, 0) / pool.length;
+    out.push({ id: x.id, seriesId: x.id, series: x, pool, avg, price: Math.max(10, Math.round((avg * PRICE_PER_PIECE) / 10) * 10) });
   }
   return out;
 }

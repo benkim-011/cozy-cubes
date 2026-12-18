@@ -178,7 +178,7 @@ function shelvesBody(ctx) {
       const q = eco.machineOf(m.id);
       return h('button.shelf-slot.capsule-slot', { onClick: () => openCapsuleFlow(ctx, c.id, () => ctx.go('shelf')), title: 'Open' },
         h('div.stand', capsuleEl(eco.capsuleColor(m).c)),
-        h('div.tag', h('b', 'Open'), h('span', q ? `${q.series.name} ${q.name}` : '')));
+        h('div.tag', h('b', 'Open'), h('span', q ? q.series.name : '')));
     }), PER_SHELF));
 
   const itemFigure = (id) => {
