@@ -741,7 +741,7 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: rgba(255, 255, 255, 0.92); 
 .machine-slide .m-label { max-width: 360px; }
 /* models you own but haven't finished, on the shelf */
 .gcap.opened .gcap-top { transform: translate(-24%, -34%) rotate(-38deg); }
-.gcap-peek { position: absolute; left: 22%; right: 22%; top: 12%; }
+.gcap-peek { position: absolute; z-index: 0; left: 22%; right: 22%; top: 12%; } /* z-index 0 keeps the cube (shelf .mystery has z-index 1) behind the bottom half */
 .gcap-peek .mystery { width: 100% !important; height: auto !important; margin: 0 !important; }
 .shelf-slot.working .stand .gcap { width: 100%; max-width: 74px; margin: 0 auto 2px; }
 .shelf-slot.working .figure { opacity: 0.95; }
