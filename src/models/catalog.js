@@ -470,8 +470,6 @@ function taxi() {
   v.box(-2, 4, -2, 2, 4, 2, 'yellow'); // roof
   v.box(-1, 5, 0, 1, 5, 0, 'white'); // roof sign
   v.set(0, 5, 0, 'black');
-  v.paint((x, y, z) => y === 2 && (x === -2 || x === 2) && z >= -1 && z <= 1, 'black'); // checker band
-  v.paint((x, y, z) => y === 2 && (x === -2 || x === 2) && z === 0, 'white');
   lights(v, 2, 2, 4, -4);
   v.box(-1, 1, 5, 1, 1, 5, 'grey'); // bumpers
   v.box(-1, 1, -5, 1, 1, -5, 'grey');
