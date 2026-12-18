@@ -633,3 +633,46 @@ img.m-ball { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -2
 .shelf-slot.capsule-slot:hover .gcap, .shelf-slot.capsule-slot:active .gcap { animation: gcap-wobble 0.8s ease-in-out; }
 .card.daily.waiting .daily-ico { background: none; padding: 0; }
 .card.daily.waiting .gcap { width: 40px; }
+
+/* ---------- shelves of 5 you can arrange ---------- */
+.shelf.five .shelf-items { gap: 4px; }
+.shelf.five .shelf-row .plank { top: 80px; }
+.shelf.five .shelf-slot .stand { height: 80px; }
+.shelf.five .shelf-slot .figure { max-width: 100%; max-height: 74px; }
+.shelf.five .shelf-slot .mystery { width: 46px; height: 46px; }
+.shelf.five .shelf-slot .tag { margin-top: 24px; min-height: 24px; }
+.shelf.five .shelf-slot .tag b { font-size: 10.5px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; overflow-wrap: normal; }
+.shelf.five .shelf-slot .tag span { font-size: 9.5px; }
+.shelf.five .shelf-slot.capsule-slot .gcap { width: 86%; }
+.shelf-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 8px; }
+.shelf-hint { font-size: 12.5px; font-weight: 700; color: var(--ink-soft); line-height: 1.25; }
+body.blocky.play .shelf-hint { color: rgba(255, 255, 255, 0.9); }
+.arrange-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.arrange-btn .ico { width: 16px; height: 16px; display: inline-flex; }
+.arrange-btn.on { background: var(--accent); color: #fff; }
+.user-shelf { margin-bottom: 4px; }
+.shelf-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 6px 2px 2px; }
+.shelf-name { font-weight: 900; font-size: 15px; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; }
+body.blocky.play .shelf-name { color: #fff; }
+.shelf-name .ico { width: 15px; height: 15px; display: inline-flex; opacity: 0.7; }
+.shelf-name.edit { border-bottom: 2px dashed rgba(255, 255, 255, 0.6); }
+.shelf-ctl { display: flex; gap: 6px; }
+.shelf-ctl .mini-btn { width: 30px; height: 30px; padding: 7px; }
+.shelf-ctl .mini-btn:disabled { opacity: 0.35; }
+.shelf-ctl .mini-btn.up svg { transform: rotate(90deg); }
+.shelf-ctl .mini-btn.down svg { transform: rotate(-90deg); }
+.shelf-slot.spot.empty { pointer-events: none; }
+.shelf-slot.spot .spot-mark { display: none; }
+.shelf-slot.spot.target .spot-mark { display: block; width: 70%; height: 56px; margin-bottom: 6px; border: 2px dashed rgba(255, 255, 255, 0.75); border-radius: 12px; }
+.shelf-slot.spot.target.can-drop .spot-mark { background: rgba(255, 255, 255, 0.25); }
+.arranging .shelf-slot.built { touch-action: none; cursor: grab; }
+.arranging .shelf-slot.built .figure { animation: shelf-jiggle 1.6s ease-in-out infinite; }
+.arranging .shelf-slot.built:nth-child(2n) .figure { animation-delay: -0.8s; }
+@keyframes shelf-jiggle { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+.shelf-slot.picked .figure { animation: none; transform: translateY(-12px) scale(1.12); filter: drop-shadow(0 8px 6px rgba(20, 30, 70, 0.3)); }
+.shelf-slot.picked .tag b { background: var(--accent); color: #fff; }
+.shelf-slot .figure.dragging { opacity: 0.25; }
+.shelf-slot.drop-over .stand { background: rgba(255, 255, 255, 0.28); border-radius: 12px; }
+.shelf-ghost { position: fixed; left: 0; top: 0; width: 72px; z-index: 50; pointer-events: none; filter: drop-shadow(0 10px 8px rgba(20, 30, 70, 0.35)); transform-origin: center; }
+.add-shelf { width: 100%; margin: 10px 0 20px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.add-shelf .ico { width: 18px; height: 18px; display: inline-flex; }

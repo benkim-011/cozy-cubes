@@ -9,7 +9,7 @@ const fresh = () => ({
   progress: {}, // modelId -> [placed cube keys]
   setsDone: {}, // seriesId -> true
   lastDaily: '', // 'YYYY-MM-DD' of the last free capsule
-  capsules: [], // unopened capsules on the shelf: { id, modelId, seriesId, size }
+  capsules: [], // unopened capsules on the shelf: { id, modelId, machine }
   copies: {}, // modelId -> copies paid for and not built yet (each one pays coins when built)
   projects: [], // free-build projects
   muted: false,

@@ -21,7 +21,6 @@ import * as fx from '../game/fx.js';
 
 // Machine body colours, one per category in order.
 const BODY_COLORS = [['#ff6f91', '#e84d73'], ['#4aa3ff', '#2f86e0'], ['#ffb020', '#ec9600'], ['#40b86a', '#2c9a52'], ['#9b7bff', '#7c59ee'], ['#ff8a4c', '#ec6c2a']];
-const SIZE_NAME = { S: 'Small', M: 'Medium', L: 'Large' };
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // A steady pseudo-random number so the dome looks the same every visit.
@@ -30,22 +29,10 @@ const rnd = (i, seed) => {
   return s - Math.floor(s);
 };
 
-// Every bin that has at least one approved design, in category order.
-function allBins() {
-  const out = [];
-  SERIES.forEach((series, si) => {
-    for (const size of Object.keys(eco.CAPSULES)) {
-      const pool = eco.capsulePool(series.id, size);
-      if (pool.length) out.push({ series, size, si, pool });
-    }
-  });
-  return out;
-}
-
-// focus: a series id, or "seriesId:size" to come back to the exact machine.
+// focus: a series id, or a machine id ("series:n") to come back to the exact machine.
 export function capsulesScreen(ctx, focus) {
-  const bins = allBins();
-  const daily = eco.dailyReady() ? eco.dailyBin() : null;
+  const bins = eco.machines();
+  const daily = eco.dailyReady() ? eco.dailyMachine() : null;
   const strip = h('div.machine-strip');
   const dots = h('div.machine-dots', bins.map(() => h('i')));
   let busy = false;
@@ -54,19 +41,19 @@ export function capsulesScreen(ctx, focus) {
   strip.append(...slides);
 
   function machineSlide(b, index) {
-    const { series, size, si, pool } = b;
-    const price = eco.binPrice(series.id, size);
-    const free = daily && daily.seriesId === series.id && daily.size === size;
+    const { series, pool, price, id } = b;
+    const si = SERIES.indexOf(series);
+    const free = daily && daily.id === id;
     const [bodyA, bodyB] = BODY_COLORS[si % BODY_COLORS.length];
-    const colors = eco.binColors(series.id, size);
+    const colors = eco.machineColors(id);
     const poolColors = pool.map((m) => colors.get(m.id).c);
-    const back = () => ctx.go('capsules', `${series.id}:${size}`);
+    const back = () => ctx.go('capsules', id);
 
     // glass dome: a pile of capsules in this machine's model colours
     const dome = h('div.m-dome');
     const count = Math.min(20, 8 + pool.length * 4);
     for (let i = 0; i < count; i++) {
-      const c = poolColors[Math.floor(rnd(i, si * 7 + size.charCodeAt(0)) * poolColors.length)];
+      const c = poolColors[Math.floor(rnd(i, si * 7 + index * 3) * poolColors.length)];
       const row = Math.floor(i / 5), col = i % 5;
       const x = 14 + col * 17 + (row % 2 ? 8 : 0) + (rnd(i, 3) - 0.5) * 6;
       const y = 84 - row * 14 + (rnd(i, 5) - 0.5) * 5;
@@ -76,7 +63,7 @@ export function capsulesScreen(ctx, focus) {
     const crank = h('div.m-crank', h('i'));
     const tray = h('div.m-tray');
     const machine = h('div.machine', { style: { '--body-a': bodyA, '--body-b': bodyB } },
-      h('div.m-sign', h('span', series.name), h('b', `${SIZE_NAME[size]}`)),
+      h('div.m-sign', h('span', series.name), h('b', b.name)),
       h('div.m-dome-wrap', dome, h('div.m-shine')),
       h('div.m-body',
         h('div.m-slot', h('i')),
@@ -104,7 +91,7 @@ export function capsulesScreen(ctx, focus) {
 
     async function pay(isFree) {
       if (busy) return;
-      const got = eco.buyCapsule(series.id, size, isFree);
+      const got = eco.buyCapsule(id, isFree);
       if (!got) return;
       const color = colors.get(got.modelId).c;
       busy = true;
@@ -232,10 +219,10 @@ export function capsulesScreen(ctx, focus) {
 
   // start on the asked-for category, else the free one, else the first you can afford
   requestAnimationFrame(() => {
-    const [fs, fz] = String(focus || '').split(':');
-    let start = bins.findIndex((b) => b.series.id === fs && (!fz || b.size === fz));
-    if (start < 0 && daily) start = bins.findIndex((b) => b.series.id === daily.seriesId && b.size === daily.size);
-    if (start < 0) start = bins.findIndex((b) => eco.binLeft(b.series.id, b.size).length && eco.canAfford(b.series.id, b.size));
+    let start = bins.findIndex((b) => b.id === focus);
+    if (start < 0) start = bins.findIndex((b) => b.seriesId === focus);
+    if (start < 0 && daily) start = bins.findIndex((b) => b.id === daily.id);
+    if (start < 0) start = bins.findIndex((b) => eco.machineNew(b.id).length && eco.canAfford(b.id));
     const s = slides[Math.max(0, start)];
     if (s) strip.scrollLeft = s.offsetLeft - (strip.clientWidth - s.offsetWidth) / 2;
     markDots();

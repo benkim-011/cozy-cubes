@@ -3,7 +3,7 @@
 import { h, iconBtn, toast } from './dom.js';
 import { icons } from './icons.js';
 import { coinPill, dustPill, topBar, coinTag, dustTag, modelCard, swatches, capsuleArt } from './common.js';
-import { confirmSheet } from './overlays.js';
+import { confirmSheet, renameSheet } from './overlays.js';
 import { capsuleEl } from './capsule3d.js';
 import { openCapsuleFlow } from './capsule-open.js';
 import * as eco from '../meta/economy.js';
@@ -54,8 +54,8 @@ export function homeScreen(ctx) {
         h('button.btn-main', { onClick: () => ctx.go('capsules') }, h('span.ico', { html: icons.capsule }), 'Capsules')));
   }
 
-  const dailyFrom = eco.dailyBin(); // only if a free capsule can really be opened
-  const daily = eco.dailyReady() && dailyFrom && h('button.card.daily', { onClick: () => ctx.go('capsules', dailyFrom.seriesId) },
+  const dailyFrom = eco.dailyMachine(); // only if a free capsule can really be opened
+  const daily = eco.dailyReady() && dailyFrom && h('button.card.daily', { onClick: () => ctx.go('capsules', dailyFrom.id) },
     h('span.daily-ico', { html: icons.gift }),
     h('div', h('div.daily-title', 'Free capsule today!'), h('div.daily-sub', 'One free capsule every day')),
     h('span.daily-go', { html: icons.back }));
@@ -99,40 +99,206 @@ const navCard = (icon, title, sub, onClick) =>
 export { capsulesScreen } from './capsule-machine.js';
 
 // ---------- Shelf ----------
-export function shelfScreen(ctx, tab = 'collection') {
+// Ben: "I want to be able to move models on the shelf too. lets put 5 models on one shelf each. and be able
+// to scroll and make shelves/categories if the user wants."
+// Two tabs: "Shelves" (capsules waiting to be opened, then your built models and starred free builds on
+// planks of 5 that you can rearrange, rename, add and remove) and "Collection" (every group's checklist,
+// for completing sets).
+const PER_SHELF = 5;
+let arranging = false; // stays on while you move between tabs
+
+const newShelf = (name, tag = '') => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, tag, items: Array(PER_SHELF).fill(null) });
+
+// Keep the shelves in step with the save: every built model and starred free build stands somewhere exactly
+// once. Newcomers go to the first free spot on a shelf of their group (a new shelf if those are full);
+// anything the player has moved stays where they put it.
+export function syncShelves() {
   const st = load();
-  const tabs = h('div.tabs',
-    h(`button.tab${tab === 'collection' ? '.on' : ''}`, { onClick: () => ctx.go('shelf', 'collection') }, 'Collection'),
-    h(`button.tab${tab === 'builds' ? '.on' : ''}`, { onClick: () => ctx.go('shelf', 'builds') }, 'My builds'));
-  let body;
-  if (tab === 'collection') {
-    // Ben: "Capsules can go to the shelf and opened when ready to build."
-    const caps = eco.unopened().map((c) => ({ c, m: liveModels().find((m) => m.id === c.modelId) })).filter((x) => x.m);
-    const capsRow = caps.length > 0 && h('div.shelf-series.capsules-waiting',
-      h('div.section-title', h('span', 'Capsules to open', h('span.count', ` ${caps.length}`))),
-      shelfRows(caps.map(({ c, m }) => h('button.shelf-slot.capsule-slot', { onClick: () => openCapsuleFlow(ctx, c.id, () => ctx.go('shelf')), title: 'Open' },
-        h('div.stand', capsuleEl(eco.capsuleColor(m).c)),
-        h('div.tag', h('b', 'Tap to open'), h('span', `${SERIES.find((x) => x.id === c.seriesId)?.name || ''} · ${SIZES[c.size].name}`))))));
-    body = [capsRow, ...SERIES.map((series) => {
-      const s = eco.seriesStats(series.id);
-      const models = allModels().filter((m) => m.series === series.id && m.status !== 'discarded'); // discarded designs never reach players
-      if (!models.length) return null;
-      return h(`div.shelf-series${s.done ? '.complete' : ''}`,
-        h('div.section-title', h('span', series.name, h('span.count', ` ${s.built}/${s.total}`)), s.done ? h('span.badge.trophy', h('span.ico', { html: icons.star }), 'Set complete') : null),
-        shelfRows(models.map((m) => modelSlot(m, () => {
-          if (eco.hasBuilt(m.id)) ctx.viewModel(m);
-          else if (eco.owns(m.id)) ctx.openModel(m);
-          else ctx.go('capsules', series.id);
-        }))),
-        h('div.set-reward', swatches(series.colorSet.colors, !s.done), h('span', s.done ? `${series.colorSet.name} unlocked for free build` : `Build all ${s.total} to unlock ${series.colorSet.name} + ${eco.SET_BONUS} coins`)));
-    })];
-  } else {
-    const shelved = st.projects.filter((p) => p.onShelf);
-    body = shelved.length
-      ? shelfRows(shelved.map((p) => projectSlot(p, () => ctx.openProject(p))))
-      : h('div.card.empty-note', h('p', 'Nothing on your shelf yet. In Free build, tap "Put on shelf" to show a build here.'), h('button.btn-soft', { onClick: () => ctx.go('free') }, h('span.ico', { html: icons.build }), 'Free build'));
+  st.shelves = st.shelves || [];
+  const order = new Map(SERIES.map((x, k) => [x.id, k]));
+  const models = liveModels().filter((m) => st.built[m.id]).sort((a, b) => (order.get(a.series) ?? 99) - (order.get(b.series) ?? 99) || a.number - b.number);
+  const valid = new Set([...models.map((m) => m.id), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
+  const seen = new Set();
+  for (const sh of st.shelves) {
+    sh.items = Array.from({ length: PER_SHELF }, (_, k) => sh.items[k] ?? null)
+      .map((x) => (x && valid.has(x) && !seen.has(x) ? (seen.add(x), x) : null));
   }
-  return h('div.screen.scroll-screen', h('div.wrap', topBar('Shelf', () => ctx.go('home'), coinPill()), tabs, body));
+  const place = (id, tag, name) => {
+    let sh = st.shelves.find((q) => q.tag === tag && q.items.includes(null));
+    if (!sh) {
+      sh = newShelf(name, tag);
+      const last = st.shelves.map((q) => q.tag).lastIndexOf(tag);
+      st.shelves.splice(last < 0 ? st.shelves.length : last + 1, 0, sh);
+    }
+    sh.items[sh.items.indexOf(null)] = id;
+    seen.add(id);
+  };
+  for (const m of models) if (!seen.has(m.id)) place(m.id, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
+  for (const p of st.projects) if (p.onShelf && !seen.has(`p:${p.id}`)) place(`p:${p.id}`, 'builds', 'My builds');
+  if (!st.shelves.length) st.shelves.push(newShelf('My shelf'));
+  save();
+  return st.shelves;
+}
+
+export function shelfScreen(ctx, tab = 'shelves') {
+  if (tab !== 'collection') tab = 'shelves';
+  const tabs = h('div.tabs',
+    h(`button.tab${tab === 'shelves' ? '.on' : ''}`, { onClick: () => ctx.go('shelf', 'shelves') }, 'Shelves'),
+    h(`button.tab${tab === 'collection' ? '.on' : ''}`, { onClick: () => ctx.go('shelf', 'collection') }, 'Collection'));
+  const body = tab === 'collection' ? collectionBody(ctx) : shelvesBody(ctx);
+  return h('div.screen.scroll-screen.shelf-screen', h('div.wrap', topBar('Shelf', () => { arranging = false; ctx.go('home'); }, coinPill()), tabs, body));
+}
+
+function collectionBody(ctx) {
+  return SERIES.map((series) => {
+    const s = eco.seriesStats(series.id);
+    const models = allModels().filter((m) => m.series === series.id && m.status !== 'discarded'); // discarded designs never reach players
+    if (!models.length) return null;
+    return h(`div.shelf-series${s.done ? '.complete' : ''}`,
+      h('div.section-title', h('span', series.name, h('span.count', ` ${s.built}/${s.total}`)), s.done ? h('span.badge.trophy', h('span.ico', { html: icons.star }), 'Set complete') : null),
+      shelfRows(models.map((m) => modelSlot(m, () => {
+        if (eco.hasBuilt(m.id)) ctx.viewModel(m);
+        else if (eco.owns(m.id)) ctx.openModel(m);
+        else ctx.go('capsules', series.id);
+      })), PER_SHELF),
+      h('div.set-reward', swatches(series.colorSet.colors, !s.done), h('span', s.done ? `${series.colorSet.name} unlocked for free build` : `Build all ${s.total} to unlock ${series.colorSet.name} + ${eco.SET_BONUS} coins`)));
+  });
+}
+
+function shelvesBody(ctx) {
+  const st = load();
+  const box = h('div.shelves-box');
+  let picked = null; // { s, i } while moving a model by tapping
+
+  // capsules bought but not opened yet (Ben: "Capsules can go to the shelf and opened when ready to build.")
+  const caps = eco.unopened().map((c) => ({ c, m: liveModels().find((m) => m.id === c.modelId) })).filter((x) => x.m);
+  const capsRow = caps.length > 0 && h('div.shelf-series.capsules-waiting',
+    h('div.section-title', h('span', 'Capsules to open', h('span.count', ` ${caps.length}`))),
+    shelfRows(caps.map(({ c, m }) => {
+      const q = eco.machineOf(m.id);
+      return h('button.shelf-slot.capsule-slot', { onClick: () => openCapsuleFlow(ctx, c.id, () => ctx.go('shelf')), title: 'Open' },
+        h('div.stand', capsuleEl(eco.capsuleColor(m).c)),
+        h('div.tag', h('b', 'Open'), h('span', q ? `${q.series.name} ${q.name}` : '')));
+    }), PER_SHELF));
+
+  const itemFigure = (id) => {
+    if (id.startsWith('p:')) {
+      const p = st.projects.find((x) => `p:${x.id}` === id);
+      return p && { el: h('img.figure', { src: thumb(new Map(Object.entries(p.cubes)), id), alt: p.name, draggable: 'false' }), name: p.name, open: () => ctx.openProject(p) };
+    }
+    const m = liveModels().find((x) => x.id === id);
+    return m && { el: h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name, draggable: 'false' }), name: m.name, open: () => ctx.viewModel(m) };
+  };
+
+  const move = (a, b) => {
+    if (a.s === b.s && a.i === b.i) return;
+    const A = st.shelves[a.s].items, B = st.shelves[b.s].items;
+    [A[a.i], B[b.i]] = [B[b.i], A[a.i]];
+    save();
+    fx.landSnap();
+    fx.buzz(8);
+  };
+
+  // drag a model (arrange mode): it follows your finger; let go over any spot to move or swap
+  let drag = null;
+  const startDrag = (e, from, figure) => {
+    drag = { from, x: e.clientX, y: e.clientY, on: false, id: e.pointerId, figure, ghost: null };
+  };
+  const onMove = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) {
+      drag.on = true;
+      picked = null;
+      drag.ghost = h('img.shelf-ghost', { src: drag.figure.src, alt: '' });
+      document.body.append(drag.ghost);
+      drag.figure.classList.add('dragging');
+      fx.buzz(6);
+    }
+    if (!drag.on) return;
+    drag.ghost.style.transform = `translate(${e.clientX - 36}px, ${e.clientY - 60}px)`;
+    const scroller = box.closest('.scroll-screen');
+    if (scroller) {
+      if (e.clientY < 90) scroller.scrollTop -= 12;
+      else if (e.clientY > innerHeight - 90) scroller.scrollTop += 12;
+    }
+    document.querySelectorAll('.shelf-slot.drop-over').forEach((x) => x.classList.remove('drop-over'));
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.shelf-slot[data-s]');
+    if (over) over.classList.add('drop-over');
+  };
+  const onUp = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    if (!d.on) return; // a plain tap: the click handler does the rest
+    d.ghost.remove();
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.shelf-slot[data-s]');
+    if (over) move(d.from, { s: +over.dataset.s, i: +over.dataset.i });
+    box.dataset.justDragged = '1';
+    setTimeout(() => delete box.dataset.justDragged, 0);
+    render();
+  };
+
+  function render() {
+    syncShelves();
+    const shelves = st.shelves;
+    const tools = h('div.shelf-tools',
+      arranging
+        ? h('div.shelf-hint', 'Tap or drag a model to move it. Tap a shelf name to rename it.')
+        : h('div.shelf-hint', `${shelves.reduce((n, q) => n + q.items.filter(Boolean).length, 0)} on display`),
+      h(`button.btn-soft.small.arrange-btn${arranging ? '.on' : ''}`, { onClick: () => { arranging = !arranging; picked = null; render(); } },
+        h('span.ico', { html: arranging ? icons.check : icons.move }), arranging ? 'Done' : 'Arrange'));
+
+    const shelfEls = shelves.map((sh, si) => {
+      const empty = sh.items.every((x) => !x);
+      const head = h('div.shelf-head',
+        arranging
+          ? h('button.shelf-name.edit', { onClick: () => renameSheet(sh.name, (v) => { sh.name = v; save(); render(); }, 'Name this shelf') }, sh.name, h('span.ico', { html: icons.edit }))
+          : h('div.shelf-name', sh.name),
+        arranging && h('div.shelf-ctl',
+          h('button.mini-btn.up', { 'aria-label': 'Move shelf up', disabled: si === 0 || null, html: icons.back, onClick: () => { shelves.splice(si - 1, 0, shelves.splice(si, 1)[0]); save(); render(); } }),
+          h('button.mini-btn.down', { 'aria-label': 'Move shelf down', disabled: si === shelves.length - 1 || null, html: icons.back, onClick: () => { shelves.splice(si + 1, 0, shelves.splice(si, 1)[0]); save(); render(); } }),
+          h('button.mini-btn', { 'aria-label': 'Remove shelf', title: empty ? 'Remove shelf' : 'Move the models off first', disabled: (!empty || shelves.length === 1) || null, html: icons.trash, onClick: () => { shelves.splice(si, 1); save(); render(); } })));
+      const slots = sh.items.map((id, i) => {
+        const f = id && itemFigure(id);
+        const isPicked = picked && picked.s === si && picked.i === i;
+        if (!f) {
+          return h(`button.shelf-slot.spot${arranging ? '.target' : '.empty'}${picked ? '.can-drop' : ''}`, { 'data-s': si, 'data-i': i, 'aria-label': 'Empty spot',
+            onClick: () => { if (arranging && picked) { move(picked, { s: si, i }); picked = null; render(); } } },
+            h('div.stand', h('i.spot-mark')), h('div.tag'));
+        }
+        const slot = h(`button.shelf-slot.built${isPicked ? '.picked' : ''}`, { 'data-s': si, 'data-i': i, 'data-id': id, title: f.name,
+          onClick: () => {
+            if (box.dataset.justDragged) return;
+            if (!arranging) return f.open();
+            if (!picked) { picked = { s: si, i }; fx.buzz(4); }
+            else if (isPicked) picked = null;
+            else { move(picked, { s: si, i }); picked = null; }
+            render();
+          } },
+          h('div.stand', f.el, h('i.contact')),
+          h('div.tag', h('b', f.name)));
+        if (arranging) {
+          slot.addEventListener('pointerdown', (e) => { startDrag(e, { s: si, i }, f.el); slot.setPointerCapture(e.pointerId); });
+          slot.addEventListener('pointermove', onMove);
+          slot.addEventListener('pointerup', onUp);
+          slot.addEventListener('pointercancel', onUp);
+        }
+        return slot;
+      });
+      return h('div.user-shelf', head, shelfRows(slots, PER_SHELF));
+    });
+
+    const nothing = shelves.every((q) => q.items.every((x) => !x));
+    box.replaceChildren(
+      capsRow || '',
+      tools,
+      nothing && !arranging ? h('div.card.empty-note', h('p', 'Your shelves are empty. Every model you finish stands here, and you can move them around.')) : '',
+      ...shelfEls,
+      arranging ? h('button.btn-soft.add-shelf', { onClick: () => renameSheet('New shelf', (v) => { shelves.push(newShelf(v)); save(); render(); }, 'Name the new shelf') }, h('span.ico', { html: icons.plus }), 'Add a shelf') : '');
+    box.classList.toggle('arranging', arranging);
+  }
+  render();
+  return box;
 }
 
 // A project card for the free-build list.
@@ -149,6 +315,7 @@ function projectCard(p, onClick) {
 // Ben: "just put 3 on one shelf": exactly 3 figures per plank on every screen; longer rows wrap.
 const SHELF_PER_ROW = 3;
 function shelfRows(slots, perRow = SHELF_PER_ROW) {
+  const five = perRow >= 5;
   const rows = [];
   for (let i = 0; i < slots.length; i += perRow) {
     const row = slots.slice(i, i + perRow);
@@ -156,7 +323,7 @@ function shelfRows(slots, perRow = SHELF_PER_ROW) {
     rows.push(h('div.shelf-row', h('div.plank', h('i.plank-top'), h('i.plank-front')),
       h('div.shelf-items', { style: `grid-template-columns: repeat(${perRow}, minmax(0, 1fr))` }, row)));
   }
-  return h('div.shelf', rows);
+  return h(`div.shelf${five ? '.five' : ''}`, rows);
 }
 function shelfSlot(state, figure, name, sub, onClick, id = '') {
   return h(`button.shelf-slot.${state}`, { onClick, 'data-id': id, title: sub ? `${name} · ${sub}` : name },

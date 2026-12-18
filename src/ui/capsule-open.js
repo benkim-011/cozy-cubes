@@ -47,7 +47,7 @@ export function openCapsuleFlow(ctx, capId, back) {
       return;
     }
     const earn = m.pieces - 1 + eco.completionBonus(m.pieces);
-    const back5 = eco.recycleValue(res.cap.seriesId, res.cap.size);
+    const back5 = eco.recycleValue(m.id);
     o.append(h('div.card.sheet',
       h('div.kicker', 'A repeat!'),
       pic,

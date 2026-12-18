@@ -12,10 +12,16 @@ export const CAPSULES = {
 export const COIN_PER_CUBE = 1;
 // Ben: "capsule bins labeled by its category. Some bins are cheaper and some bins are more expensive ...
 // Obviously the coin earned needs to be more than the coin spent so that they can save and go to the
-// next bin." A bin (one category, one size) costs PRICE_PER_PIECE coins per piece of the SMALLEST model
-// it can hold. Building any model pays 1.5 coins per piece (1 per cube + the finish bonus), so every
-// model earns back its bin price with at least 85% to spare, saved towards the next, pricier bin.
+// next bin." and "price of the capsules should be relative to the size of the model. So the models should
+// be similar in size." A machine only holds models of one category whose sizes are close together (the
+// biggest at most MACHINE_SPREAD times the smallest), and costs PRICE_PER_PIECE coins per piece of their
+// AVERAGE size. Building pays about 1.5 coins per piece (1 per cube + the finish bonus), so a model earns
+// back nearly 2 capsules of its own machine: enough to keep going and to save for a bigger machine.
+// (Simulated: at 1.0 or 0.9 a new player gets stuck after the first models; at 0.8 never.)
 export const PRICE_PER_PIECE = 0.8;
+export const MACHINE_SPREAD = 1.3;
+// Machine names by the average size of what's inside.
+const MACHINE_NAMES = [[120, 'Mini'], [220, 'Small'], [380, 'Medium'], [600, 'Large'], [Infinity, 'Jumbo']];
 export const completionBonus = (pieces) => Math.ceil(pieces * 0.5);
 export const DUST_FOR_DUPLICATE = { S: 25, M: 75, L: 200 };
 export const DUST_TO_MAKE = { S: 75, M: 225, L: 600 }; // three duplicates of the same size
@@ -41,26 +47,42 @@ export function ensureStarter() {
   }
 }
 
-// Approved models in one series and size: what a capsule can hold.
-export const capsulePool = (seriesId, size) => liveModels().filter((m) => m.series === seriesId && m.size === size);
-// What a bin can still give you: no duplicates, so every coin spent brings a new model.
-export const binLeft = (seriesId, size) => capsulePool(seriesId, size).filter((m) => !s().owned[m.id]);
-export const capsuleAvailable = (seriesId, size) => binLeft(seriesId, size).length > 0;
-export function binPrice(seriesId, size) {
-  const pool = capsulePool(seriesId, size);
-  if (!pool.length) return null;
-  const smallest = Math.min(...pool.map((m) => m.pieces));
-  return Math.max(10, Math.round((smallest * PRICE_PER_PIECE) / 10) * 10);
+// All capsule machines: every category's approved designs, smallest first, cut into machines of
+// close sizes. id = "series:n" (n counts up from the smallest machine).
+export function machines() {
+  const out = [];
+  for (const x of SERIES) {
+    const ms = liveModels().filter((m) => m.series === x.id).sort((a, b) => a.pieces - b.pieces);
+    let group = [];
+    const flush = () => {
+      if (!group.length) return;
+      const avg = group.reduce((n, m) => n + m.pieces, 0) / group.length;
+      out.push({
+        id: `${x.id}:${out.filter((q) => q.seriesId === x.id).length + 1}`,
+        seriesId: x.id, series: x, pool: group, avg,
+        name: MACHINE_NAMES.find(([max]) => avg < max)[1],
+        price: Math.max(10, Math.round((avg * PRICE_PER_PIECE) / 10) * 10),
+      });
+      group = [];
+    };
+    for (const m of ms) {
+      if (group.length && m.pieces > group[0].pieces * MACHINE_SPREAD) flush();
+      group.push(m);
+    }
+    flush();
+  }
+  return out;
 }
-// The free daily capsule comes from the cheapest bin with something new in it (else the cheapest bin).
-export function dailyBin() {
+export const getMachine = (id) => machines().find((q) => q.id === id) || null;
+export const machineOf = (modelId) => machines().find((q) => q.pool.some((m) => m.id === modelId)) || null;
+// What a machine still has that you've never opened.
+export const machineNew = (id) => (getMachine(id)?.pool || []).filter((m) => !s().owned[m.id] && !s().built[m.id]);
+// The free daily capsule comes from the cheapest machine with something new in it (else the cheapest).
+export function dailyMachine() {
   let best = null;
-  for (const x of SERIES) for (const size of Object.keys(CAPSULES)) {
-    const pool = capsulePool(x.id, size);
-    if (!pool.length) continue;
-    const fresh = capsuleAvailable(x.id, size);
-    const price = binPrice(x.id, size);
-    if (!best || (fresh && !best.fresh) || (fresh === best.fresh && price < best.price)) best = { seriesId: x.id, size, price, fresh };
+  for (const q of machines()) {
+    const fresh = machineNew(q.id).length > 0;
+    if (!best || (fresh && !best.fresh) || (fresh === best.fresh && q.price < best.price)) best = { ...q, fresh };
   }
   return best;
 }
@@ -69,8 +91,8 @@ export function dailyBin() {
 // repeated within a capsule machine, but can be repeated beyond the capsule machine." Each model prefers a
 // colour picked from its id (so it never changes), and models in the same machine, taken smallest number
 // first, move on to the next free colour if theirs is taken.
-export function binColors(seriesId, size) {
-  const pool = [...capsulePool(seriesId, size)].sort((a, b) => a.number - b.number);
+export function machineColors(id) {
+  const pool = [...(getMachine(id)?.pool || [])].sort((a, b) => a.number - b.number);
   const used = new Set();
   const out = new Map();
   for (const m of pool) {
@@ -81,7 +103,7 @@ export function binColors(seriesId, size) {
   }
   return out;
 }
-export const capsuleColor = (m) => binColors(m.series, m.size).get(m.id) || CAPSULE_PALETTE[0];
+export const capsuleColor = (m) => (machineOf(m.id) && machineColors(machineOf(m.id).id).get(m.id)) || CAPSULE_PALETTE[0];
 
 export const coins = () => s().coins;
 export const dust = () => s().dust;
@@ -89,7 +111,7 @@ export const owns = (id) => !!s().owned[id];
 export const hasBuilt = (id) => !!s().built[id];
 export const copiesOf = (id) => s().copies[id] || 0;
 export const unopened = () => s().capsules;
-export const recycleValue = (seriesId, size) => Math.max(5, Math.round((binPrice(seriesId, size) * RECYCLE_SHARE) / 5) * 5);
+export const recycleValue = (modelId) => Math.max(5, Math.round(((machineOf(modelId)?.price || 0) * RECYCLE_SHARE) / 5) * 5);
 export const dailyReady = () => s().lastDaily !== today();
 
 export function addCoins(n) {
@@ -97,26 +119,27 @@ export function addCoins(n) {
   save();
 }
 
-export function canAfford(seriesId, size) {
-  const price = binPrice(seriesId, size);
-  return price !== null && s().coins >= price;
+export function canAfford(id) {
+  const q = getMachine(id);
+  return !!q && s().coins >= q.price;
 }
 
 // Buy a capsule from a machine (free = the daily one). Any model in the machine can come out, repeats
 // included; it waits on the shelf until opened.
-export function buyCapsule(seriesId, size, free = false) {
+export function buyCapsule(id, free = false) {
   const st = s();
-  const pool = capsulePool(seriesId, size);
-  if (!pool.length) return null;
+  const q = getMachine(id);
+  if (!q) return null;
+  const pool = q.pool;
   if (free) {
     if (!dailyReady()) return null;
     st.lastDaily = today();
   } else {
-    if (!canAfford(seriesId, size)) return null;
-    st.coins -= binPrice(seriesId, size);
+    if (!canAfford(id)) return null;
+    st.coins -= q.price;
   }
   const model = pool[Math.floor(Math.random() * pool.length)];
-  const cap = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, modelId: model.id, seriesId, size };
+  const cap = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, modelId: model.id, machine: id };
   st.capsules.push(cap);
   save();
   return cap;
@@ -156,7 +179,7 @@ export function keepRepeat(capId) {
 export function recycle(capId) {
   const cap = takeCapsule(capId);
   if (!cap) return 0;
-  const v = recycleValue(cap.seriesId, cap.size);
+  const v = recycleValue(cap.modelId);
   s().coins += v;
   save();
   return v;
