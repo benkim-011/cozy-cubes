@@ -9,6 +9,7 @@ import { load, save, reset } from '../meta/save.js';
 import { allModels, liveModels, SERIES, SIZES } from '../models/catalog.js';
 import { thumb, cubesHash, drawnFrom } from '../game/thumbs.js';
 import * as fx from '../game/fx.js';
+import { PLAY } from '../game/look.js';
 
 // ---------- Home ----------
 export function homeScreen(ctx) {
@@ -39,29 +40,29 @@ export function homeScreen(ctx) {
       h('div.hero-body',
         h('div.kicker', 'Coming soon'),
         h('div.hero-name', 'New models on the way'),
-        h('div.hero-meta', 'No designs are approved yet. Approve them in the Design Studio.'),
-        h('button.btn-main', { onClick: () => ctx.go('studio') }, h('span.ico', { html: icons.edit }), 'Design Studio')));
+        h('div.hero-meta', PLAY ? 'Approve designs in the Editor to see them here.' : 'No designs are approved yet. Approve them in the Design Studio.'),
+        !PLAY && h('button.btn-main', { onClick: () => ctx.go('studio') }, h('span.ico', { html: icons.edit }), 'Design Studio')));
   } else {
     hero = h('div.card.hero.empty',
       h('div.hero-pic', capsuleArt('S')),
       h('div.hero-body',
         h('div.kicker', 'All built!'),
         h('div.hero-name', 'Open a capsule'),
-        h('div.hero-meta', 'Each capsule holds a secret model.'),
+        h('div.hero-meta', 'Each capsule holds a secret model. Spend the coins you earned.'),
         h('button.btn-main', { onClick: () => ctx.go('capsules') }, h('span.ico', { html: icons.capsule }), 'Capsules')));
   }
 
-  const dailySeries = SERIES.find((x) => eco.capsuleAvailable(x.id, 'S')); // only if a free capsule can really be opened
-  const daily = eco.dailyReady() && dailySeries && h('button.card.daily', { onClick: () => ctx.go('capsules', dailySeries.id) },
+  const dailyFrom = eco.dailyBin(); // only if a free capsule can really be opened
+  const daily = eco.dailyReady() && dailyFrom && h('button.card.daily', { onClick: () => ctx.go('capsules', dailyFrom.seriesId) },
     h('span.daily-ico', { html: icons.gift }),
-    h('div', h('div.daily-title', 'Free capsule today!'), h('div.daily-sub', 'One free Small capsule every day')),
+    h('div', h('div.daily-title', 'Free capsule today!'), h('div.daily-sub', 'One free capsule every day')),
     h('span.daily-go', { html: icons.back }));
 
   const toBuild = liveModels().filter((m) => eco.owns(m.id) && !eco.hasBuilt(m.id) && m !== next);
 
   return h('div.screen.scroll-screen',
     h('div.wrap',
-      h('div.home-head', h('div.logo', 'Cozy ', h('span', 'Cubes')), h('div.top-right', coinPill(), dustPill(), sound)),
+      h('div.home-head', h('div.logo', 'Cozy ', h('span', 'Cubes')), h('div.top-right', coinPill(), !PLAY && dustPill(), sound)),
       h('div.sub', 'Rebuild secret models, cube by cube.'),
       daily,
       hero,
@@ -71,7 +72,7 @@ export function homeScreen(ctx) {
         navCard(icons.build, 'Free build', 'Make anything', () => ctx.go('free'))),
       toBuild.length > 0 && h('div.section-title', 'Also ready to build'),
       toBuild.length > 0 && h('div.model-grid', toBuild.map((m) => modelCard(m, () => ctx.openModel(m)))),
-      h('button.reset-link.studio-link', { onClick: () => ctx.go('studio') }, 'Design Studio'),
+      !PLAY && h('button.reset-link.studio-link', { onClick: () => ctx.go('studio') }, 'Design Studio'),
       h('button.reset-link', {
         onClick: () => confirmSheet('Start over?', 'This clears all coins, models and builds on this device.', 'Start over', () => {
           reset();
@@ -85,15 +86,12 @@ const navCard = (icon, title, sub, onClick) =>
   h('button.card.nav-card', { onClick }, h('span.nav-ico', { html: icon }), h('div.nav-title', title), h('div.nav-sub', sub));
 
 // ---------- Capsules ----------
-export function capsulesScreen(ctx, seriesId = SERIES[0].id) {
-  const series = SERIES.find((x) => x.id === seriesId);
-  const stats = eco.seriesStats(seriesId);
-  const tabs = h('div.tabs', SERIES.map((x) => {
-    const s = eco.seriesStats(x.id);
-    return h(`button.tab${x.id === seriesId ? '.on' : ''}`, { onClick: () => ctx.go('capsules', x.id) }, x.name, h('span.tab-count', s.live ? `${s.owned}/${s.live}` : 'soon'));
-  }));
-
-  const open = (size, free) => {
+// Ben: "capsule bins labeled by its category. Some bins are cheaper and some bins are more expensive. You
+// go through the bins, use your coins, and you get a random model." One row of bins per category, one bin
+// per size; a bin's price comes from its smallest model (economy.binPrice), and it only gives models you
+// don't have yet. Every bin is on one page, so you can look through them all.
+export function capsulesScreen(ctx, focusSeries) {
+  const open = (seriesId, size, free) => {
     const res = eco.openCapsule(seriesId, size, free);
     if (!res) return;
     openCapsuleOverlay(size, res, {
@@ -102,59 +100,47 @@ export function capsulesScreen(ctx, seriesId = SERIES[0].id) {
     });
   };
 
-  const dailyOk = eco.capsuleAvailable(seriesId, 'S');
-  const daily = !dailyOk
-    ? h('div.card.daily.done', h('span.daily-ico', { html: icons.gift }), h('div', h('div.daily-title', 'Free daily capsule'), h('div.daily-sub', `Coming soon for ${series.name}`)))
-    : eco.dailyReady()
+  const db = eco.dailyBin();
+  const daily = db && eco.dailyReady()
     ? h('div.card.daily.daily-capsule',
         h('span.daily-ico', { html: icons.gift }),
-        h('div', h('div.daily-title', 'Free daily capsule'), h('div.daily-sub', `A Small ${series.name} capsule, on the house`)),
-        h('button.btn-main.small', { onClick: () => open('S', true) }, 'Open'))
-    : h('div.card.daily.done', h('span.daily-ico', { html: icons.check }), h('div', h('div.daily-title', 'Daily capsule claimed'), h('div.daily-sub', 'Come back tomorrow for another free one')));
+        h('div', h('div.daily-title', 'Free capsule today'), h('div.daily-sub', `From the cheapest bin: ${SERIES.find((x) => x.id === db.seriesId).name}, ${eco.CAPSULES[db.size].name}`)),
+        h('button.btn-main.small', { onClick: () => open(db.seriesId, db.size, true) }, 'Open'))
+    : db && h('div.card.daily.done', h('span.daily-ico', { html: icons.check }), h('div', h('div.daily-title', 'Free capsule claimed'), h('div.daily-sub', 'Come back tomorrow for another one')));
 
-  const cards = Object.entries(eco.CAPSULES).map(([size, c]) => {
-    const inSize = eco.capsulePool(seriesId, size); // approved designs only
-    const have = inSize.filter((m) => eco.owns(m.id)).length;
-    const soon = !inSize.length;
-    return h(`div.card.capsule-card${soon ? '.soon' : ''}`,
-      capsuleArt(size),
-      h('div.cap-info',
-        h('div.cap-name', `${c.name} capsule`),
-        h('div.cap-meta', `${SIZES[size].min}–${SIZES[size].max} pieces`),
-        h('div.cap-meta', soon ? 'Coming soon' : have === inSize.length ? `All ${inSize.length} collected · duplicates give dust` : `${have}/${inSize.length} collected`)),
-      soon ? h('span.badge.soon-badge', 'Soon')
-        : h('button.btn-main.small', { disabled: !eco.canAfford(size) || null, onClick: () => open(size, false) }, coinTag(c.price)));
+  const rows = SERIES.map((series) => {
+    const stats = eco.seriesStats(series.id);
+    if (!stats.total) return null; // a group with no designs at all (only discarded ones) isn't shown
+    const bins = Object.entries(eco.CAPSULES).map(([size, c]) => {
+      const pool = eco.capsulePool(series.id, size);
+      if (!pool.length) return null;
+      const left = eco.binLeft(series.id, size).length;
+      const price = eco.binPrice(series.id, size);
+      const short = price - eco.coins();
+      return h(`div.card.bin${left ? '' : '.empty'}`,
+        h('div.bin-label', series.name),
+        capsuleArt(size),
+        h('div.bin-size', `${c.name} bin`),
+        h('div.bin-meta', left ? `${left} of ${pool.length} left` : 'All collected'),
+        left
+          ? h('button.btn-main.small', { disabled: short > 0 || null, onClick: () => open(series.id, size, false) }, coinTag(price))
+          : h('span.badge', h('span.ico', { html: icons.check }), 'Done'),
+        left && short > 0 && h('div.bin-need', `${short} more coins`));
+    }).filter(Boolean);
+    return h('div.bin-row', { 'data-series': series.id },
+      h('div.section-title', h('span', series.name, h('span.count', ` ${stats.owned}/${stats.live || 0} collected`))),
+      bins.length ? h('div.bin-grid', bins) : h('div.card.empty-note', h('p', 'Coming soon')));
   });
 
-  const missing = liveModels().filter((m) => m.series === seriesId && !eco.owns(m.id));
-  const dustBox = h('div.card.dust-box',
-    h('div.dust-head', h('span.ico.dust-ico', { html: icons.dust }), h('div', h('div.cap-name', 'Dust'), h('div.cap-meta', 'Duplicates turn into dust. Swap dust for a model you are missing.'))),
-    missing.length
-      ? missing.map((m) => {
-          const cost = eco.DUST_TO_MAKE[m.size];
-          return h('div.dust-row', h('div', h('b', m.secretName), h('span.cap-meta', ` · ${SIZES[m.size].name}`)),
-            h('button.btn-soft.small', {
-              disabled: eco.dust() < cost || null,
-              onClick: () => {
-                if (eco.makeWithDust(m.id)) {
-                  toast(`${m.secretName} is yours!`);
-                  ctx.go('capsules', seriesId);
-                }
-              },
-            }, dustTag(cost)));
-        })
-      : h('div.cap-meta.center', stats.live ? `You have every ${series.name} model so far.` : `${series.name} models are coming soon.`));
-
-  return h('div.screen.scroll-screen',
+  const el = h('div.screen.scroll-screen.capsules',
     h('div.wrap',
-      topBar('Capsules', () => ctx.go('home'), coinPill(), dustPill()),
-      tabs,
-      h('div.set-line', `${series.name} set: ${stats.built}/${stats.total} built`, stats.done ? h('span.badge', 'Complete') : null),
-      stats.live < stats.total && h('div.fine.soon-note', stats.live ? `${stats.total - stats.live} more ${series.name} models coming soon` : `${series.name} capsules are coming soon`),
+      topBar('Capsules', () => ctx.go('home'), coinPill()),
+      h('div.fine.bin-intro', 'Spend coins on a bin to get a random secret model. Build it to earn more coins than it cost, then save up for a bigger bin.'),
       daily,
-      cards,
-      dustBox,
+      rows,
       h('div.fine', 'Capsules only ever cost coins you earn by building. No real money.')));
+  if (focusSeries) requestAnimationFrame(() => el.querySelector(`[data-series="${focusSeries}"]`)?.scrollIntoView({ block: 'start' }));
+  return el;
 }
 
 // ---------- Shelf ----------
@@ -167,7 +153,8 @@ export function shelfScreen(ctx, tab = 'collection') {
   if (tab === 'collection') {
     body = SERIES.map((series) => {
       const s = eco.seriesStats(series.id);
-      const models = allModels().filter((m) => m.series === series.id);
+      const models = allModels().filter((m) => m.series === series.id && m.status !== 'discarded'); // discarded designs never reach players
+      if (!models.length) return null;
       return h(`div.shelf-series${s.done ? '.complete' : ''}`,
         h('div.section-title', h('span', series.name, h('span.count', ` ${s.built}/${s.total}`)), s.done ? h('span.badge.trophy', h('span.ico', { html: icons.star }), 'Set complete') : null),
         shelfRows(models.map((m) => modelSlot(m, () => {

@@ -44,11 +44,14 @@ function modelsScreen() {
   return h('div.screen.scroll-screen.blocky-list',
     h('div.wrap',
       h('div.blocky-head',
-        h('div.blocky-title-row', h('h1', 'Blocky style test'), h('button.btn-main.small.blocky-studio', { onClick: () => ctx.go('studio') }, 'Design Studio')),
-        h('p', 'Flat colours, sharp cubes, light from one side. Tap a model to build it.')),
+        // Ben: "i want a separate editor where i can check and tweak stuff": this app is the Editor;
+        // play.html is the playable version (only approved designs, as mystery capsules).
+        h('div.blocky-title-row', h('h1', 'Editor'), h('button.btn-main.small.blocky-studio', { onClick: () => ctx.go('studio') }, 'Design Studio')),
+        h('p', 'Every design, named and visible. Tap one to test-build it. Approve designs in the Design Studio to put them in the playable version\'s capsules.'),
+        h('a.btn-soft.small.play-link', { href: 'play.html' }, 'Open the playable version')),
       SERIES.map((s) => {
         const ms = models.filter((m) => m.series === s.id);
-        return ms.length && h('div.blocky-series',
+        return ms.length > 0 && h('div.blocky-series',
           h('div.blocky-series-name', s.name),
           h('div.blocky-grid', ms.map((m) => h('button.blocky-card', { onClick: () => openModel(m) },
             h('div.blocky-pic', h('img', { src: thumb(m.cubes, `blocky:${m.id}`), alt: m.name })),

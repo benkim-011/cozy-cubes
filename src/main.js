@@ -1,6 +1,8 @@
 // Cozy Cubes v2 — app start and screen switching.
 import fontUrl from '@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2?url';
 import './style.css';
+import './blocky/blocky.css'; // only applies on pages with body.blocky (play.html)
+import { PLAY } from './game/look.js';
 import { BuildView } from './game/view.js';
 import { BuildScreen } from './ui/build-screen.js';
 import { homeScreen, capsulesScreen, shelfScreen, freeScreen, checkShelf } from './ui/screens.js';
@@ -41,6 +43,7 @@ function show(el) {
 const SCREENS = { home: homeScreen, capsules: capsulesScreen, shelf: shelfScreen, free: freeScreen, studio: studioScreen };
 const ctx = {
   go(name, arg) {
+    if (PLAY && name === 'studio') name = 'home'; // the playable version has no Design Studio
     show(SCREENS[name](ctx, arg));
   },
   openModel,
@@ -179,4 +182,4 @@ function openProject(p) {
 Object.assign(ctx, studioActions({ ctx, build, show })); // ctx.testDesign, ctx.editDesign
 
 if (import.meta.env.DEV) window.__cc = { view, build, state, ctx, eco, checkShelf };
-ctx.go(new URLSearchParams(location.search).get('studio') === '1' ? 'studio' : 'home');
+ctx.go(!PLAY && new URLSearchParams(location.search).get('studio') === '1' ? 'studio' : 'home');

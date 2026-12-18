@@ -11,6 +11,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 // window.COZY_STYLE before anything loads). Ben: "try the hipster whale aesthetic… similar style blocks
 // with light coming from one side. flat colors and no space between blocks."
 export const STYLE = (typeof window !== 'undefined' && window.COZY_STYLE) || 'gloss';
+// The playable version (play.html): no Design Studio links; only approved designs, as players see them.
+export const PLAY = typeof window !== 'undefined' && !!window.COZY_PLAY;
 const BLOCKY = STYLE === 'blocky';
 // Blocky look: matte flat colour, sharp cubes that touch, one strong sun from the side and crisp shadows.
 // Light amounts are shares of the true colour: a face facing the sun gets ambient + sun = 1, so the

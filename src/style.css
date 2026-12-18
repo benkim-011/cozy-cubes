@@ -500,3 +500,15 @@ svg { display: block; width: 100%; height: 100%; }
 .new-group .ico { width: 16px; height: 16px; display: inline-flex; }
 .sketch-empty { padding: 16px; color: var(--ink-soft); font-size: 14px; margin-bottom: 10px; }
 .sketch-blank { width: 40px; height: 40px; color: #b9c6d8; }
+
+/* ---------- capsule bins (one row per category, one bin per size) ---------- */
+.bin-intro { margin: 2px 4px 12px; text-align: left; }
+.bin-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.bin { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px 10px; text-align: center; }
+.bin .capsule { margin: 4px 0 2px; }
+.bin-label { font-size: 11px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; color: var(--ink-soft); }
+.bin-size { font-weight: 900; font-size: 15px; }
+.bin-meta { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.bin-need { font-size: 11px; font-weight: 700; color: var(--ink-soft); }
+.bin .btn-main.small { margin-top: 4px; }
+.bin.empty { opacity: 0.7; }

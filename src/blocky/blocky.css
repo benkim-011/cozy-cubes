@@ -34,3 +34,10 @@ body.blocky .blocky-meta { color: rgba(255, 255, 255, 0.85); }
 body.blocky .studio .section-title, body.blocky .studio .top-title { color: #ffffff; }
 body.blocky .studio .section-title .count { color: rgba(255, 255, 255, 0.85); }
 body.blocky .studio .design-pic { background: #74c8ee; border-radius: 14px; }
+
+/* Playable version (play.html): menu text sits on the blue background */
+body.blocky.play .section-title, body.blocky.play .top-title, body.blocky.play .logo, body.blocky.play .sub,
+body.blocky.play .bin-intro, body.blocky.play .fine { color: #ffffff; }
+body.blocky.play .section-title .count { color: rgba(255, 255, 255, 0.85); }
+
+body.blocky .play-link { display: inline-flex; margin-top: 8px; text-decoration: none; }
