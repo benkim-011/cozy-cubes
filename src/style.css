@@ -398,11 +398,6 @@ svg { display: block; width: 100%; height: 100%; }
 .shelf-slot .tag span { font-weight: 700; font-size: 10.5px; line-height: 1.2; text-align: center; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .shelf-slot.locked .tag b { color: #aab4c8; background: rgba(255, 255, 255, 0.45); }
 /* Mystery block for models not built yet. */
-.shelf-slot .mystery { position: relative; z-index: 1; width: 64px; height: 64px; margin-bottom: 3px; }
-.shelf-slot .mystery svg { width: 100%; height: 100%; display: block; }
-.mystery .t { fill: #e9eff8; } .mystery .l { fill: #dde5f1; } .mystery .r { fill: #d2dcec; }
-.mystery text { font: 900 30px Nunito, system-ui, sans-serif; fill: #b7c4da; }
-.mystery.owned .t { fill: #d9ecff; } .mystery.owned .l { fill: #bcdcff; } .mystery.owned .r { fill: #a8d0ff; }
 .shelf-slot.locked .contact, .shelf-slot.owned .contact { opacity: 0.5; }
 
 /* ---------- Design Studio ---------- */
@@ -594,9 +589,7 @@ body.blocky.play .machines-fine { color: #fff; }
 .gcap { position: relative; width: 56px; aspect-ratio: 1; flex: none; }
 .gcap img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; -webkit-user-drag: none; }
 .gcap-shadow { position: absolute; left: 16%; right: 16%; bottom: -4%; height: 12%; border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 30, 70, 0.32), rgba(20, 30, 70, 0)); }
-.gcap.big { width: 190px; }
-.gcap-top, .gcap-bottom { transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2), opacity 0.5s; }
-.gcap.wobble { animation: gcap-wobble 0.95s ease-in-out; }
+.gcap-live { width: 380px; height: 380px; margin: -95px; pointer-events: none; }
 @keyframes gcap-wobble {
   0%, 100% { transform: rotate(0) scale(1); }
   15% { transform: rotate(-9deg) scale(1.03, 0.97); }
@@ -606,9 +599,6 @@ body.blocky.play .machines-fine { color: #fff; }
   75% { transform: rotate(-5deg) scale(0.96, 1.05); }
   90% { transform: rotate(3deg) scale(1.06, 0.94); }
 }
-.gcap.open .gcap-top { transform: translate(-28%, -70%) rotate(-38deg); opacity: 0; transition-duration: 0.6s, 0.5s; transition-delay: 0s, 0.15s; }
-.gcap.open .gcap-bottom { transform: translateY(30%) scale(0.92); opacity: 0; transition-delay: 0.08s; }
-.gcap.open .gcap-shadow { opacity: 0; transition: opacity 0.3s; }
 .gcap-stage { display: flex; flex-direction: column; align-items: center; gap: 22px; }
 .reveal-capsule.has-pic img { width: 92%; height: 92%; object-fit: contain; }
 img.m-ball { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; transition: opacity 0.3s, transform 0.3s; filter: drop-shadow(0 2px 1px rgba(20, 30, 70, 0.18)); }
@@ -633,7 +623,6 @@ img.m-ball { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -2
 .shelf.five .shelf-row .plank { top: 80px; }
 .shelf.five .shelf-slot .stand { height: 80px; }
 .shelf.five .shelf-slot .figure { max-width: 100%; max-height: 74px; }
-.shelf.five .shelf-slot .mystery { width: 46px; height: 46px; }
 .shelf.five .shelf-slot .tag { margin-top: 24px; min-height: 24px; }
 .shelf.five .shelf-slot .tag b { font-size: 10.5px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; overflow-wrap: normal; }
 .shelf.five .shelf-slot .tag span { font-size: 9.5px; }
@@ -741,8 +730,6 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: rgba(255, 255, 255, 0.92); 
 .machine-slide .m-label { max-width: 360px; }
 /* models you own but haven't finished, on the shelf */
 .gcap.opened .gcap-top { transform: translate(-24%, -34%) rotate(-38deg); }
-.gcap-peek { position: absolute; z-index: 0; left: 22%; right: 22%; top: 12%; } /* z-index 0 keeps the cube (shelf .mystery has z-index 1) behind the bottom half */
-.gcap-peek .mystery { width: 100% !important; height: auto !important; margin: 0 !important; }
 .shelf-slot.working .stand .gcap { width: 100%; max-width: 74px; margin: 0 auto 2px; }
 .shelf-slot.working .figure { opacity: 0.95; }
 .arranging .shelf-slot.working { touch-action: none; cursor: grab; }

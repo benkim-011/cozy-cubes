@@ -1,8 +1,16 @@
-// Glossy 3D capsules (Ben: "I want the capsule to be 3d and glossy with the color of the capsule coherent
-// with the model"). Each color is painted once on a small canvas (light 2D gradients, no shaders) and kept
-// as a picture. A capsule is drawn as two pieces, a white top and a colored bottom, split along the
-// seam, so it can pop open.
+// Capsules: Ben's 3D capsule (src/assets/capsule.glb, made with Codex: a rounded-cube base and a clear lid).
+// Ben: "I want the capsules to be glossy and 3d but an aesthetic that comes with the same world" and
+// "i would also like to see the colors of the cubes of the model in the capsule".
+// Nothing here runs as live 3D except the opening (openingStage): every capsule is drawn once into a
+// picture and reused (Ben: "i don't want any memory issues").
+// - Capsules you own (tray, shelf, chute, opening card): the base with a 3D pile of the model's colors.
+// - Capsules inside the machines: a plain base picture per color + the pile painted in 2D + the lid picture,
+//   so a machine full of capsules costs a few tiny pictures, however many series there are.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { h } from './dom.js';
+import { COLORS } from '../colors.js';
+import glb from '../assets/capsule.glb?inline';
 
 // The capsule colors. A model always keeps its color (see capsuleColor in economy.js).
 export const CAPSULE_PALETTE = [
@@ -18,128 +26,259 @@ export const CAPSULE_PALETTE = [
   { name: 'Bubblegum', c: '#ff6fb8' },
 ];
 
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const mix = (hex, to, t, a = 1) => {
-  const [r, g, b] = rgb(hex), [r2, g2, b2] = rgb(to);
-  return `rgba(${Math.round(r + (r2 - r) * t)},${Math.round(g + (g2 - g) * t)},${Math.round(b + (b2 - b) * t)},${a})`;
+const BIG = 256; // owned capsules, drawn at this many pixels
+const SMALL = 112; // capsules inside the machines
+const CUBE = 0.15; // pile cube size (the capsule is 1 wide)
+const cache = new Map();
+let R = null;
+
+// Read the two meshes out of the .glb (plain float positions/normals and 16-bit indices).
+function readGlb() {
+  const bytes = Uint8Array.from(atob(glb.slice(glb.indexOf(',') + 1)), (ch) => ch.charCodeAt(0));
+  const dv = new DataView(bytes.buffer);
+  const jsonLen = dv.getUint32(12, true);
+  const j = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + jsonLen)));
+  const binAt = 20 + jsonLen + 8;
+  const read = (i, T) => {
+    const a = j.accessors[i], at = binAt + (j.bufferViews[a.bufferView].byteOffset || 0) + (a.byteOffset || 0);
+    const n = a.count * (a.type === 'VEC3' ? 3 : 1);
+    return new T(bytes.buffer.slice(at, at + n * T.BYTES_PER_ELEMENT));
+  };
+  const S = 1 / 0.0643; // the file is in metres (6.4 cm wide)
+  const geo = (name) => {
+    const p = j.meshes.find((m) => m.name === name).primitives[0];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(read(p.attributes.POSITION, Float32Array), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(read(p.attributes.NORMAL, Float32Array), 3));
+    g.setIndex(new THREE.BufferAttribute(read(p.indices, Uint16Array), 1));
+    g.scale(S, S, S);
+    const node = j.nodes.find((n) => n.name === name);
+    if (node.translation) g.translate(node.translation[0] * S, node.translation[1] * S, node.translation[2] * S);
+    return g;
+  };
+  return { base: geo('Base'), lid: geo('Lid') };
+}
+
+function setup() {
+  if (R) return R;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.8;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(-2, 4, 3);
+  scene.add(sun);
+  const cam = new THREE.PerspectiveCamera(26, 1, 0.01, 50);
+  cam.position.set(1.62, 1.07, 2.55);
+  cam.lookAt(0, 0.45, 0);
+  cam.updateMatrixWorld();
+  const g = readGlb();
+  const capsule = new THREE.Group();
+  const base = new THREE.Mesh(g.base, new THREE.MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.1 }));
+  // a light see-through plastic, much cheaper than true glass and the same at this size
+  const lid = new THREE.Mesh(g.lid, new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, roughness: 0.05, clearcoat: 1, depthWrite: false }));
+  const pile = new THREE.Group();
+  capsule.add(base, pile, lid);
+  scene.add(capsule);
+  R = { renderer, scene, cam, capsule, base, lid, pile, cube: new THREE.BoxGeometry(1, 1, 1), mats: {} };
+  return R;
+}
+
+// The model's colors as a loose pile: the mix stays true to the model (small colors count as at least 1 in
+// 10 so they still show), and cubes are dropped one by one at random spots, rolling into the lowest of a
+// few, so they settle into a mound inside the capsule. Same pile every time for the same model.
+export function pileOf(m, N = 44) {
+  const counts = {};
+  for (const c of m.cubes.values()) counts[c] = (counts[c] || 0) + 1;
+  const order = Object.entries(counts), total = m.cubes.size;
+  const w = Object.fromEntries(order.map(([c, k]) => [c, Math.max(k / total, 0.1)]));
+  const got = {}, picks = [];
+  for (let i = 0; i < N; i++) {
+    let best = null, bestD = -Infinity;
+    for (const [c] of order) {
+      const d = w[c] * (i + 1) - (got[c] || 0);
+      if (d > bestD) { bestD = d; best = c; }
+    }
+    got[best] = (got[best] || 0) + 1;
+    picks.push(best);
+  }
+  picks.reverse(); // the last cubes dropped end up on top, where they're seen
+  let r = [...m.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 233280;
+  const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  const G = 0.05, RAD = 0.29, s = CUBE, heights = new Map();
+  const key = (x, z) => `${Math.round(x / G)},${Math.round(z / G)}`;
+  const landing = (x, z) => {
+    let top = 0;
+    for (let dx = -s / 2; dx <= s / 2; dx += G) for (let dz = -s / 2; dz <= s / 2; dz += G) top = Math.max(top, heights.get(key(x + dx, z + dz)) || 0);
+    return top;
+  };
+  const out = [];
+  for (let i = 0; i < N; i++) {
+    let x = 0, z = 0, best = Infinity;
+    for (let t = 0; t < 6; t++) {
+      const cx = ((rnd() + rnd()) / 2 - 0.5) * 2 * RAD, cz = ((rnd() + rnd()) / 2 - 0.5) * 2 * RAD;
+      const hh = landing(cx, cz) + Math.hypot(cx, cz) * 0.55; // a slight pull to the middle keeps it a heap
+      if (hh < best) { best = hh; x = cx; z = cz; }
+    }
+    const top = landing(x, z);
+    if (top > 0.5 - Math.hypot(x, z) * 0.6) continue; // stays under the lid's curved top
+    const y = top + s * (0.5 - 0.15 * rnd());
+    for (let dx = -s / 2; dx <= s / 2; dx += G) for (let dz = -s / 2; dz <= s / 2; dz += G) heights.set(key(x + dx, z + dz), y + s / 2);
+    out.push({ c: picks[i], x, y: 0.08 + y, z, rx: (rnd() - 0.5) * 0.6, ry: rnd() * Math.PI, rz: (rnd() - 0.5) * 0.6 });
+  }
+  return out;
+}
+
+// Fill the 3D pile group (used for pictures and the opening).
+export function fillPile(m) {
+  const { pile, cube, mats } = setup();
+  pile.clear();
+  if (!m) return [];
+  return pileOf(m).map((p) => {
+    const mesh = new THREE.Mesh(cube, (mats[p.c] = mats[p.c] || new THREE.MeshStandardMaterial({ color: COLORS[p.c].hex, roughness: 0.45 })));
+    mesh.scale.setScalar(CUBE * 0.96);
+    mesh.position.set(p.x, p.y, p.z);
+    mesh.rotation.set(p.rx, p.ry, p.rz);
+    pile.add(mesh);
+    return mesh;
+  });
+}
+
+function draw(size, { color, base = true, lid = true, pile = null }) {
+  const r = setup();
+  r.renderer.setSize(size, size, false);
+  if (color) r.base.material.color.set(color);
+  r.base.visible = base;
+  r.lid.visible = lid;
+  fillPile(pile);
+  r.renderer.render(r.scene, r.cam);
+  r.pile.clear();
+  return r.renderer.domElement;
+}
+const once = (k, make) => {
+  if (!cache.has(k)) cache.set(k, make());
+  return cache.get(k);
 };
 
-const S = 256, CX = 128, CY = 124, R = 110, RY = 30; // RY: the seam seen from a little above
-const cache = new Map();
+// the clear lid (the same for every capsule) and a base with or without the model's pile
+export const lidSrc = (size = BIG) => once(`lid|${size}`, () => draw(size, { lid: true, base: false }).toDataURL());
+export const baseSrc = (color, m = null, size = BIG) =>
+  once(`base|${color}|${m ? m.id : ''}|${size}`, () => draw(size, { color, lid: false, pile: m }).toDataURL());
 
-function topPath(c) {
-  c.beginPath();
-  c.moveTo(CX + R, CY);
-  c.arc(CX, CY, R, 0, Math.PI, true); // over the top
-  c.ellipse(CX, CY, R, RY, 0, Math.PI, 0, true); // back along the front of the seam
-  c.closePath();
-}
-function bottomPath(c) {
-  c.beginPath();
-  c.moveTo(CX + R, CY);
-  c.arc(CX, CY, R, 0, Math.PI, false); // under the bottom
-  c.ellipse(CX, CY, R, RY, 0, Math.PI, 0, true);
-  c.closePath();
-}
-// darker towards the rim, so the ball looks round
-function edgeShade(c, a) {
-  const g = c.createRadialGradient(CX - 20, CY - 20, R * 0.55, CX, CY, R * 1.02);
-  g.addColorStop(0, 'rgba(0,0,0,0)');
-  g.addColorStop(1, `rgba(20,20,60,${a})`);
-  c.fillStyle = g;
-  c.fillRect(0, 0, S, S);
-}
-
-function paint(color, part) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const c = cv.getContext('2d');
-
-  if (part !== 'top') {
-    // solid colored bottom half
-    c.save();
-    bottomPath(c);
-    c.clip();
-    let g = c.createRadialGradient(CX - 40, CY - 10, 6, CX - 10, CY + 10, R * 1.25);
-    g.addColorStop(0, mix(color, '#ffffff', 0.45));
-    g.addColorStop(0.45, color);
-    g.addColorStop(1, mix(color, '#000000', 0.38));
-    c.fillStyle = g;
-    c.fillRect(0, 0, S, S);
-    edgeShade(c, 0.22);
-    // soft reflected light along the lower left
-    c.strokeStyle = 'rgba(255,255,255,0.32)';
-    c.lineWidth = 9;
-    c.lineCap = 'round';
-    c.beginPath();
-    c.arc(CX, CY, R - 13, 2.0, 2.75);
-    c.stroke();
-    // the seam band: a darker lip with a bright edge
-    c.lineWidth = 9;
-    c.strokeStyle = mix(color, '#000000', 0.2);
-    c.beginPath();
-    c.ellipse(CX, CY + 4, R, RY, 0, Math.PI, 0, true);
-    c.stroke();
-    c.lineWidth = 2.5;
-    c.strokeStyle = 'rgba(255,255,255,0.6)';
-    c.beginPath();
-    c.ellipse(CX, CY + 9, R - 2, RY, 0, Math.PI * 0.92, Math.PI * 0.08, true);
-    c.stroke();
-    c.restore();
-  }
-
-  if (part !== 'bottom') {
-    // white glossy top half (Ben: "for the capsules i like the clear part to just be white")
-    c.save();
-    topPath(c);
-    c.clip();
-    let g = c.createRadialGradient(CX - 38, CY - 60, 4, CX, CY - 20, R * 1.2);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.6, '#f4f6fa');
-    g.addColorStop(1, '#d5dbe6');
-    c.fillStyle = g;
-    c.fillRect(0, 0, S, S);
-    edgeShade(c, 0.18);
-    // big soft shine and a sharp sparkle
-    c.save();
-    c.translate(CX - 40, CY - 58);
-    c.rotate(-0.55);
-    g = c.createRadialGradient(0, 0, 2, 0, 0, 40);
-    g.addColorStop(0, 'rgba(255,255,255,0.95)');
-    g.addColorStop(0.5, 'rgba(255,255,255,0.55)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = g;
-    c.scale(1, 0.55);
-    c.beginPath();
-    c.arc(0, 0, 40, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
-    c.fillStyle = 'rgba(255,255,255,0.95)';
-    c.beginPath();
-    c.arc(CX - 14, CY - 84, 5, 0, Math.PI * 2);
-    c.fill();
-    // a thin rim light on the right
-    c.strokeStyle = 'rgba(255,255,255,0.4)';
-    c.lineWidth = 5;
-    c.lineCap = 'round';
-    c.beginPath();
-    c.arc(CX, CY, R - 9, -0.75, -0.2);
-    c.stroke();
-    c.restore();
-  }
-  return cv.toDataURL();
+// A small capsule for inside a machine: plain base + the pile painted flat in 2D + the lid.
+export function ballSrc(color, m) {
+  return once(`ball|${color}|${m.id}`, () => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = SMALL;
+    const g = cv.getContext('2d');
+    // the base and lid pictures are drawn straight from the renderer's canvas, no waiting for images
+    g.drawImage(draw(SMALL, { color, lid: false }), 0, 0);
+    const { cam } = setup();
+    const at = (x, y, z) => {
+      const v = new THREE.Vector3(x, y, z).project(cam);
+      return [(v.x + 1) / 2 * SMALL, (1 - v.y) / 2 * SMALL, v.z];
+    };
+    // only above the base's front rim (the pile sits inside the cup)
+    const rim = 0.4, e = 0.47;
+    const L = at(-e, rim, e), F = at(e, rim, e), Rt = at(e, rim, -e), B = at(-e, rim, -e);
+    g.save();
+    g.beginPath();
+    g.moveTo(B[0], 0); g.lineTo(B[0], B[1]); g.lineTo(L[0], L[1]); g.lineTo(F[0], F[1]); g.lineTo(Rt[0], Rt[1]); g.lineTo(Rt[0], 0);
+    g.closePath();
+    g.clip();
+    const size = (at(CUBE / 2, 0.45, 0)[0] - at(-CUBE / 2, 0.45, 0)[0]) * 1.15;
+    const cubes = pileOf(m).map((p) => ({ p, s: at(p.x, p.y, p.z) })).sort((a, b) => b.s[2] - a.s[2]); // far ones first
+    for (const { p, s: [x, y] } of cubes) {
+      const c = '#' + COLORS[p.c].hex.toString(16).padStart(6, '0'), q = size / 2;
+      const face = (pts, shade) => {
+        g.beginPath();
+        pts.forEach(([px, py], i) => (i ? g.lineTo(x + px, y + py) : g.moveTo(x + px, y + py)));
+        g.closePath();
+        g.fillStyle = c;
+        g.fill();
+        if (shade) { g.fillStyle = shade; g.fill(); }
+      };
+      face([[0, -q], [q, -q / 2], [0, 0], [-q, -q / 2]], 'rgba(255,255,255,0.18)'); // top
+      face([[-q, -q / 2], [0, 0], [0, q], [-q, q / 2]], null); // left
+      face([[0, 0], [q, -q / 2], [q, q / 2], [0, q]], 'rgba(20,30,60,0.22)'); // right
+    }
+    g.restore();
+    g.drawImage(draw(SMALL, { lid: true, base: false }), 0, 0);
+    return cv.toDataURL();
+  });
 }
 
-export function capsuleSrc(color, part = 'whole') {
-  const k = `${color}|${part}`;
-  if (!cache.has(k)) cache.set(k, paint(color, part));
-  return cache.get(k);
-}
-
-// A capsule element made of its two pieces (so it can open). cls e.g. '.big'.
-export function capsuleEl(color, cls = '') {
+// A capsule element made of its two pieces (so it can open). cls e.g. '.big'. With a model, the model's
+// colors are piled inside.
+export function capsuleEl(color, cls = '', m = null) {
   return h(`div.gcap${cls}`,
     h('i.gcap-shadow'),
-    h('img.gcap-bottom', { src: capsuleSrc(color, 'bottom'), alt: '', draggable: 'false' }),
-    h('img.gcap-top', { src: capsuleSrc(color, 'top'), alt: '', draggable: 'false' }));
+    h('img.gcap-bottom', { src: baseSrc(color, m), alt: '', draggable: 'false' }),
+    h('img.gcap-top', { src: lidSrc(), alt: '', draggable: 'false' }));
+}
+
+// The opening, the one live 3D moment: the capsule rattles with the pile bouncing inside, then the lid pops
+// off and the cubes burst out. Draws into a plain 2D canvas each frame; everything is let go at the end.
+export function openingStage(color, m, px = 480) {
+  const cv = h('canvas.gcap-live', { width: px, height: px });
+  const g = cv.getContext('2d');
+  const r = setup();
+  // a wider view than the still pictures, so the cubes have room to fly (the CSS lets it spill over)
+  r.cam.zoom = 0.5;
+  r.cam.updateProjectionMatrix();
+  r.base.material.color.set(color);
+  r.base.visible = r.lid.visible = true;
+  const cubes = fillPile(m).map((mesh) => ({ mesh, home: mesh.position.clone(), v: new THREE.Vector3() }));
+  const t0 = performance.now();
+  let raf = 0, popped = false;
+  const SHAKE = 1000, END = 1700;
+  const frame = (now) => {
+    const t = now - t0;
+    if (t < SHAKE) {
+      const k = Math.sin((t / SHAKE) * Math.PI); // rattle builds and settles
+      r.capsule.rotation.z = Math.sin(t / 28) * 0.12 * k;
+      r.capsule.position.x = Math.sin(t / 37) * 0.04 * k;
+      for (const c of cubes) c.mesh.position.set(c.home.x + (Math.random() - 0.5) * 0.03 * k, c.home.y + Math.abs(Math.sin(t / 45 + c.home.x * 9)) * 0.06 * k, c.home.z + (Math.random() - 0.5) * 0.03 * k);
+    } else {
+      if (!popped) {
+        popped = true;
+        r.capsule.rotation.z = 0;
+        r.capsule.position.x = 0;
+        for (const c of cubes) c.v.set((c.home.x + (Math.random() - 0.5) * 0.2) * 5, 2.2 + Math.random() * 2.2, (c.home.z + (Math.random() - 0.5) * 0.2) * 5);
+      }
+      const dt = 1 / 60, u = (t - SHAKE) / (END - SHAKE);
+      r.lid.position.y += 0.05;
+      r.lid.rotation.z -= 0.04;
+      r.lid.material.opacity = 0.3 * Math.max(0, 1 - u * 2);
+      for (const c of cubes) {
+        c.v.y -= 9 * dt;
+        c.mesh.position.addScaledVector(c.v, dt);
+        c.mesh.rotation.x += 0.15;
+        c.mesh.rotation.z += 0.1;
+      }
+    }
+    r.renderer.setSize(px, px, false);
+    r.renderer.render(r.scene, r.cam);
+    g.clearRect(0, 0, px, px);
+    g.drawImage(r.renderer.domElement, 0, 0);
+    if (t < END && cv.isConnected !== false) raf = requestAnimationFrame(frame);
+    else stop();
+  };
+  const stop = () => {
+    cancelAnimationFrame(raf);
+    r.pile.clear();
+    r.lid.position.set(0, 0, 0);
+    r.lid.rotation.set(0, 0, 0);
+    r.lid.material.opacity = 0.3;
+    r.capsule.rotation.set(0, 0, 0);
+    r.capsule.position.set(0, 0, 0);
+    r.cam.zoom = 1;
+    r.cam.updateProjectionMatrix();
+  };
+  raf = requestAnimationFrame(frame);
+  return { el: cv, stop, popAt: SHAKE };
 }

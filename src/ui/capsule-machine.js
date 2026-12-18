@@ -12,7 +12,7 @@
 import { h, toast } from './dom.js';
 import { icons } from './icons.js';
 import { coinPill, topBar, coinTag, swatches } from './common.js';
-import { capsuleEl, capsuleSrc } from './capsule3d.js';
+import { capsuleEl, ballSrc } from './capsule3d.js';
 import { openCapsuleFlow } from './capsule-open.js';
 import * as eco from '../meta/economy.js';
 import { SERIES } from '../models/catalog.js';
@@ -68,14 +68,14 @@ function buildMachine(b, onHandle) {
   const si = SERIES.indexOf(b.series);
   const [bodyA, bodyB] = BODY_COLORS[si % BODY_COLORS.length];
   const colors = eco.machineColors(b.id);
-  const pc = b.pool.map((m) => colors.get(m.id).c);
   const dome = h('div.m-dome');
   const count = Math.min(20, 8 + b.pool.length * 4);
   for (let i = 0; i < count; i++) {
     const row = Math.floor(i / 5), col = i % 5;
     const x = 13 + col * 18.5 + (row % 2 ? 6 : 0) + (rnd(i, 3) - 0.5) * 4;
     const y = 84 - row * 16 + (rnd(i, 5) - 0.5) * 5;
-    dome.append(h('img.m-ball', { src: capsuleSrc(pc[Math.floor(rnd(i, si * 7 + 3) * pc.length)]), alt: '', draggable: 'false',
+    const m = b.pool[Math.floor(rnd(i, si * 7 + 3) * b.pool.length)];
+    dome.append(h('img.m-ball', { src: ballSrc(colors.get(m.id).c, m), 'data-model': m.id, alt: '', draggable: 'false',
       style: { left: `${x}%`, top: `${y}%`, transform: `rotate(${Math.round(rnd(i, 9) * 360)}deg)`, '--d': `${Math.round(rnd(i, 11) * 120)}ms` } }));
   }
   // Ben: "put the label on the clear window here like how capsule machines normally have it? and it can fill
@@ -226,10 +226,10 @@ export function capsulesScreen(ctx, focus) {
       dome.classList.remove('tumble');
       const color = colors.get(got.modelId).c;
       // one capsule of the right color leaves the dome
-      const ball = [...dome.querySelectorAll('.m-ball')].reverse().find((x) => x.src === capsuleSrc(color));
+      const ball = [...dome.querySelectorAll('.m-ball')].reverse().find((x) => x.dataset.model === got.modelId);
       if (ball) ball.classList.add('gone');
       // it rolls out of the chute and bounces in the tray
-      const cap = h('button.m-out', { 'aria-label': 'Open the capsule' }, capsuleEl(color));
+      const cap = h('button.m-out', { 'aria-label': 'Open the capsule' }, capsuleEl(color, '', pool.find((x) => x.id === got.modelId)));
       tray.append(cap);
       await wait(380);
       fx.drop();

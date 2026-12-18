@@ -128,7 +128,7 @@ function lobbyScreen(ctx) {
       caps.length > 0 && h('span.tray-count', `${caps.length}`)),
     h('div.tray-row',
       caps.map(({ c, m }, k) => h('button.tray-cap', { 'aria-label': 'Open capsule', style: { '--k': k }, onClick: () => { coach.next('open'); openCapsuleFlow(ctx, c.id, () => ctx.go('home')); } },
-        capsuleEl(eco.capsuleColor(m).c), h('i.tray-cup'))),
+        capsuleEl(eco.capsuleColor(m).c, '', m), h('i.tray-cup'))),
       h(`button.tray-get${daily ? '.free' : ''}`, { onClick: leave(() => ctx.go('capsules', daily ? daily.id : undefined)) },
         h('span.ico', { html: daily ? icons.gift : icons.plus }),
         h('span', daily ? 'Free!' : caps.length ? 'More' : 'Get one'))));
@@ -269,7 +269,7 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
     shelfRows(caps.map(({ c, m }) => {
       const q = eco.machineOf(m.id);
       return h('button.shelf-slot.capsule-slot', { onClick: () => openCapsuleFlow(ctx, c.id, back), title: 'Open' },
-        h('div.stand', capsuleEl(eco.capsuleColor(m).c)),
+        h('div.stand', capsuleEl(eco.capsuleColor(m).c, '', m)),
         h('div.tag', h('b', 'Open'), h('span', q ? q.series.name : '')));
     }), PER_SHELF));
 
@@ -280,9 +280,8 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
       const keys = st.progress[m.id] || [];
       const name = eco.hasBuilt(m.id) ? m.name : m.secretName;
       if (!keys.length) {
-        // just opened: the capsule with its lid tipped back and the secret peeking out
-        const cap = capsuleEl(eco.capsuleColor(m).c, '.opened');
-        cap.insertBefore(h('div.gcap-peek', mystery(true)), cap.querySelector('.gcap-bottom'));
+        // just opened: the capsule with its lid tipped back, the model's colors piled inside
+        const cap = capsuleEl(eco.capsuleColor(m).c, '.opened', m);
         return { el: cap, name, sub: 'New', open: () => ctx.openModel(m), working: 0 };
       }
       // part built: exactly the cubes placed so far
@@ -513,10 +512,6 @@ function shelfSlot(state, figure, name, sub, onClick, id = '') {
     h('div.stand', figure, h('i.contact')),
     h('div.tag', h('b', name), sub ? h('span', sub) : null));
 }
-// A faint mystery block with a "?" for models not built yet.
-const mystery = (owned) => h(`div.mystery${owned ? '.owned' : ''}`, { html:
-  '<svg viewBox="0 0 100 100" aria-hidden="true"><path class="t" d="M50 8 88 28 50 48 12 28Z"/><path class="l" d="M12 28 50 48v44L12 72Z"/><path class="r" d="M88 28 50 48v44l38-20Z"/>' +
-  (owned ? '' : '<text x="50" y="80" text-anchor="middle">?</text>') + '</svg>' });
 function projectSlot(p, onClick) {
   const cubes = new Map(Object.entries(p.cubes));
   return shelfSlot('built', h('img.figure', { src: thumb(cubes, `p:${p.id}`), alt: p.name }), p.name, `${cubes.size} cubes`, onClick, `p:${p.id}`);
