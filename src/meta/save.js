@@ -13,6 +13,7 @@ const fresh = () => ({
   copies: {}, // modelId -> copies paid for and not built yet (each one pays coins when built)
   projects: [], // free-build projects
   muted: false,
+  coinScale: 2, // 2 = few coins per capsule (Ben, 2026-12-18)
 });
 
 let data = null;
@@ -20,6 +21,11 @@ export function load() {
   if (data) return data;
   try {
     data = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    // older saves: coins from the old scale (hundreds per model) become the new few-coins scale
+    if (!data.coinScale) {
+      data.coins = Math.ceil((data.coins || 0) / 150);
+      data.coinScale = 2;
+    }
     // older saves: every owned model not built yet is one copy waiting to be built
     if (!data.copies || !Object.keys(data.copies).length) {
       data.copies = data.copies || {};

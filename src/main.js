@@ -84,7 +84,7 @@ function openModel(m, { rebuild = false } = {}) {
     // Coins never run ahead of the cubes on the model, however often cubes are erased and placed
     // again: one coin per piece at most.
     onPlaced: (n) => {
-      if (!paying) return;
+      if (!paying || !eco.COIN_PER_CUBE) return; // coins now come only when a model is finished
       state.paid = state.paid || {};
       const pay = Math.min(n, build.board.placed.size - 1 - (state.paid[m.id] || 0));
       if (pay <= 0) return;

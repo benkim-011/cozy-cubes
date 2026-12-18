@@ -46,13 +46,13 @@ export function openCapsuleFlow(ctx, capId, back) {
           h('button.btn-main', { onClick: () => { o.remove(); ctx.openModel(m); } }, 'Build now'))));
       return;
     }
-    const earn = m.pieces - 1 + eco.completionBonus(m.pieces);
+    const earn = eco.completionBonus(m.pieces);
     const back5 = eco.recycleValue(m.id);
     o.append(h('div.card.sheet',
       h('div.kicker', 'A repeat!'),
       pic,
       h('h2', built ? m.name : m.secretName),
-      h('p', `You have this one already. Build it again to earn about ${earn} coins, or recycle it for ${back5} coins now.`),
+      h('p', `You have this one already. Build it again to earn ${earn} coin${earn === 1 ? '' : 's'}, or recycle it for ${back5} coin${back5 === 1 ? '' : 's'} now.`),
       h('div.row.choices',
         h('button.btn-soft', { onClick: close }, 'Decide later'),
         h('button.btn-soft', { onClick: () => {

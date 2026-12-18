@@ -9,19 +9,20 @@ export const CAPSULES = {
   M: { name: 'Medium', price: 300 },
   L: { name: 'Large', price: 800 },
 };
-export const COIN_PER_CUBE = 1;
-// Ben: "capsule bins labeled by its category. Some bins are cheaper and some bins are more expensive ...
-// Obviously the coin earned needs to be more than the coin spent so that they can save and go to the
-// next bin." and "just put all the items together within one category. and price according to the average
-// amount of cubes." One machine per category holding all its approved designs, costing PRICE_PER_PIECE
-// coins per piece of their AVERAGE size. Building pays about 1.5 coins per piece (1 per cube + the finish
-// bonus), so a model earns back about 1.5 capsules. (Simulated: a new player needs the day-1 free capsule
-// once after the starter Duckling, then never gets stuck; about 19 capsules collect all 9 models.)
-export const PRICE_PER_PIECE = 1.0;
-export const completionBonus = (pieces) => Math.ceil(pieces * 0.5);
+// Ben: "470 coins is too many and doesnt work with the concept of a gacha machine. it should only be a few
+// coins. just start with 1 to 3 coins for now. maybe later we can go up to 10 coins." Coins are few and
+// precious, like real coins in a gacha machine:
+// - a machine (one per category) costs 1 coin per PIECES_PER_COIN pieces of its average model, 1 to MAX_PRICE;
+// - finishing a model pays 1 coin per EARN_PER_COIN pieces (rounded up), a little more than a capsule of
+//   its size costs, so you can save towards the next machine. No coins per cube any more.
+export const COIN_PER_CUBE = 0;
+export const PIECES_PER_COIN = 150;
+export const MAX_PRICE = 3;
+export const EARN_PER_COIN = 100;
+export const completionBonus = (pieces) => Math.max(1, Math.ceil(pieces / EARN_PER_COIN));
 export const DUST_FOR_DUPLICATE = { S: 25, M: 75, L: 200 };
 export const DUST_TO_MAKE = { S: 75, M: 225, L: 600 }; // three duplicates of the same size
-export const SET_BONUS = 1000;
+export const SET_BONUS = 5;
 // Ben: "You can choose to build repeats which will still give coins, or discard which will give you less
 // coins back (still thinking on this system)". Recycling a repeat gives back this share of the bin price.
 export const RECYCLE_SHARE = 0.4;
@@ -50,7 +51,7 @@ export function machines() {
     const pool = liveModels().filter((m) => m.series === x.id).sort((a, b) => a.number - b.number);
     if (!pool.length) continue;
     const avg = pool.reduce((n, m) => n + m.pieces, 0) / pool.length;
-    out.push({ id: x.id, seriesId: x.id, series: x, pool, avg, price: Math.max(10, Math.round((avg * PRICE_PER_PIECE) / 10) * 10) });
+    out.push({ id: x.id, seriesId: x.id, series: x, pool, avg, price: Math.min(MAX_PRICE, Math.max(1, Math.round(avg / PIECES_PER_COIN))) });
   }
   return out;
 }
@@ -92,7 +93,7 @@ export const owns = (id) => !!s().owned[id];
 export const hasBuilt = (id) => !!s().built[id];
 export const copiesOf = (id) => s().copies[id] || 0;
 export const unopened = () => s().capsules;
-export const recycleValue = (modelId) => Math.max(5, Math.round(((machineOf(modelId)?.price || 0) * RECYCLE_SHARE) / 5) * 5);
+export const recycleValue = (modelId) => Math.max(1, Math.floor((machineOf(modelId)?.price || 0) * RECYCLE_SHARE));
 export const dailyReady = () => s().lastDaily !== today();
 
 export function addCoins(n) {

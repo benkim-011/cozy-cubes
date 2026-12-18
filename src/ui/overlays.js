@@ -65,7 +65,7 @@ export function revealSheet(model, earned, { onShelf, onHome, onNext }) {
     h('div.kicker', `${model.secretName} is…`),
     h('h2.reveal-name', model.name),
     h('p', `${model.pieces} cubes, built by you.`),
-    earned.bonus ? h('div.rewards', h('span.reward-label', 'Finish bonus'), coinTag(earned.bonus)) : null,
+    earned.bonus ? h('div.rewards', h('span.reward-label', 'Coins earned'), coinTag(earned.bonus)) : null,
     h('div.row',
       h('button.btn-soft', { onClick: () => { if (earned.setComplete) step2(); else { o.remove(); onShelf(); } } }, 'Shelf'),
       h('button.btn-main', { onClick: () => { if (earned.setComplete) step2(); else { o.remove(); onNext(); } } }, 'Next'))));

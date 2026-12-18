@@ -86,7 +86,7 @@ export function capsulesScreen(ctx, focus) {
     const buy = free
       ? h('button.btn-main.m-buy', { onClick: () => pay(true) }, h('span.ico', { html: icons.gift }), 'Free today')
       : h('button.btn-main.m-buy', { disabled: short > 0 || null, onClick: () => pay(false) }, coinTag(price));
-    const need = !free && short > 0 ? h('div.m-need', `${short} more coins needed`) : null;
+    const need = !free && short > 0 ? h('div.m-need', `${short} more coin${short === 1 ? "" : "s"} needed`) : null;
 
     async function pay(isFree) {
       if (busy) return;
