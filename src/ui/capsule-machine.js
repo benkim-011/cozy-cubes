@@ -191,11 +191,7 @@ export function capsulesScreen(ctx, focus) {
       }
       paidIn = isFree;
       busy = false;
-      crank.classList.add('ready'); // glows: turn me
-      buy.replaceChildren(h('span.ico', { html: icons.undo }), 'Turn the handle');
-      buy.classList.add('m-turn-hint');
-      buy.disabled = false;
-      buy.onclick = () => turn();
+      crank.classList.add('ready'); // glows: turn me. Ben: the price button just stays greyed out; you turn the handle
     }
 
     async function turn() {

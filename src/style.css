@@ -791,8 +791,6 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: rgba(255, 255, 255, 0.92); 
 }
 .m-crank.ready i { animation: m-crank-nudge 1s ease-in-out infinite; }
 @keyframes m-crank-nudge { 50% { transform: rotate(-25deg); } }
-.m-buy.m-turn-hint { background: #fff; color: var(--ink); box-shadow: 0 4px 0 rgba(0, 40, 80, 0.15); }
-.m-buy.m-turn-hint .ico { width: 20px; height: 20px; display: inline-flex; transform: scaleX(-1); }
 /* ---------- the machine wall: the same machines, smaller (Ben: bigger and closer together, no glow) ---------- */
 .machine-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 4px; padding: 6px 0 28px; margin: 0 -10px; }
 .wall-machine { position: relative; display: flex; flex-direction: column; align-items: center; background: none; border: 0; padding: 0; cursor: pointer; transition: transform 0.12s; }
