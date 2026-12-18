@@ -756,3 +756,9 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: #a07250; }
 .mini-progress i { display: block; height: 100%; background: #2fbf71; border-radius: 3px; }
 .m-set { display: flex; align-items: center; justify-content: center; gap: 8px; margin: -2px 0 10px; font-size: 12px; font-weight: 800; color: var(--ink-soft); flex-wrap: wrap; }
 .m-set.done { color: #2fbf71; }
+/* coins flying from the counter into the machine */
+.fly-coin { position: fixed; left: 0; top: 0; width: 34px; height: 34px; z-index: 60; pointer-events: none; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd23f 45%, #f0a800);
+  color: #b07800; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 0 #d99500, 0 6px 10px rgba(120, 80, 0, 0.3); }
+.fly-coin svg { width: 22px; height: 22px; }
+.m-slot.hit { animation: m-slot-hit 0.35s ease-out; }
+@keyframes m-slot-hit { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 210, 63, 0.9); } 40% { transform: scale(1.15); box-shadow: 0 0 0 8px rgba(255, 210, 63, 0.5); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(255, 210, 63, 0); } }

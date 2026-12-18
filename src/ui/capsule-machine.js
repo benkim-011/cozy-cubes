@@ -30,6 +30,32 @@ const rnd = (i, seed) => {
 };
 
 // focus: a series id, or a machine id ("series:n") to come back to the exact machine.
+// One coin flying in an arc from the coin counter to the coin slot. onLeave runs as it leaves the counter;
+// the promise resolves when it drops into the slot.
+function flyCoin(fromEl, toEl, delay, onLeave) {
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      const a = fromEl.querySelector('.coin-ico')?.getBoundingClientRect() || fromEl.getBoundingClientRect();
+      const b = toEl.getBoundingClientRect();
+      const sx = a.left + a.width / 2, sy = a.top + a.height / 2;
+      const ex = b.left + b.width / 2, ey = b.top + b.height / 2 - 6;
+      const cx = (sx + ex) / 2 + 40, cy = Math.min(sy, ey) - 70; // the top of the arc
+      const coin = h('div.fly-coin', { html: icons.coin });
+      document.body.append(coin);
+      onLeave && onLeave();
+      const frames = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12, u = 1 - t;
+        const x = u * u * sx + 2 * u * t * cx + t * t * ex, y = u * u * sy + 2 * u * t * cy + t * t * ey;
+        const sc = t < 0.15 ? 0.7 + t * 4 : t > 0.85 ? 1.3 - (t - 0.85) * 4 : 1.3;
+        frames.push({ transform: `translate(${x - 17}px, ${y - 17}px) scale(${sc}) rotateY(${t * 720}deg)`, opacity: t > 0.92 ? 0.6 : 1 });
+      }
+      const anim = coin.animate(frames, { duration: 620, easing: 'cubic-bezier(0.35, 0, 0.6, 1)', fill: 'forwards' });
+      anim.onfinish = () => { coin.remove(); resolve(); };
+    }, delay);
+  });
+}
+
 export function capsulesScreen(ctx, focus) {
   const bins = eco.machines();
   const daily = eco.dailyReady() ? eco.dailyMachine() : null;
@@ -99,15 +125,38 @@ export function capsulesScreen(ctx, focus) {
       const color = colors.get(got.modelId).c;
       busy = true;
       strip.classList.add('locked');
-      screen.querySelector('.top-right').replaceChildren(coinPill());
       buy.disabled = true;
-      // 1. a coin drops into the slot
-      const coin = h('div.m-coin', { html: icons.coin });
-      machine.append(coin);
-      fx.landSnap();
-      fx.buzz(8);
-      await wait(420);
-      coin.remove();
+      // 1. the coins fly from your coins (top right) into the coin slot, one by one (Ben: "lets have it come
+      // from the coins at the top right and flow into the machine"). The free daily capsule drops a gift coin.
+      const spent = isFree ? 0 : price;
+      const pill = screen.querySelector('.top-right .pill');
+      const num = pill && pill.querySelector('.num');
+      const left = eco.coins();
+      if (num) num.textContent = (left + spent).toLocaleString();
+      const slot = machine.querySelector('.m-slot');
+      if (spent && pill) {
+        await Promise.all(Array.from({ length: spent }, (_, k) => flyCoin(pill, slot, k * 170, () => {
+          num.textContent = (left + spent - k - 1).toLocaleString();
+          pill.classList.remove('bump');
+          void pill.offsetWidth;
+          pill.classList.add('bump');
+        }).then(() => {
+          slot.classList.remove('hit');
+          void slot.offsetWidth;
+          slot.classList.add('hit');
+          fx.landSnap();
+          fx.buzz(8);
+        })));
+        await wait(120);
+      } else {
+        const coin = h('div.m-coin', { html: icons.coin });
+        machine.append(coin);
+        fx.landSnap();
+        fx.buzz(8);
+        await wait(420);
+        coin.remove();
+      }
+      screen.querySelector('.top-right').replaceChildren(coinPill());
       // 2. the crank turns and the capsules tumble
       crank.classList.add('turn');
       dome.classList.add('tumble');
