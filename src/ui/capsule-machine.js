@@ -11,7 +11,7 @@
 // with its name.
 import { h, toast } from './dom.js';
 import { icons } from './icons.js';
-import { coinPill, topBar, coinTag } from './common.js';
+import { coinPill, topBar, coinTag, swatches } from './common.js';
 import { capsuleEl, capsuleSrc } from './capsule3d.js';
 import { openCapsuleFlow } from './capsule-open.js';
 import * as eco from '../meta/economy.js';
@@ -76,6 +76,10 @@ export function capsulesScreen(ctx, focus) {
     const builtN = pool.filter((m) => eco.hasBuilt(m.id)).length;
     const label = h('div.m-label',
       h('div.m-label-title', builtN === pool.length ? 'Every model built!' : `${builtN} of ${pool.length} built`),
+      // the set reward (moved here from the old Collection tab)
+      h(`div.m-set${eco.seriesStats(series.id).done ? '.done' : ''}`,
+        swatches(series.colorSet.colors, !eco.seriesStats(series.id).done),
+        h('span', eco.seriesStats(series.id).done ? `${series.colorSet.name} unlocked!` : `Build all ${pool.length}: ${series.colorSet.name} + ${eco.SET_BONUS} coins`)),
       h('div.m-label-grid', [...pool].sort((a, c) => a.number - c.number).map((m) => {
         const built = eco.hasBuilt(m.id);
         return h(`div.m-label-item${built ? '.built' : ''}`,

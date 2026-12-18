@@ -169,7 +169,6 @@ function lobbyScreen(ctx) {
   ]);
   const nav = h('nav.lobby-nav',
     buildBtn,
-    navBtn(icons.shelf, 'Collection', () => ctx.go('shelf', 'collection')),
     h('div.lobby-nav-mid', play),
     navBtn(icons.build, 'Free build', () => ctx.go('free')),
     navBtn(icons.gear, 'Options', options));
@@ -236,29 +235,10 @@ export function syncShelves() {
   return st.shelves;
 }
 
-export function shelfScreen(ctx, tab = 'shelves') {
-  if (tab !== 'collection') tab = 'shelves';
-  const tabs = h('div.tabs',
-    h(`button.tab${tab === 'shelves' ? '.on' : ''}`, { onClick: () => ctx.go('shelf', 'shelves') }, 'Shelves'),
-    h(`button.tab${tab === 'collection' ? '.on' : ''}`, { onClick: () => ctx.go('shelf', 'collection') }, 'Collection'));
-  const body = tab === 'collection' ? collectionBody(ctx) : shelvesBody(ctx);
-  return h('div.screen.scroll-screen.shelf-screen', h('div.wrap', topBar('Shelf', () => { arranging = false; ctx.go('home'); }, coinPill()), tabs, body));
-}
-
-function collectionBody(ctx) {
-  return SERIES.map((series) => {
-    const s = eco.seriesStats(series.id);
-    const models = allModels().filter((m) => m.series === series.id && m.status !== 'discarded'); // discarded designs never reach players
-    if (!models.length) return null;
-    return h(`div.shelf-series${s.done ? '.complete' : ''}`,
-      h('div.section-title', h('span', series.name, h('span.count', ` ${s.built}/${s.total}`)), s.done ? h('span.badge.trophy', h('span.ico', { html: icons.star }), 'Set complete') : null),
-      shelfRows(models.map((m) => modelSlot(m, () => {
-        if (eco.hasBuilt(m.id)) ctx.viewModel(m);
-        else if (eco.owns(m.id)) ctx.openModel(m);
-        else ctx.go('capsules', series.id);
-      })), PER_SHELF),
-      h('div.set-reward', swatches(series.colorSet.colors, !s.done), h('span', s.done ? `${series.colorSet.name} unlocked for free build` : `Build all ${s.total} to unlock ${series.colorSet.name} + ${eco.SET_BONUS} coins`)));
-  });
+// Ben removed the Collection tab ("i don't know if the collection tab is necessary"): the machine labels
+// show what's missing, and the set reward moved there too.
+export function shelfScreen(ctx) {
+  return h('div.screen.scroll-screen.shelf-screen', h('div.wrap', topBar('Shelf', () => { arranging = false; ctx.go('home'); }, coinPill()), shelvesBody(ctx)));
 }
 
 function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') } = {}) {
@@ -447,13 +427,6 @@ function shelfSlot(state, figure, name, sub, onClick, id = '') {
 const mystery = (owned) => h(`div.mystery${owned ? '.owned' : ''}`, { html:
   '<svg viewBox="0 0 100 100" aria-hidden="true"><path class="t" d="M50 8 88 28 50 48 12 28Z"/><path class="l" d="M12 28 50 48v44L12 72Z"/><path class="r" d="M88 28 50 48v44l38-20Z"/>' +
   (owned ? '' : '<text x="50" y="80" text-anchor="middle">?</text>') + '</svg>' });
-function modelSlot(m, onClick) {
-  if (!m.approved) return shelfSlot('locked.soon', mystery(false), 'Coming soon', `${m.secretName.split(' ')[0]} #${m.number}`, null);
-  const built = eco.hasBuilt(m.id), owned = eco.owns(m.id);
-  if (built) return shelfSlot('built', h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name }), m.name, eco.copiesOf(m.id) ? 'Copy to build' : m.secretName, onClick, m.id);
-  if (owned) return shelfSlot('owned', mystery(true), m.secretName, 'Ready to build', onClick);
-  return shelfSlot('locked', mystery(false), '?', `${m.secretName.split(' ')[0]} #${m.number}`, onClick);
-}
 function projectSlot(p, onClick) {
   const cubes = new Map(Object.entries(p.cubes));
   return shelfSlot('built', h('img.figure', { src: thumb(cubes, `p:${p.id}`), alt: p.name }), p.name, `${cubes.size} cubes`, onClick, `p:${p.id}`);

@@ -55,6 +55,7 @@ const SCREENS = { home: homeScreen, capsules: capsulesScreen, shelf: shelfScreen
 const ctx = {
   go(name, arg) {
     if (PLAY && name === 'studio') name = 'home'; // the playable version has no Design Studio
+    if (PLAY && name === 'shelf') name = 'home'; // ...and its shelf is the lobby
     show(SCREENS[name](ctx, arg));
   },
   openModel,
