@@ -577,13 +577,7 @@ svg { display: block; width: 100%; height: 100%; }
 
 .m-label { width: 100%; margin-top: 16px; padding: 12px; border-radius: 18px; background: #fff; box-shadow: 0 4px 0 rgba(0, 40, 80, 0.12); }
 .m-label-title { font-weight: 900; font-size: 14px; color: var(--ink); text-align: center; margin-bottom: 8px; }
-.m-label-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.m-label-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.m-label-item img { width: 100%; aspect-ratio: 1; object-fit: contain; }
-.m-label-item img.shadow, .m-card img.shadow { filter: brightness(0); opacity: 0.22; }
-.m-label-item span { font-size: 12px; font-weight: 800; color: var(--ink-soft); text-align: center; line-height: 1.15; }
-.m-label-item:not(.built) span { font-size: 18px; font-weight: 900; color: #b8c2d6; }
-.m-label-item.built span { color: var(--ink); }
+.m-card img.shadow { filter: brightness(0); opacity: 0.22; }
 .machine-arrow { position: absolute; top: 170px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.92); color: var(--ink);
   display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 0 rgba(0, 40, 80, 0.15); cursor: pointer; }
 .machine-arrow svg { width: 20px; height: 20px; }
@@ -628,7 +622,6 @@ img.m-ball { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -2
 .m-actions .btn-main { flex: 1.6; }
 .m-out.ready { animation: m-drop 0.62s cubic-bezier(0.3, 0, 0.4, 1) both, m-ready 1.1s ease-in-out 0.62s infinite; }
 @keyframes m-ready { 0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0)); } 50% { transform: scale(1.1); filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.95)); } }
-.m-label-item { position: relative; }
 
 .shelf-slot.capsule-slot .gcap { width: 74%; margin: 0 auto; }
 .shelf-slot.capsule-slot:hover .gcap, .shelf-slot.capsule-slot:active .gcap { animation: gcap-wobble 0.8s ease-in-out; }
@@ -819,6 +812,9 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .coach-bubble.plain::after { display: none; }
 @keyframes coach-in { from { opacity: 0; transform: translateY(6px); } }
 /* the lineup card on the glass: every model in the machine, filled in as you build them */
-.m-card { position: absolute; left: 14px; right: 14px; top: 12px; height: 124px; z-index: 1; box-sizing: border-box; padding: 6px; border-radius: 12px; background: #fff; border: 3px solid var(--body-a); box-shadow: 0 3px 8px rgba(20, 40, 80, 0.18);
+.m-card { position: absolute; left: 18px; right: 18px; top: 50%; height: 134px; transform: translateY(-50%); z-index: 1; box-sizing: border-box; padding: 6px; border-radius: 12px; background: #fff; border: 3px solid var(--body-a); box-shadow: 0 3px 8px rgba(20, 40, 80, 0.18);
   display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 2px; place-items: center; }
-.m-card img { width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; }
+.m-card-item { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+.m-card img { flex: 1; width: 100%; min-height: 0; object-fit: contain; -webkit-user-drag: none; }
+.m-card-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 900; line-height: 1.2; color: var(--ink); }
+.m-card-item:not(.built) span { color: #b8c2d6; font-size: 12px; line-height: 1; }

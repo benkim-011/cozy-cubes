@@ -85,7 +85,9 @@ function buildMachine(b, onHandle) {
   const card = h('div.m-card', { style: { '--cols': shown.length <= 4 ? shown.length : Math.ceil(shown.length / 2) } },
     shown.map((m) => {
       const built = eco.hasBuilt(m.id);
-      return h('img', { src: thumb(m.cubes, m.id), alt: built ? m.name : 'Secret model', class: built ? '' : 'shadow', draggable: 'false' });
+      return h(`div.m-card-item${built ? '.built' : ''}`,
+        h('img', { src: thumb(m.cubes, m.id), alt: built ? m.name : 'Secret model', class: built ? '' : 'shadow', draggable: 'false' }),
+        h('span', built ? m.name : '?'));
     }));
   const crank = onHandle ? h('button.m-crank', { 'aria-label': 'Turn the handle', onClick: onHandle }, h('i')) : h('div.m-crank', h('i'));
   const tray = h('div.m-tray');
@@ -148,13 +150,7 @@ export function capsulesScreen(ctx, focus) {
       // the set reward (moved here from the old Collection tab)
       h(`div.m-set${eco.seriesStats(series.id).done ? '.done' : ''}`,
         swatches(series.colorSet.colors, !eco.seriesStats(series.id).done),
-        h('span', eco.seriesStats(series.id).done ? `${series.colorSet.name} unlocked!` : `Build all ${pool.length}: ${series.colorSet.name} + ${eco.SET_BONUS} coins`)),
-      h('div.m-label-grid', [...pool].sort((a, c) => a.number - c.number).map((m) => {
-        const built = eco.hasBuilt(m.id);
-        return h(`div.m-label-item${built ? '.built' : ''}`,
-          h('img', { src: thumb(m.cubes, m.id), alt: built ? m.name : 'Secret model', class: built ? '' : 'shadow' }),
-          h('span', built ? m.name : eco.owns(m.id) ? '? (yours)' : '?'));
-      })));
+        h('span', eco.seriesStats(series.id).done ? `${series.colorSet.name} unlocked!` : `Build all ${pool.length}: ${series.colorSet.name} + ${eco.SET_BONUS} coins`)));
 
     // Ben: "click on the orange button to insert coins. and have the turn thing glow for the user to click."
     // 1. the orange button puts the coins in, 2. the glowing handle gives the capsule. Coins are only really
