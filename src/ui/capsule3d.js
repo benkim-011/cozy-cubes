@@ -7,6 +7,7 @@
 // - Capsules inside the machines: a plain base picture per color + the pile painted in 2D + the lid picture,
 //   so a machine full of capsules costs a few tiny pictures, however many series there are.
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { h } from './dom.js';
 import { COLORS } from '../colors.js';
 import glb from '../assets/capsule.glb?inline';
@@ -59,24 +60,6 @@ function readGlb() {
   return { base: geo('Base'), lid: geo('Lid') };
 }
 
-// What the glossy plastic reflects: a soft grey room with a few bright softboxes, like a product photo.
-// Glossy reads as glossy because of those sharp bright reflections.
-function studio() {
-  const env = new THREE.Scene();
-  env.add(new THREE.Mesh(new THREE.SphereGeometry(10), new THREE.MeshBasicMaterial({ color: 0x8a95a8, side: THREE.BackSide })));
-  const box = (w, hh, x, y, z, bright) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1).multiplyScalar(bright), side: THREE.DoubleSide }));
-    m.position.set(x, y, z);
-    m.lookAt(0, 0, 0);
-    env.add(m);
-  };
-  // placed where the camera sees them mirrored in the capsule's two front faces (low: we look down at it)
-  box(0.9, 4, -3.2, -1.2, 5, 18); // shine on the left (front) face
-  box(1.4, 4, 3.2, -1.2, -5, 12); // shine on the right face
-  box(6, 6, 0, 7, 0, 2); // overhead, the soft light on the rims
-  return env;
-}
-
 function setup() {
   if (R) return R;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -84,9 +67,9 @@ function setup() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(studio(), 0.02).texture;
-  scene.environmentIntensity = 0.9;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.5));
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.8;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.2));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
   sun.position.set(-2, 4, 3);
   scene.add(sun);
@@ -96,7 +79,7 @@ function setup() {
   cam.updateMatrixWorld();
   const g = readGlb();
   const capsule = new THREE.Group();
-  const base = new THREE.Mesh(g.base, new THREE.MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.03 })); // glossy hard plastic (Ben: not rubbery)
+  const base = new THREE.Mesh(g.base, new THREE.MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.1 }));
   // a light see-through plastic, much cheaper than true glass and the same at this size
   const lid = new THREE.Mesh(g.lid, new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, roughness: 0.05, clearcoat: 1, depthWrite: false }));
   const pile = new THREE.Group();
@@ -163,7 +146,7 @@ export function fillPile(m) {
   pile.clear();
   if (!m) return [];
   return pileOf(m).map((p) => {
-    const mesh = new THREE.Mesh(cube, (mats[p.c] = mats[p.c] || new THREE.MeshStandardMaterial({ color: COLORS[p.c].hex, roughness: 0.7 })));
+    const mesh = new THREE.Mesh(cube, (mats[p.c] = mats[p.c] || new THREE.MeshStandardMaterial({ color: COLORS[p.c].hex, roughness: 0.45 })));
     mesh.scale.setScalar(CUBE * 0.96);
     mesh.position.set(p.x, p.y, p.z);
     mesh.rotation.set(p.rx, p.ry, p.rz);
@@ -250,8 +233,11 @@ export function capsuleEl(color, cls = '', m = null) {
 // rattles, then the lid pops off and the cubes burst out. Draws into a plain 2D canvas; the shared 3D scene
 // is put back after every use, so nothing is kept while it sits still.
 const MID = new THREE.Vector3(0, 0.46, 0); // turn around the capsule's middle
-const IN = { x: 0.43, lo: FLOOR, hi: 0.86 }; // the inside: half width, floor, under the lid's top
-const BALL = CUBE * 0.48;
+const BALL = CUBE * 0.48; // cubes bump each other as balls
+const REACH = CUBE * 0.96 * 0.87; // but a turned cube's corner reaches this far: keep that inside the lid
+const IN = { x: 0.46 - REACH, lo: FLOOR + BALL, hi: 0.9 - REACH }; // where a cube's middle may go
+// the lid's top is rounded, so near the sides the ceiling comes down
+const ceiling = (p) => IN.hi - Math.max(0, Math.max(Math.abs(p.x), Math.abs(p.z)) - 0.18) * 0.9;
 export function openingStage(color, m) {
   const px = Math.round(500 * Math.min(2, devicePixelRatio || 1));
   const cv = h('canvas.gcap-live', { width: px, height: px });
@@ -328,7 +314,7 @@ export function openingStage(color, m) {
         c.p.addScaledVector(c.v, hh);
         // the walls, floor and lid
         for (const ax of ['x', 'y', 'z']) {
-          const lo = ax === 'y' ? IN.lo + BALL : -IN.x + BALL, hi = ax === 'y' ? IN.hi - BALL : IN.x - BALL;
+          const lo = ax === 'y' ? IN.lo : -IN.x, hi = ax === 'y' ? ceiling(c.p) : IN.x;
           if (c.p[ax] < lo || c.p[ax] > hi) {
             c.p[ax] = Math.min(hi, Math.max(lo, c.p[ax]));
             c.v[ax] *= -0.25;
