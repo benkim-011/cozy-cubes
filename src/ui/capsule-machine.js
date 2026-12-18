@@ -69,18 +69,22 @@ function wallScreen(ctx) {
     const pc = b.pool.map((m) => colors.get(m.id).c);
     const builtN = b.pool.filter((m) => eco.hasBuilt(m.id)).length;
     const free = daily && daily.id === b.id;
-    const balls = Array.from({ length: 9 }, (_, i) => {
-      const row = Math.floor(i / 3), col = i % 3;
+    // Ben: "i want to see the whole machine like this. a faint glow would be nice too." A whole gacha unit:
+    // name sign, a window full of capsules, a front panel with the price and the dial, and the chute.
+    const balls = Array.from({ length: 12 }, (_, i) => {
+      const row = Math.floor(i / 4), col = i % 4;
       return h('img.wm-ball', { src: capsuleSrc(pc[Math.floor(rnd(i, si * 7 + 3) * pc.length)]), alt: '', draggable: 'false',
-        style: { left: `${24 + col * 26 + (row % 2 ? 13 : 0)}%`, top: `${80 - row * 22}%`, transform: `rotate(${Math.round(rnd(i, 9) * 360)}deg)` } });
+        style: { left: `${14 + col * 24 + (rnd(i, 4) - 0.5) * 6}%`, top: `${80 - row * 26}%`, transform: `rotate(${Math.round(rnd(i, 9) * 360)}deg)` } });
     });
     return h('button.wall-machine', { style: { '--body-a': bodyA, '--body-b': bodyB }, onClick: () => ctx.go('capsules', b.id), 'aria-label': `${b.series.name} machine` },
-      h('div.wm-dome', balls, h('i.wm-shine')),
-      h('div.wm-body', h('div.wm-name', b.series.name)),
-      h('div.wm-info',
-        free ? h('span.wm-free', h('span.ico', { html: icons.gift }), 'Free') : coinTag(b.price),
-        h('span.wm-prog', `${builtN}/${b.pool.length}`)),
-      h('div.wm-bar', h('i', { style: { width: `${(100 * builtN) / b.pool.length}%` } })));
+      h('div.wm-unit',
+        h('div.wm-sign', b.series.name),
+        h('div.wm-window', balls, h('i.wm-shine')),
+        h('div.wm-panel',
+          free ? h('span.wm-free', h('span.ico', { html: icons.gift }), 'Free') : coinTag(b.price),
+          h('i.wm-dial', h('i'))),
+        h('div.wm-chute', h('i'))),
+      h('div.wm-prog', h('div.wm-bar', h('i', { style: { width: `${(100 * builtN) / b.pool.length}%` } })), h('b', `${builtN}/${b.pool.length}`)));
   });
   return h('div.screen.scroll-screen.wall-screen',
     h('div.wrap',
