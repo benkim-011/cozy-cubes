@@ -110,6 +110,7 @@ function openModel(m, { rebuild = false } = {}) {
       setCoins(true);
       build.setRevealing(true);
       fx.confetti();
+      fx.done();
       setTimeout(() => {
         revealSheet(m, earned, {
           onShelf: () => ctx.go('shelf'),

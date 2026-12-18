@@ -178,13 +178,13 @@ export function capsulesScreen(ctx, focus) {
           slot.classList.remove('hit');
           void slot.offsetWidth;
           slot.classList.add('hit');
-          fx.landSnap();
+          fx.coin();
           fx.buzz(8);
         })));
       } else {
         const coin = h('div.m-coin', { html: icons.coin });
         machine.append(coin);
-        fx.landSnap();
+        fx.coin();
         fx.buzz(8);
         await wait(420);
         coin.remove();
@@ -203,7 +203,7 @@ export function capsulesScreen(ctx, focus) {
       turning = true;
       crank.classList.remove('ready');
       crank.classList.add('turn');
-      fx.landSnap();
+      fx.turn();
       if (paidIn === null) {
         // no coins in: it just turns
         await wait(750);
@@ -228,7 +228,7 @@ export function capsulesScreen(ctx, focus) {
       const cap = h('button.m-out', { 'aria-label': 'Open the capsule' }, capsuleEl(color));
       tray.append(cap);
       await wait(380);
-      fx.landSnap();
+      fx.drop();
       fx.buzz(14);
       await wait(260);
       cap.classList.add('ready'); // glows until you choose
@@ -244,7 +244,6 @@ export function capsulesScreen(ctx, focus) {
         if (done) return;
         done = true;
         cap.classList.add('stash');
-        fx.landSnap();
         toast('Saved on your shelf');
         setTimeout(back, 650);
       };

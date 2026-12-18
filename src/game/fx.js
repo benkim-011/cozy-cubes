@@ -1,24 +1,18 @@
-// Small feel effects: the original sounds, haptic ticks and confetti.
-// Sound works exactly like the original 009 build: its only sound files are these three snaps
-// (./sounds/snap-1..3.wav, copied byte for byte by tools/extract-snaps.mjs), decoded into Web Audio
-// buffers (original R8) and played with sound.play(name, {volume = 1, rate = 1}): buffer source ->
-// gain -> speakers. The only event that plays one is a thrown cube landing (original letGo ->
-// pressing.land), which picks one of the three at random with the speed nudged up to 3% either way
-// (original kP: rate = 1 + (rand*2 - 1) * UP, UP = 0.03). The original's "tap" and "fail" sounds
-// have no files, so those moments are silent; this build makes no code-made sounds.
-import snap1 from '../sounds/snap-1.wav?url';
-import snap2 from '../sounds/snap-2.wav?url';
-import snap3 from '../sounds/snap-3.wav?url';
-const SOUND_URLS = { 'snap-1': snap1, 'snap-2': snap2, 'snap-3': snap3 };
-const SNAPS = ['snap-1', 'snap-2', 'snap-3']; // original Xf
-const SNAP_RATE_JITTER = 0.03; // original UP
+// Small feel effects: sounds, haptic ticks and confetti.
+// Ben (2026-12-18): "replace the block sounds with this one sound. with a bit of pitch variation of 5
+// pitches. and add simple sound effects for other things like adding coins turning, simple completion
+// sounds, ui tap sounds. delete/erase sounds"
+// The only sound file is that click (./sounds/click.wav, 5 KB mono). Cubes play it at one of 5 pitches;
+// the handle reuses it slowed down. Everything else is a tiny tone made in code (no files).
+import clickUrl from '../sounds/click.wav?url';
+export const PITCHES = [0.89, 0.94, 1, 1.06, 1.12]; // 5 steps, a semitone apart
 
 let ctx = null;
-let buffers = null; // name -> AudioBuffer
+let click = null; // AudioBuffer
 let muted = false;
 // ?mute=1 turns all audio off for testing: no AudioContext is ever created, nothing can play.
 export const SILENT = new URLSearchParams(location.search).get('mute') === '1';
-export let lastSound = null; // what would have played last (name, rate, volume, time) - for checks in code
+export let lastSound = null; // what would have played last (name, time) - for checks in code
 export const setMuted = (m) => (muted = m);
 export const isMuted = () => muted || SILENT;
 
@@ -29,52 +23,101 @@ function audio() {
     if (!AC) return null;
     ctx = new AC();
   }
+  if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
 
-// original R8.load
-async function load(a) {
-  buffers = {};
-  await Promise.all(Object.entries(SOUND_URLS).map(async ([name, url]) => {
-    try {
-      const r = await fetch(url);
-      buffers[name] = await a.decodeAudioData(await r.arrayBuffer());
-    } catch {
-      console.warn(`sound "${name}" failed to load`);
-    }
-  }));
-}
 export function preloadSounds() {
   const a = audio();
-  if (a && !buffers) load(a);
+  if (!a || click) return;
+  click = true; // loading
+  fetch(clickUrl).then((r) => r.arrayBuffer()).then((b) => a.decodeAudioData(b))
+    .then((buf) => (click = buf), () => { click = null; console.warn('click sound failed to load'); });
+  // any button tap that didn't make its own sound gets a soft tick
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('button') && !(lastSound && performance.now() - lastSound.at < 80)) tap();
+  });
 }
 
-// original R8.play
-export function play(name, { volume = 1, rate = 1 } = {}) {
-  lastSound = { name, rate, volume, at: performance.now() };
+// returns the audio context when a sound may play right now
+function go(name) {
+  lastSound = { name, at: performance.now() };
   if (typeof window !== 'undefined') window.__lastSound = lastSound;
-  if (muted || SILENT) return false;
-  const a = audio();
-  if (!a || !buffers || !buffers[name]) return false;
-  if (a.state === 'suspended') a.resume();
+  return muted || SILENT ? null : audio();
+}
+
+function playClick(a, rate, volume = 1, at = 0) {
+  if (!(click instanceof AudioBuffer)) return;
   const src = a.createBufferSource();
-  src.buffer = buffers[name];
+  src.buffer = click;
   src.playbackRate.value = rate;
   const g = a.createGain();
   g.gain.value = volume;
   src.connect(g).connect(a.destination);
-  src.start();
-  return true;
+  src.start(a.currentTime + at);
 }
 
-// original kP: which snap and how fast
-export function pickSnap(rand = Math.random) {
-  return { name: SNAPS[Math.floor(rand() * SNAPS.length)], rate: 1 + (rand() * 2 - 1) * SNAP_RATE_JITTER };
+// a short tone that slides from one pitch to another and fades out
+function tone(a, freq, { to = freq, at = 0, dur = 0.1, vol = 0.2, type = 'sine' } = {}) {
+  const t = a.currentTime + at;
+  const o = a.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to !== freq) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination);
+  o.start(t);
+  o.stop(t + dur + 0.02);
 }
 
-// The cube-landing snap (original land: () => sound.play(r.name, { rate: r.rate })).
-export function landSnap(pick = pickSnap()) {
-  return play(pick.name, { rate: pick.rate });
+export const pickPitch = (rand = Math.random) => PITCHES[Math.floor(rand() * PITCHES.length)];
+
+// a cube lands (or is painted, or a model is moved on the shelf)
+export function place(rate = pickPitch()) {
+  const a = go('place');
+  if (a) playClick(a, rate);
+}
+// a cube is erased: a little falling "bloop"
+export function erase() {
+  const a = go('erase');
+  if (a) tone(a, 620, { to: 190, dur: 0.13, vol: 0.18 });
+}
+// a coin goes in (or coins come back)
+export function coin(at = 0) {
+  const a = go('coin');
+  if (!a) return;
+  tone(a, 1320, { at, dur: 0.07, vol: 0.12, type: 'triangle' });
+  tone(a, 1980, { at: at + 0.06, dur: 0.16, vol: 0.12, type: 'triangle' });
+}
+// the handle turns: three slow ratchet clicks
+export function turn() {
+  const a = go('turn');
+  if (a) for (let i = 0; i < 3; i++) playClick(a, 0.62, 0.8, i * 0.17);
+}
+// a capsule drops into the tray
+export function drop() {
+  const a = go('drop');
+  if (a) { playClick(a, 0.55); playClick(a, 0.7, 0.5, 0.12); }
+}
+// a capsule pops open
+export function pop() {
+  const a = go('pop');
+  if (a) tone(a, 260, { to: 900, dur: 0.09, vol: 0.22 });
+}
+// something finished: a rising little tune (big = longer, for a whole set)
+export function done(big = false) {
+  const a = go('done');
+  if (!a) return;
+  const notes = big ? [523, 659, 784, 1047, 1319] : [523, 659, 784, 1047];
+  notes.forEach((f, i) => tone(a, f, { at: i * 0.09, dur: i === notes.length - 1 ? 0.45 : 0.16, vol: 0.13, type: 'triangle' }));
+}
+// a plain button tap
+export function tap() {
+  const a = go('tap');
+  if (a) tone(a, 1100, { to: 800, dur: 0.035, vol: 0.08 });
 }
 
 export function buzz(ms = 8) {

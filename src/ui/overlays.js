@@ -49,6 +49,7 @@ export function revealSheet(model, earned, { onShelf, onHome, onNext }) {
     if (earned.setComplete) {
       const s = earned.setComplete;
       fx.confetti(innerWidth / 2, innerHeight * 0.3, 120);
+      fx.done(true);
       o.append(h('div.card.sheet',
         h('div.kicker', 'Set complete!'),
         h('h2', `${s.name} set`),

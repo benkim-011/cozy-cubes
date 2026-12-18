@@ -24,7 +24,8 @@ export function openCapsuleFlow(ctx, capId, back) {
   setTimeout(() => {
     cap.classList.remove('wobble');
     cap.classList.add('open');
-    fx.landSnap();
+    fx.pop();
+    if (!repeat) fx.done();
     fx.buzz(18);
     fx.confetti(innerWidth / 2, innerHeight * 0.42, repeat ? 30 : 80, [color, '#ffffff', color, '#ffd23f']);
   }, 1050);
@@ -57,7 +58,7 @@ export function openCapsuleFlow(ctx, capId, back) {
         h('button.btn-soft', { onClick: close }, 'Decide later'),
         h('button.btn-soft', { onClick: () => {
           const v = eco.recycle(capId);
-          fx.landSnap();
+          fx.coin();
           toast(`Recycled: +${v} coins`);
           close();
         } }, 'Recycle ', coinTag(back5)),

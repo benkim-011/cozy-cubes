@@ -292,7 +292,7 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
     const A = st.shelves[a.s].items, B = st.shelves[b.s].items;
     [A[a.i], B[b.i]] = [B[b.i], A[a.i]];
     save();
-    fx.landSnap();
+    fx.place();
     fx.buzz(8);
   };
 

@@ -727,7 +727,7 @@ export class BuildView {
         const m = this.meshes.get(h.snap.to);
         m.material = this.mat(h.color);
         this.growing.push({ m, t: GROW_MS * 0.8 }); // a quick little pop so the change is noticed
-        fx.landSnap();
+        fx.place();
         this.emit('change');
       }
       this.dropHeld();
@@ -742,7 +742,7 @@ export class BuildView {
           this.meshes.delete(k);
           this.fades.push({ m, t: 0 });
         }
-        fx.landSnap(); // free-build erase is new; it uses the original snap rather than a made-up sound
+        fx.erase();
         if (this.mode === 'free') this.measureFit();
         this.recentre(this.builtKeys());
         if (this.mode === 'puzzle') this.refreshMarkers();
@@ -763,8 +763,8 @@ export class BuildView {
         const tumble = new THREE.Quaternion().setFromEuler(new THREE.Euler(THROW_TUMBLE, (Math.random() - 0.5) * THROW_TUMBLE, (Math.random() - 0.5) * THROW_TUMBLE));
         m.position.copy(this.root.worldToLocal(from.clone()));
         m.quaternion.copy(tumble);
-        const snd = fx.pickSnap(); // original r = kP(), picked at throw time
-        this.pressing.push({ m, home, from, tumble, t: 0, land: () => { fx.landSnap(snd); fx.buzz(10); } });
+        const pitch = fx.pickPitch(); // picked at throw time, played when it lands
+        this.pressing.push({ m, home, from, tumble, t: 0, land: () => { fx.place(pitch); fx.buzz(10); } });
         for (const k of res.hidden) {
           const g = this.addCube(k);
           g.scale.setScalar(0.01);

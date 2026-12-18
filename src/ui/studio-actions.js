@@ -19,6 +19,7 @@ export function studioActions({ ctx, build, show }) {
         onDone: () => {
           build.setRevealing(true);
           fx.confetti();
+          fx.done();
           const o = h('div.overlay.clear', h('div.card.sheet',
             h('div.kicker', 'Test build finished'),
             h('h2', m.name),
