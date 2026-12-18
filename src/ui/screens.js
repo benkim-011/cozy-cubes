@@ -3,7 +3,7 @@
 import { h, iconBtn, toast } from './dom.js';
 import { icons } from './icons.js';
 import { coinPill, dustPill, topBar, coinTag, dustTag, modelCard, swatches, capsuleArt } from './common.js';
-import { confirmSheet, renameSheet } from './overlays.js';
+import { confirmSheet, renameSheet, choiceSheet } from './overlays.js';
 import { capsuleEl } from './capsule3d.js';
 import { openCapsuleFlow } from './capsule-open.js';
 import * as eco from '../meta/economy.js';
@@ -15,6 +15,7 @@ import { PLAY } from '../game/look.js';
 
 // ---------- Home ----------
 export function homeScreen(ctx) {
+  if (PLAY) return lobbyScreen(ctx);
   const st = load();
   eco.ensureStarter(); // a design may have just been approved in the Studio
   const next = eco.nextModel();
@@ -94,6 +95,73 @@ export function homeScreen(ctx) {
 const navCard = (icon, title, sub, onClick) =>
   h('button.card.nav-card', { onClick }, h('span.nav-ico', { html: icon }), h('div.nav-title', title), h('div.nav-sub', sub));
 
+// ---------- Lobby (the playable version's home) ----------
+// Ben: "the main screen is uninspiring. I want the main lobby to show the shelf. unopened capsules should be
+// on top. make the layout look more like the lobby of casual games these days."
+// Top bar (logo, collection progress like a player level, coins, sound), a tray of capsules waiting to be
+// opened, your shelf in a wooden cabinet as the centrepiece, and a bottom bar with a big round Build button.
+function lobbyScreen(ctx) {
+  const st = load();
+  eco.ensureStarter();
+  const next = eco.nextModel();
+  const live = liveModels();
+  const builtN = live.filter((m) => eco.hasBuilt(m.id)).length;
+  const sound = iconBtn(st.muted ? icons.mute : icons.sound, 'Sound', () => {
+    st.muted = !st.muted;
+    fx.setMuted(st.muted);
+    save();
+    sound.innerHTML = st.muted ? icons.mute : icons.sound;
+  });
+  const leave = (fn) => () => { arranging = false; fn(); };
+
+  const head = h('div.lobby-head',
+    h('div.lobby-brand',
+      h('div.logo', 'Cozy ', h('span', 'Cubes')),
+      h('div.lobby-level', { title: 'Models built' },
+        h('span.lv-star', { html: icons.star }),
+        h('div.lv-bar', h('i', { style: { width: `${(100 * builtN) / Math.max(1, live.length)}%` } })),
+        h('b', `${builtN}/${live.length}`))),
+    h('div.top-right', coinPill(), sound));
+
+  // capsules waiting to be opened, sitting in cups on a tray
+  const caps = eco.unopened().map((c) => ({ c, m: live.find((m) => m.id === c.modelId) })).filter((x) => x.m);
+  const daily = eco.dailyReady() && eco.dailyMachine();
+  const tray = h('div.lobby-tray',
+    h('div.tray-head',
+      h('b', caps.length ? 'Capsules to open' : 'Capsules'),
+      caps.length > 0 && h('span.tray-count', `${caps.length}`)),
+    h('div.tray-row',
+      caps.map(({ c, m }, k) => h('button.tray-cap', { 'aria-label': 'Open capsule', style: { '--k': k }, onClick: () => openCapsuleFlow(ctx, c.id, () => ctx.go('home')) },
+        capsuleEl(eco.capsuleColor(m).c), h('i.tray-cup'))),
+      h(`button.tray-get${daily ? '.free' : ''}`, { onClick: leave(() => ctx.go('capsules', daily ? daily.id : undefined)) },
+        h('span.ico', { html: daily ? icons.gift : icons.plus }),
+        h('span', daily ? 'Free!' : caps.length ? 'More' : 'Get one'))));
+
+  const cabinet = h('div.lobby-cabinet', shelvesBody(ctx, { caps: false, back: () => ctx.go('home') }));
+
+  // the big round Build button: carries on the current model (the ring shows how far you are)
+  const placed = next ? (st.progress[next.id] || []).length + 1 : 0;
+  const play = h('button.lobby-play', {
+    style: { '--p': `${next ? Math.round((360 * placed) / next.pieces) : 0}deg` },
+    onClick: leave(() => (next ? ctx.openModel(next) : caps.length ? openCapsuleFlow(ctx, caps[0].c.id, () => ctx.go('home')) : ctx.go('capsules'))),
+  },
+    h(`span.ico${next ? '.filled' : ''}`, { html: next ? icons.play : icons.capsule }),
+    h('b', next ? (placed > 1 ? 'Continue' : 'Build') : caps.length ? 'Open' : 'Capsules'));
+  const navBtn = (icon, label, onClick) => h('button.lobby-nav-btn', { onClick: leave(onClick) }, h('span.ico', { html: icon }), h('span', label));
+  const options = () => choiceSheet('Options', 'Cozy Cubes test build.', [
+    { label: 'Reset progress', onClick: () => confirmSheet('Start over?', 'This clears all coins, models and builds on this device.', 'Start over', () => { reset(); eco.ensureStarter(); ctx.go('home'); }) },
+    { label: 'Close', main: true },
+  ]);
+  const nav = h('nav.lobby-nav',
+    navBtn(icons.capsule, 'Capsules', () => ctx.go('capsules')),
+    navBtn(icons.shelf, 'Collection', () => ctx.go('shelf', 'collection')),
+    h('div.lobby-nav-mid', play, next && h('div.lobby-next', eco.hasBuilt(next.id) ? next.name : next.secretName)),
+    navBtn(icons.build, 'Free build', () => ctx.go('free')),
+    navBtn(icons.gear, 'Options', options));
+
+  return h('div.screen.scroll-screen.lobby', h('div.wrap', head, tray, cabinet), nav);
+}
+
 // ---------- Capsules ----------
 // The capsule machines live in capsule-machine.js.
 export { capsulesScreen } from './capsule-machine.js';
@@ -135,7 +203,10 @@ export function syncShelves() {
   };
   for (const m of models) if (!seen.has(m.id)) place(m.id, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
   for (const p of st.projects) if (p.onShelf && !seen.has(`p:${p.id}`)) place(`p:${p.id}`, 'builds', 'My builds');
-  if (!st.shelves.length) st.shelves.push(newShelf('My shelf'));
+  // the starting shelf (made while there was nothing to show) goes once real shelves exist and it's empty
+  const isStarter = (q) => q.tag === 'default' || (q.tag === '' && q.name === 'My shelf');
+  if (st.shelves.length > 1) st.shelves = st.shelves.filter((q) => !(isStarter(q) && q.items.every((x) => !x)));
+  if (!st.shelves.length) st.shelves.push(newShelf('My shelf', 'default'));
   save();
   return st.shelves;
 }
@@ -165,18 +236,18 @@ function collectionBody(ctx) {
   });
 }
 
-function shelvesBody(ctx) {
+function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') } = {}) {
   const st = load();
   const box = h('div.shelves-box');
   let picked = null; // { s, i } while moving a model by tapping
 
   // capsules bought but not opened yet (Ben: "Capsules can go to the shelf and opened when ready to build.")
   const caps = eco.unopened().map((c) => ({ c, m: liveModels().find((m) => m.id === c.modelId) })).filter((x) => x.m);
-  const capsRow = caps.length > 0 && h('div.shelf-series.capsules-waiting',
+  const capsRow = showCaps && caps.length > 0 && h('div.shelf-series.capsules-waiting',
     h('div.section-title', h('span', 'Capsules to open', h('span.count', ` ${caps.length}`))),
     shelfRows(caps.map(({ c, m }) => {
       const q = eco.machineOf(m.id);
-      return h('button.shelf-slot.capsule-slot', { onClick: () => openCapsuleFlow(ctx, c.id, () => ctx.go('shelf')), title: 'Open' },
+      return h('button.shelf-slot.capsule-slot', { onClick: () => openCapsuleFlow(ctx, c.id, back), title: 'Open' },
         h('div.stand', capsuleEl(eco.capsuleColor(m).c)),
         h('div.tag', h('b', 'Open'), h('span', q ? q.series.name : '')));
     }), PER_SHELF));
