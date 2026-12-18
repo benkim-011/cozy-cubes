@@ -59,32 +59,47 @@ function flyCoin(fromEl, toEl, delay, onLeave) {
 // Ben: "i plan to have many capsule machines. so i want to see many machines like a wall that i scroll down
 // through. when i click on the machine i want, then it shows [the machine]. ... in the machine wall view, all
 // i want to see is the category, price, and progress." No focus = the wall; a machine id = that machine.
+// One machine look for the wall and the machine view (Ben: "I like the look of this machine more than the one
+// in the wall. make the top of this machine more rectangular so it fits nicely in the wall and make the look
+// the same in this menu as well."): name sign, a glass case of capsules, a coloured body with the coin slot,
+// the handle and the chute.
+function buildMachine(b, onHandle) {
+  const si = SERIES.indexOf(b.series);
+  const [bodyA, bodyB] = BODY_COLORS[si % BODY_COLORS.length];
+  const colors = eco.machineColors(b.id);
+  const pc = b.pool.map((m) => colors.get(m.id).c);
+  const dome = h('div.m-dome');
+  const count = Math.min(20, 8 + b.pool.length * 4);
+  for (let i = 0; i < count; i++) {
+    const row = Math.floor(i / 5), col = i % 5;
+    const x = 13 + col * 18.5 + (row % 2 ? 6 : 0) + (rnd(i, 3) - 0.5) * 4;
+    const y = 84 - row * 16 + (rnd(i, 5) - 0.5) * 5;
+    dome.append(h('img.m-ball', { src: capsuleSrc(pc[Math.floor(rnd(i, si * 7 + 3) * pc.length)]), alt: '', draggable: 'false',
+      style: { left: `${x}%`, top: `${y}%`, transform: `rotate(${Math.round(rnd(i, 9) * 360)}deg)`, '--d': `${Math.round(rnd(i, 11) * 120)}ms` } }));
+  }
+  const crank = onHandle ? h('button.m-crank', { 'aria-label': 'Turn the handle', onClick: onHandle }, h('i')) : h('div.m-crank', h('i'));
+  const tray = h('div.m-tray');
+  const machine = h('div.machine', { style: { '--body-a': bodyA, '--body-b': bodyB } },
+    h('div.m-sign', h('b', b.series.name)),
+    h('div.m-dome-wrap', dome, h('div.m-shine')),
+    h('div.m-body', h('div.m-slot', h('i')), crank, h('div.m-chute', tray)),
+    h('div.m-feet'));
+  return { machine, dome, crank, tray };
+}
+
 function wallScreen(ctx) {
   const bins = eco.machines();
   const daily = eco.dailyReady() ? eco.dailyMachine() : null;
   const tiles = bins.map((b) => {
-    const si = SERIES.indexOf(b.series);
-    const [bodyA, bodyB] = BODY_COLORS[si % BODY_COLORS.length];
-    const colors = eco.machineColors(b.id);
-    const pc = b.pool.map((m) => colors.get(m.id).c);
     const builtN = b.pool.filter((m) => eco.hasBuilt(m.id)).length;
     const free = daily && daily.id === b.id;
-    // Ben: "i want to see the whole machine like this. a faint glow would be nice too." A whole gacha unit:
-    // name sign, a window full of capsules, a front panel with the price and the dial, and the chute.
-    const balls = Array.from({ length: 12 }, (_, i) => {
-      const row = Math.floor(i / 4), col = i % 4;
-      return h('img.wm-ball', { src: capsuleSrc(pc[Math.floor(rnd(i, si * 7 + 3) * pc.length)]), alt: '', draggable: 'false',
-        style: { left: `${14 + col * 24 + (rnd(i, 4) - 0.5) * 6}%`, top: `${80 - row * 26}%`, transform: `rotate(${Math.round(rnd(i, 9) * 360)}deg)` } });
-    });
-    return h('button.wall-machine', { style: { '--body-a': bodyA, '--body-b': bodyB }, onClick: () => ctx.go('capsules', b.id), 'aria-label': `${b.series.name} machine` },
-      h('div.wm-unit',
-        h('div.wm-sign', b.series.name),
-        h('div.wm-window', balls, h('i.wm-shine')),
-        h('div.wm-panel',
-          free ? h('span.wm-free', h('span.ico', { html: icons.gift }), 'Free') : coinTag(b.price),
-          h('i.wm-dial', h('i'))),
-        h('div.wm-chute', h('i'))),
-      h('div.wm-prog', h('div.wm-bar', h('i', { style: { width: `${(100 * builtN) / b.pool.length}%` } })), h('b', `${builtN}/${b.pool.length}`)));
+    const { machine } = buildMachine(b);
+    return h('button.wall-machine', { style: { '--body-a': machine.style.getPropertyValue('--body-a') }, onClick: () => ctx.go('capsules', b.id), 'aria-label': `${b.series.name} machine` },
+      h('div.wm-scale', machine),
+      h('div.wm-prog',
+        free ? h('span.wm-free', h('span.ico', { html: icons.gift }), 'Free') : coinTag(b.price),
+        h('div.wm-bar', h('i', { style: { width: `${(100 * builtN) / b.pool.length}%` } })),
+        h('b', `${builtN}/${b.pool.length}`)));
   });
   return h('div.screen.scroll-screen.wall-screen',
     h('div.wrap',
@@ -105,37 +120,13 @@ export function capsulesScreen(ctx, focus) {
 
   function machineSlide(b, index) {
     const { series, pool, price, id } = b;
-    const si = SERIES.indexOf(series);
     const free = daily && daily.id === id;
-    const [bodyA, bodyB] = BODY_COLORS[si % BODY_COLORS.length];
     const colors = eco.machineColors(id);
-    const poolColors = pool.map((m) => colors.get(m.id).c);
     const back = () => ctx.go('capsules', id);
 
-    // glass dome: a pile of capsules in this machine's model colours
-    const dome = h('div.m-dome');
-    const count = Math.min(20, 8 + pool.length * 4);
-    for (let i = 0; i < count; i++) {
-      const c = poolColors[Math.floor(rnd(i, si * 7 + index * 3) * poolColors.length)];
-      const row = Math.floor(i / 5), col = i % 5;
-      const x = 14 + col * 17 + (row % 2 ? 8 : 0) + (rnd(i, 3) - 0.5) * 6;
-      const y = 84 - row * 14 + (rnd(i, 5) - 0.5) * 5;
-      dome.append(h('img.m-ball', { src: capsuleSrc(c), alt: '', draggable: 'false', style: { left: `${x}%`, top: `${y}%`, transform: `rotate(${Math.round(rnd(i, 9) * 360)}deg)`, '--d': `${Math.round(rnd(i, 11) * 120)}ms` } }));
-    }
-
-    // the crank works too: turn it to buy (same as the price button)
     // the handle: turn it once your coins are in (Ben: "have the turn thing glow for the user to click. the user
     // can click it before putting the coins in, but it just turns and does nothing")
-    const crank = h('button.m-crank', { 'aria-label': 'Turn the handle', onClick: () => turn() }, h('i'));
-    const tray = h('div.m-tray');
-    const machine = h('div.machine', { style: { '--body-a': bodyA, '--body-b': bodyB } },
-      h('div.m-sign', h('b', series.name)),
-      h('div.m-dome-wrap', dome, h('div.m-shine')),
-      h('div.m-body',
-        h('div.m-slot', h('i')),
-        crank,
-        h('div.m-chute', tray)),
-      h('div.m-feet'));
+    const { machine, dome, crank, tray } = buildMachine(b, () => turn());
 
     // the label: every model this machine holds, with its capsule colour
     const builtN = pool.filter((m) => eco.hasBuilt(m.id)).length;
