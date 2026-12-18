@@ -78,11 +78,20 @@ function buildMachine(b, onHandle) {
     dome.append(h('img.m-ball', { src: capsuleSrc(pc[Math.floor(rnd(i, si * 7 + 3) * pc.length)]), alt: '', draggable: 'false',
       style: { left: `${x}%`, top: `${y}%`, transform: `rotate(${Math.round(rnd(i, 9) * 360)}deg)`, '--d': `${Math.round(rnd(i, 11) * 120)}ms` } }));
   }
+  // Ben: "put the label on the clear window here like how capsule machines normally have it? and it can fill
+  // up one by one as you complete it": the lineup card on the glass, a shadow for each model until it's built.
+  // Up to two rows (10 models).
+  const shown = b.pool.slice(0, 10);
+  const card = h('div.m-card', { style: { '--cols': shown.length <= 4 ? shown.length : Math.ceil(shown.length / 2) } },
+    shown.map((m) => {
+      const built = eco.hasBuilt(m.id);
+      return h('img', { src: thumb(m.cubes, m.id), alt: built ? m.name : 'Secret model', class: built ? '' : 'shadow', draggable: 'false' });
+    }));
   const crank = onHandle ? h('button.m-crank', { 'aria-label': 'Turn the handle', onClick: onHandle }, h('i')) : h('div.m-crank', h('i'));
   const tray = h('div.m-tray');
   const machine = h('div.machine', { style: { '--body-a': bodyA, '--body-b': bodyB } },
     h('div.m-sign', h('b', b.series.name)),
-    h('div.m-dome-wrap', dome, h('div.m-shine')),
+    h('div.m-dome-wrap', dome, card, h('div.m-shine')),
     h('div.m-body', h('div.m-slot', h('i')), crank, h('div.m-chute', tray)),
     h('div.m-feet'));
   return { machine, dome, crank, tray };
@@ -92,15 +101,11 @@ function wallScreen(ctx) {
   const bins = eco.machines();
   const daily = eco.dailyReady() ? eco.dailyMachine() : null;
   const tiles = bins.map((b) => {
-    const builtN = b.pool.filter((m) => eco.hasBuilt(m.id)).length;
     const free = daily && daily.id === b.id;
     const { machine } = buildMachine(b);
     return h('button.wall-machine', { style: { '--body-a': machine.style.getPropertyValue('--body-a') }, onClick: () => ctx.go('capsules', b.id), 'aria-label': `${b.series.name} machine` },
       h('div.wm-scale', machine),
-      h('div.wm-prog',
-        free ? h('span.wm-free', h('span.ico', { html: icons.gift }), 'Free') : coinTag(b.price),
-        h('div.wm-bar', h('i', { style: { width: `${(100 * builtN) / b.pool.length}%` } })),
-        h('b', `${builtN}/${b.pool.length}`)));
+      h('div.wm-prog', free ? h('span.wm-free', h('span.ico', { html: icons.gift }), 'Free') : coinTag(b.price)));
   });
   // the machines fill their column at any screen width (the machine is drawn 240px wide)
   const wall = h('div.machine-wall', tiles);
