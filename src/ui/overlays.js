@@ -1,6 +1,5 @@
 // Pop-up sheets: capsule opening, the reveal, confirm and rename.
 import { h } from './dom.js';
-import { icons } from './icons.js';
 import { coinTag, swatches } from './common.js';
 import * as fx from '../game/fx.js';
 

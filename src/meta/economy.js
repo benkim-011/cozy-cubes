@@ -1,14 +1,9 @@
-// Coins, capsules, dust and sets. Soft currency only: nothing here ever uses real money.
+// Coins, capsules and sets. Soft currency only: nothing here ever uses real money.
 import { allModels, liveModels, getModel, getSeries, SERIES, allSeries, SIZES, STARTER_COLORS } from '../models/catalog.js';
 import { load, save, today } from './save.js';
 import { CAPSULE_PALETTE } from '../ui/capsule3d.js';
 
 // Starting numbers from the spec; easy to tune here.
-export const CAPSULES = {
-  S: { name: 'Small', price: 100 },
-  M: { name: 'Medium', price: 300 },
-  L: { name: 'Large', price: 800 },
-};
 // Ben: "470 coins is too many and doesnt work with the concept of a gacha machine. it should only be a few
 // coins. just start with 1 to 3 coins for now. maybe later we can go up to 10 coins." Coins are few and
 // precious, like real coins in a gacha machine:
@@ -20,8 +15,6 @@ export const PIECES_PER_COIN = 150;
 export const MAX_PRICE = 3;
 export const EARN_PER_COIN = 100;
 export const completionBonus = (pieces) => Math.max(1, Math.ceil(pieces / EARN_PER_COIN));
-export const DUST_FOR_DUPLICATE = { S: 25, M: 75, L: 200 };
-export const DUST_TO_MAKE = { S: 75, M: 225, L: 600 }; // three duplicates of the same size
 export const SET_BONUS = 5;
 // Ben: "You can choose to build repeats which will still give coins, or discard which will give you less
 // coins back (still thinking on this system)". Recycling a repeat gives back this share of the bin price.
@@ -88,7 +81,6 @@ export function machineColors(id) {
 export const capsuleColor = (m) => (machineOf(m.id) && machineColors(machineOf(m.id).id).get(m.id)) || CAPSULE_PALETTE[0];
 
 export const coins = () => s().coins;
-export const dust = () => s().dust;
 export const owns = (id) => !!s().owned[id];
 export const hasBuilt = (id) => !!s().built[id];
 export const copiesOf = (id) => s().copies[id] || 0;
@@ -165,18 +157,6 @@ export function recycle(capId) {
   s().coins += v;
   save();
   return v;
-}
-
-// Spend dust to get a model you don't have yet.
-export function makeWithDust(modelId) {
-  const st = s();
-  const m = getModel(modelId);
-  const cost = DUST_TO_MAKE[m.size];
-  if (!m.approved || st.owned[modelId] || st.dust < cost) return false;
-  st.dust -= cost;
-  st.owned[modelId] = true;
-  save();
-  return true;
 }
 
 // Called when a model is finished. A copy from a capsule pays the finish bonus (first build or repeat);

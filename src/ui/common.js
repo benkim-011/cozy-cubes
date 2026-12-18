@@ -6,14 +6,12 @@ import { thumb } from '../game/thumbs.js';
 import { hexCss } from '../colors.js';
 
 export const coinPill = (n = eco.coins()) => h('div.pill', { title: 'Coins' }, h('span.ico.coin-ico', { html: icons.coin }), h('span.num', n.toLocaleString()));
-export const dustPill = (n = eco.dust()) => h('div.pill', { title: 'Dust' }, h('span.ico.dust-ico', { html: icons.dust }), h('span.num', n.toLocaleString()));
 
 export function topBar(title, onBack, ...right) {
   return h('div.top-bar', iconBtn(icons.back, 'Back', onBack), h('div.top-title', title), h('div.top-right', ...right));
 }
 
 export const coinTag = (n) => h('span.tag', h('span.ico.coin-ico', { html: icons.coin }), n.toLocaleString());
-export const dustTag = (n) => h('span.tag', h('span.ico.dust-ico', { html: icons.dust }), n.toLocaleString());
 
 // A model card in its three states: built (picture + real name), owned (secret name), not owned ("?").
 export function modelCard(m, onClick) {

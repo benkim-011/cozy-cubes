@@ -1,8 +1,8 @@
 // The menu screens: home, capsules, shelf and the free-build list.
 // Each returns a fresh element; main.js swaps them in and out.
-import { h, iconBtn, toast } from './dom.js';
+import { h, iconBtn } from './dom.js';
 import { icons } from './icons.js';
-import { coinPill, dustPill, topBar, coinTag, dustTag, modelCard, swatches, capsuleArt } from './common.js';
+import { coinPill, topBar, modelCard, swatches, capsuleArt } from './common.js';
 import { confirmSheet, renameSheet, choiceSheet } from './overlays.js';
 import { capsuleEl } from './capsule3d.js';
 import { openCapsuleFlow } from './capsule-open.js';
@@ -72,7 +72,7 @@ export function homeScreen(ctx) {
 
   return h('div.screen.scroll-screen',
     h('div.wrap',
-      h('div.home-head', h('div.logo', 'Cozy ', h('span', 'Cubes')), h('div.top-right', coinPill(), !PLAY && dustPill(), sound)),
+      h('div.home-head', h('div.logo', 'Cozy ', h('span', 'Cubes')), h('div.top-right', coinPill(), sound)),
       h('div.sub', 'Rebuild secret models, cube by cube.'),
       daily,
       waiting,
