@@ -29,6 +29,17 @@ const state = save.load();
 fx.setMuted(state.muted);
 fx.preloadSounds(); // original j8: R8(sounds).load() at startup
 eco.ensureStarter();
+// Testing (Ben: "give me 1000 coins to test"): open the game with ?coins=1000 to add coins in this browser.
+// The number is removed from the address straight away, so refreshing doesn't add them again.
+{
+  const q = new URLSearchParams(location.search);
+  const add = parseInt(q.get('coins'), 10);
+  if (add > 0) {
+    eco.addCoins(Math.min(add, 100000));
+    q.delete('coins');
+    history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : '') + location.hash);
+  }
+}
 let current = null;
 
 function show(el) {
