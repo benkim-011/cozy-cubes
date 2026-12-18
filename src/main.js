@@ -16,6 +16,7 @@ import { icons } from './ui/icons.js';
 import * as save from './meta/save.js';
 import * as eco from './meta/economy.js';
 import * as fx from './game/fx.js';
+import * as coach from './ui/coach.js';
 
 // Rounded friendly font (Nunito, open licence), embedded in the file: Latin letters only, to keep it small.
 const font = new FontFace('Nunito Variable', `url(${fontUrl})`, { weight: '200 1000' });
@@ -107,6 +108,7 @@ function openModel(m, { rebuild = false } = {}) {
     },
     onDone: () => {
       const earned = eco.finishModel(m.id);
+      coach.finishBuild();
       earned.setBonus = eco.SET_BONUS;
       setCoins(true);
       build.setRevealing(true);

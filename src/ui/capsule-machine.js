@@ -18,6 +18,7 @@ import * as eco from '../meta/economy.js';
 import { SERIES } from '../models/catalog.js';
 import { thumb } from '../game/thumbs.js';
 import * as fx from '../game/fx.js';
+import * as coach from './coach.js';
 
 // Machine body colours, one per category in order.
 const BODY_COLORS = [['#ff6f91', '#e84d73'], ['#4aa3ff', '#2f86e0'], ['#ffb020', '#ec9600'], ['#40b86a', '#2c9a52'], ['#9b7bff', '#7c59ee'], ['#ff8a4c', '#ec6c2a']];
@@ -105,6 +106,9 @@ function wallScreen(ctx) {
   const wall = h('div.machine-wall', tiles);
   const fit = () => tiles[0] && wall.style.setProperty('--z', Math.min(1.15, tiles[0].clientWidth / 240).toFixed(3));
   new ResizeObserver(fit).observe(wall);
+  coach.next('capsules');
+  const pick = bins.findIndex((b) => b.id === (daily || eco.machineOf(eco.STARTER_MODEL))?.id);
+  setTimeout(() => coach.show('machine', tiles[Math.max(0, pick)], 'Pick a machine to look inside'), 350);
   return h('div.screen.scroll-screen.wall-screen',
     h('div.wrap',
       topBar('Capsules', () => ctx.go('home'), coinPill()),
@@ -160,6 +164,7 @@ export function capsulesScreen(ctx, focus) {
     async function insert(isFree) {
       if (busy || paidIn !== null) return;
       if (!isFree && !eco.canAfford(id)) return;
+      coach.next('coins');
       busy = true;
       strip.classList.add('locked');
       buy.disabled = true;
@@ -192,6 +197,7 @@ export function capsulesScreen(ctx, focus) {
       paidIn = isFree;
       busy = false;
       crank.classList.add('ready'); // glows: turn me. Ben: the price button just stays greyed out; you turn the handle
+      coach.show('handle', crank, 'Now turn the handle!');
     }
 
     async function turn() {
@@ -207,6 +213,7 @@ export function capsulesScreen(ctx, focus) {
         turning = false;
         return;
       }
+      coach.next('handle');
       const got = eco.buyCapsule(id, paidIn);
       if (!got) { crank.classList.remove('turn'); turning = false; return back(); }
       busy = true;
@@ -233,20 +240,22 @@ export function capsulesScreen(ctx, focus) {
       const open = () => {
         if (done) return;
         done = true;
+        coach.next('openNew');
         cap.classList.add('lift');
         setTimeout(() => openCapsuleFlow(ctx, got.id, back), 200);
       };
       const keep = () => {
         if (done) return;
         done = true;
+        coach.next('openNew');
         cap.classList.add('stash');
         toast('Saved on your shelf');
         setTimeout(back, 650);
       };
       cap.addEventListener('click', open);
-      buy.replaceWith(h('div.m-actions',
-        h('button.btn-soft', { onClick: keep }, 'Later'),
-        h('button.btn-main', { onClick: open }, 'Open')));
+      const openBtn = h('button.btn-main', { onClick: open }, 'Open');
+      buy.replaceWith(h('div.m-actions', h('button.btn-soft', { onClick: keep }, 'Later'), openBtn));
+      coach.show('openNew', openBtn, 'Open it now, or keep it for Later');
     }
 
     return h('div.machine-slide', { 'data-series': series.id, 'data-index': index }, machine, buy, label);
@@ -332,6 +341,8 @@ export function capsulesScreen(ctx, focus) {
     const s = slides[Math.max(0, start)];
     if (s) strip.scrollLeft = s.offsetLeft - (strip.clientWidth - s.offsetWidth) / 2;
     markDots();
+    coach.next('machine');
+    setTimeout(() => s && coach.show('coins', s.querySelector('.m-buy'), 'Tap to put your coins in'), 400);
   });
   return screen;
 }

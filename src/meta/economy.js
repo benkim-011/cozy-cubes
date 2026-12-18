@@ -30,14 +30,14 @@ const s = () => load();
 
 // The free first model. Only approved designs reach players (Design Studio): if the duck isn't
 // approved, the first approved Small model is given instead; with none approved, nothing yet.
+// A new player starts with one capsule holding the Duckling (the tutorial model) waiting in the tray.
 export function ensureStarter() {
   const st = s();
   const live = liveModels();
-  if (live.some((m) => st.owned[m.id])) return;
+  if (live.some((m) => st.owned[m.id]) || st.capsules.length) return;
   const pick = live.find((m) => m.id === STARTER_MODEL) || live.find((m) => m.size === 'S') || live[0];
   if (pick) {
-    st.owned[pick.id] = true;
-    st.copies[pick.id] = 1;
+    st.capsules.push({ id: 'starter', modelId: pick.id, machine: machineOf(pick.id)?.id || pick.series });
     save();
   }
 }

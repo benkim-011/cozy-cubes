@@ -10,6 +10,7 @@ import * as eco from '../meta/economy.js';
 import { SIZES } from '../models/catalog.js';
 import { thumb } from '../game/thumbs.js';
 import * as fx from '../game/fx.js';
+import * as coach from './coach.js';
 
 export function openCapsuleFlow(ctx, capId, back) {
   const res = eco.openStored(capId);
@@ -37,14 +38,14 @@ export function openCapsuleFlow(ctx, capId, back) {
       : h('div.reveal-capsule', h('div.q.owned-q', { html: icons.cube }));
     const close = () => { o.remove(); back(); };
     if (!repeat) {
+      const buildNow = h('button.btn-main', { onClick: () => { coach.next('build'); o.remove(); ctx.openModel(m); } }, 'Build now');
       o.append(h('div.card.sheet',
         h('div.kicker', 'New secret model!'),
         pic,
         h('h2', m.secretName),
         h('p', `${m.pieces} pieces · ${SIZES[m.size].name}. Build it to find out what it is.`),
-        h('div.row',
-          h('button.btn-soft', { onClick: close }, 'Later'),
-          h('button.btn-main', { onClick: () => { o.remove(); ctx.openModel(m); } }, 'Build now'))));
+        h('div.row', h('button.btn-soft', { onClick: close }, 'Later'), buildNow)));
+      setTimeout(() => coach.show('build', buildNow, "Let's build it!"), 400);
       return;
     }
     const earn = eco.completionBonus(m);

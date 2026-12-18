@@ -11,6 +11,7 @@ import { load, save, reset } from '../meta/save.js';
 import { allModels, liveModels, SERIES, SIZES } from '../models/catalog.js';
 import { thumb, cubesHash, drawnFrom } from '../game/thumbs.js';
 import * as fx from '../game/fx.js';
+import * as coach from './coach.js';
 import { PuzzleBoard } from '../game/board.js';
 import { PLAY } from '../game/look.js';
 
@@ -126,7 +127,7 @@ function lobbyScreen(ctx) {
       h('b', caps.length ? 'Capsules to open' : 'Capsules'),
       caps.length > 0 && h('span.tray-count', `${caps.length}`)),
     h('div.tray-row',
-      caps.map(({ c, m }, k) => h('button.tray-cap', { 'aria-label': 'Open capsule', style: { '--k': k }, onClick: () => openCapsuleFlow(ctx, c.id, () => ctx.go('home')) },
+      caps.map(({ c, m }, k) => h('button.tray-cap', { 'aria-label': 'Open capsule', style: { '--k': k }, onClick: () => { coach.next('open'); openCapsuleFlow(ctx, c.id, () => ctx.go('home')); } },
         capsuleEl(eco.capsuleColor(m).c), h('i.tray-cup'))),
       h(`button.tray-get${daily ? '.free' : ''}`, { onClick: leave(() => ctx.go('capsules', daily ? daily.id : undefined)) },
         h('span.ico', { html: daily ? icons.gift : icons.plus }),
@@ -148,6 +149,7 @@ function lobbyScreen(ctx) {
     // Ben: "the build button still takes me to capsules": with no model waiting it opens your next capsule,
     // else says there's nothing to build and offers Free build or a capsule.
     onClick: leave(() => {
+      coach.next('build');
       if (next) return ctx.openModel(next);
       if (caps.length) return openCapsuleFlow(ctx, caps[0].c.id, () => ctx.go('home'));
       choiceSheet('Nothing to build yet', 'Every model you have is built. Get a capsule for a new one, or make anything you like in Free build.', [
@@ -169,6 +171,15 @@ function lobbyScreen(ctx) {
     navBtn(icons.build, 'Free build', () => ctx.go('free')),
   );
 
+  // first-time tutorial: point at the next thing to tap
+  setTimeout(() => {
+    const step = coach.current();
+    const cap = tray.querySelector('.tray-cap');
+    if (step === 'open') return cap ? coach.show(step, cap, 'Your first capsule! Tap it to open') : coach.next(step);
+    if (step === 'build') return coach.show(step, buildBtn, 'Tap Build to make your model');
+    if (['color', 'place', 'turn', 'finish'].includes(step)) return coach.show(step, buildBtn, 'Carry on building your Duckling');
+    if (step) coach.show(step, play, 'Spend your coins on a new capsule');
+  }, 350);
   return h('div.screen.scroll-screen.lobby', h('div.wrap', head, tray, cabinet), nav);
 }
 

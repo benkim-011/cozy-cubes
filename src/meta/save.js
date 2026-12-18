@@ -13,13 +13,17 @@ const fresh = () => ({
   projects: [], // free-build projects
   muted: false,
   coinScale: 2, // 2 = few coins per capsule (Ben, 2026-12-18)
+  tut: 0, // first-time tutorial step (ui/coach.js)
 });
 
 let data = null;
 export function load() {
   if (data) return data;
   try {
-    data = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+    data = { ...fresh(), ...saved };
+    // older saves that already have models skip the tutorial
+    if (saved.tut === undefined && Object.keys(saved.owned || {}).length) data.tut = 99;
     // older saves: coins from the old scale (hundreds per model) become the new few-coins scale
     if (!data.coinScale) {
       data.coins = Math.ceil((data.coins || 0) / 150);

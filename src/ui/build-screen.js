@@ -7,6 +7,7 @@ import { PuzzleBoard, FreeBoard } from '../game/board.js';
 import { PaletteScroller } from './palette-scroll.js';
 import { STYLE } from '../game/look.js';
 import * as fx from '../game/fx.js';
+import * as coach from './coach.js';
 
 const UNDO_STEPS = 200; // how many steps back Undo can go
 
@@ -54,6 +55,7 @@ export class BuildScreen {
     this.view.start();
   }
   unmount() {
+    coach.hide();
     this.paletteBg.remove();
     this.root.remove();
     this.view.canvas.classList.remove('on');
@@ -111,6 +113,13 @@ export class BuildScreen {
     this.select(null); // like the original, no colour is picked at the start
     this.refresh();
     this.say(savedKeys.length ? 'Welcome back: carry on building' : 'Tap a colour, then tap matching squares', 2600);
+    coach.next('build');
+    const first = [...this.slots.values()][0];
+    setTimeout(() => {
+      if (coach.is('color') && first) coach.show('color', first.el, 'Pick a colour');
+      else if (coach.is('place')) coach.show('place', null, 'Now tap a square of the same colour on the model');
+      else if (coach.is('turn')) coach.show('turn', null, 'Drag to turn the Duckling and find more squares');
+    }, 500);
     if (this.board.isDone()) setTimeout(() => this.view.celebrate(), 300);
   }
 
@@ -196,6 +205,10 @@ export class BuildScreen {
     } else if (this.board.remaining()[c]) {
       this.select(c);
       this.say(`Tap ${COLORS[c].name} squares`);
+      if (coach.is('color')) {
+        coach.next('color');
+        coach.show('place', null, 'Now tap a square of the same colour on the model');
+      }
     } else this.say(`No ${COLORS[c].name} cubes left to place`);
   }
 
@@ -258,6 +271,11 @@ export class BuildScreen {
   onPlaced(e) {
     this.refresh();
     if (this.mode === 'puzzle') {
+      const n = this.board.placed.size;
+      if (coach.is('place') && n >= coach.TOTAL_PLACE) {
+        coach.next('place');
+        coach.show('turn', null, 'Drag to turn the Duckling and find more squares');
+      } else if (coach.is('turn') && n >= coach.TOTAL_TURN) coach.next('turn');
       this.hooks.onPlaced && this.hooks.onPlaced(1);
       // Ben: "the holes marked will be obvious enough that you dont complete the model before having to
       // go back." Say so the moment a hole gets covered.
@@ -318,6 +336,7 @@ export class BuildScreen {
   }
 
   say(text, ms = 1800) {
+    if (text && ['color', 'place', 'turn'].includes(coach.current())) return; // the tutorial bubble is talking
     if (!text) {
       this.hint.classList.remove('show');
       return;
