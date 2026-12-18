@@ -2490,6 +2490,33 @@
   },
   "chicken": {
    "status": "approved"
+  },
+  "sun": {
+   "status": "approved"
+  },
+  "mercury": {
+   "status": "approved"
+  },
+  "venus": {
+   "status": "approved"
+  },
+  "earth": {
+   "status": "approved"
+  },
+  "mars": {
+   "status": "approved"
+  },
+  "jupiter": {
+   "status": "approved"
+  },
+  "saturn": {
+   "status": "approved"
+  },
+  "uranus": {
+   "status": "approved"
+  },
+  "neptune": {
+   "status": "approved"
   }
  },
  "names": {
