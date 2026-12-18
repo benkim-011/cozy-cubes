@@ -418,7 +418,7 @@ export function openingStage(color, m) {
           popped = true;
           r.capsule.rotation.z = 0;
           r.capsule.position.x = 0;
-          cubes.forEach((c, i) => c.v.set((homes[i].x + (Math.random() - 0.5) * 0.2) * 5, 2.2 + Math.random() * 2.2, (homes[i].z + (Math.random() - 0.5) * 0.2) * 5));
+          cubes.forEach((c, i) => c.v.set((homes[i].x + (Math.random() - 0.5) * 0.2) * 3.6, 2 + Math.random() * 1.6, (homes[i].z + (Math.random() - 0.5) * 0.2) * 3.6));
         }
         const dt = 1 / 60, u = (t - SHAKE) / (END - SHAKE);
         r.lid.position.y += 0.05;
@@ -429,6 +429,8 @@ export function openingStage(color, m) {
           meshes[i].position.addScaledVector(c.v, dt);
           meshes[i].rotation.x += 0.15;
           meshes[i].rotation.z += 0.1;
+          // they shrink away as they fly, so none reach the edge of the picture
+          meshes[i].scale.setScalar(CUBE * 0.96 * Math.max(0, 1 - Math.max(0, u - 0.35) / 0.55));
         });
       }
       show();
