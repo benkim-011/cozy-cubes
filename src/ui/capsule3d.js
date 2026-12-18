@@ -1,6 +1,6 @@
 // Glossy 3D capsules (Ben: "I want the capsule to be 3d and glossy with the color of the capsule coherent
 // with the model"). Each colour is painted once on a small canvas (light 2D gradients, no shaders) and kept
-// as a picture. A capsule is drawn as two pieces, a clear tinted top and a solid bottom, split along the
+// as a picture. A capsule is drawn as two pieces, a white top and a coloured bottom, split along the
 // seam, so it can pop open.
 import { h } from './dom.js';
 
@@ -89,23 +89,17 @@ function paint(color, part) {
   }
 
   if (part !== 'bottom') {
-    // clear, tinted top half
+    // white glossy top half (Ben: "for the capsules i like the clear part to just be white")
     c.save();
     topPath(c);
     c.clip();
     let g = c.createRadialGradient(CX - 38, CY - 60, 4, CX, CY - 20, R * 1.2);
-    g.addColorStop(0, mix(color, '#ffffff', 0.85, 0.95));
-    g.addColorStop(0.55, mix(color, '#ffffff', 0.45, 0.82));
-    g.addColorStop(1, mix(color, '#000000', 0.12, 0.9));
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.6, '#f4f6fa');
+    g.addColorStop(1, '#d5dbe6');
     c.fillStyle = g;
     c.fillRect(0, 0, S, S);
-    // the back of the seam, seen through the clear plastic
-    c.strokeStyle = mix(color, '#000000', 0.15, 0.35);
-    c.lineWidth = 5;
-    c.beginPath();
-    c.ellipse(CX, CY, R - 4, RY - 2, 0, Math.PI, 0, false);
-    c.stroke();
-    edgeShade(c, 0.16);
+    edgeShade(c, 0.18);
     // big soft shine and a sharp sparkle
     c.save();
     c.translate(CX - 40, CY - 58);
