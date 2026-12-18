@@ -271,7 +271,7 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
       if (!keys.length) {
         // just opened: the capsule with its lid tipped back and the secret peeking out
         const cap = capsuleEl(eco.capsuleColor(m).c, '.opened');
-        cap.insertBefore(h('div.gcap-peek', mystery(true)), cap.querySelector('.gcap-top'));
+        cap.insertBefore(h('div.gcap-peek', mystery(true)), cap.querySelector('.gcap-bottom'));
         return { el: cap, name, sub: 'Not started', open: () => ctx.openModel(m), working: 0 };
       }
       // part built: exactly the cubes placed so far
