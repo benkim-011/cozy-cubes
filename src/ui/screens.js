@@ -122,7 +122,7 @@ function lobbyScreen(ctx) {
         h('span.lv-star', { html: icons.star }),
         h('div.lv-bar', h('i', { style: { width: `${(100 * builtN) / Math.max(1, live.length)}%` } })),
         h('b', `${builtN}/${live.length}`))),
-    h('div.top-right', coinPill(), sound));
+    h('div.top-right', coinPill(), sound, iconBtn(icons.gear, 'Options', () => options())));
 
   // capsules waiting to be opened, sitting in cups on a tray
   const caps = eco.unopened().map((c) => ({ c, m: live.find((m) => m.id === c.modelId) })).filter((x) => x.m);
@@ -162,16 +162,16 @@ function lobbyScreen(ctx) {
       ]);
     }),
   }, h('span.ico.ring', { html: icons.play }), h('span', next && placed > 1 ? 'Continue' : !next && caps.length ? 'Open' : 'Build'));
-  const options = () => choiceSheet('Options', 'Cozy Cubes test build.', [
+  function options() { return choiceSheet('Options', 'Cozy Cubes test build.', [
     { label: '+1000 test coins', onClick: () => { eco.addCoins(1000); ctx.go('home'); } },
     { label: 'Reset progress', onClick: () => confirmSheet('Start over?', 'This clears all coins, models and builds on this device.', 'Start over', () => { reset(); eco.ensureStarter(); ctx.go('home'); }) },
     { label: 'Close', main: true },
-  ]);
+  ]); }
   const nav = h('nav.lobby-nav',
     buildBtn,
     h('div.lobby-nav-mid', play),
     navBtn(icons.build, 'Free build', () => ctx.go('free')),
-    navBtn(icons.gear, 'Options', options));
+  );
 
   return h('div.screen.scroll-screen.lobby', h('div.wrap', head, tray, cabinet), nav);
 }
