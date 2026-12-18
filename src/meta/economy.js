@@ -8,13 +8,13 @@ import { CAPSULE_PALETTE } from '../ui/capsule3d.js';
 // coins. just start with 1 to 3 coins for now. maybe later we can go up to 10 coins." Coins are few and
 // precious, like real coins in a gacha machine:
 // - a machine (one per category) costs 1 coin per PIECES_PER_COIN pieces of its average model, 1 to MAX_PRICE;
-// - finishing a model pays 1 coin per EARN_PER_COIN pieces (rounded up), a little more than a capsule of
-//   its size costs, so you can save towards the next machine. No coins per cube any more.
+// - finishing a model pays back its capsule price plus 1 coin per EARN_PER_COIN pieces (rounded up). Ben: "i
+//   should get more coins than the price of the capsule." No coins per cube any more.
 export const COIN_PER_CUBE = 0;
 export const PIECES_PER_COIN = 150;
 export const MAX_PRICE = 3;
 export const EARN_PER_COIN = 100;
-export const completionBonus = (pieces) => Math.max(1, Math.ceil(pieces / EARN_PER_COIN));
+export const completionBonus = (m) => (machineOf(m.id)?.price || 0) + Math.ceil(m.pieces / EARN_PER_COIN);
 export const SET_BONUS = 5;
 // Ben: "You can choose to build repeats which will still give coins, or discard which will give you less
 // coins back (still thinking on this system)". Recycling a repeat gives back this share of the bin price.
@@ -173,7 +173,7 @@ export function finishModel(modelId) {
   if (paid) {
     st.copies[modelId] -= 1;
     if (!st.copies[modelId]) delete st.copies[modelId];
-    out.bonus = completionBonus(m.pieces);
+    out.bonus = completionBonus(m);
     st.coins += out.bonus;
   }
   if (first) {

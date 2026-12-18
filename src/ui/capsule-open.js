@@ -47,7 +47,7 @@ export function openCapsuleFlow(ctx, capId, back) {
           h('button.btn-main', { onClick: () => { o.remove(); ctx.openModel(m); } }, 'Build now'))));
       return;
     }
-    const earn = eco.completionBonus(m.pieces);
+    const earn = eco.completionBonus(m);
     const back5 = eco.recycleValue(m.id);
     o.append(h('div.card.sheet',
       h('div.kicker', 'A repeat!'),
