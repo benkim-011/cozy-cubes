@@ -795,7 +795,7 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: rgba(255, 255, 255, 0.92); 
 .machine-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 4px; padding: 6px 0 28px; margin: 0 -10px; }
 .wall-machine { position: relative; display: flex; flex-direction: column; align-items: center; background: none; border: 0; padding: 0; cursor: pointer; transition: transform 0.12s; }
 .wall-machine:active { transform: scale(0.96); }
-.wm-scale { position: relative; zoom: 0.76; pointer-events: none; }
+.wm-scale { position: relative; zoom: var(--z, 0.76); pointer-events: none; }
 .wm-prog { position: relative; width: 100%; display: flex; align-items: center; gap: 7px; margin-top: 6px; padding: 0 12px; }
 .wm-prog .tag { background: #fff; padding: 3px 9px; border-radius: 10px; font-size: 14px; color: var(--ink); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); flex: none; }
 .wm-free { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 10px; background: linear-gradient(180deg, #ff9a6b, #ff5c8a); color: #fff; font-weight: 900; font-size: 13px; flex: none; }

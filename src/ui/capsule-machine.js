@@ -101,10 +101,14 @@ function wallScreen(ctx) {
         h('div.wm-bar', h('i', { style: { width: `${(100 * builtN) / b.pool.length}%` } })),
         h('b', `${builtN}/${b.pool.length}`)));
   });
+  // the machines fill their column at any screen width (the machine is drawn 240px wide)
+  const wall = h('div.machine-wall', tiles);
+  const fit = () => tiles[0] && wall.style.setProperty('--z', Math.min(1.15, tiles[0].clientWidth / 240).toFixed(3));
+  new ResizeObserver(fit).observe(wall);
   return h('div.screen.scroll-screen.wall-screen',
     h('div.wrap',
       topBar('Capsules', () => ctx.go('home'), coinPill()),
-      tiles.length ? h('div.machine-wall', tiles) : h('div.card.empty-note', h('p', 'New capsules are coming soon.'))));
+      tiles.length ? wall : h('div.card.empty-note', h('p', 'New capsules are coming soon.'))));
 }
 
 export function capsulesScreen(ctx, focus) {
