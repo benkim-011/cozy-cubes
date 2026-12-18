@@ -9,7 +9,7 @@
 // crank turns, the capsules tumble, one capsule rolls out of the chute and bounces; tap it to open.
 // Below each machine, its label: every model the bin holds, as a shadow with "?" until built, then in color
 // with its name.
-import { h, toast } from './dom.js';
+import { h } from './dom.js';
 import { icons } from './icons.js';
 import { coinPill, topBar, coinTag, swatches } from './common.js';
 import { capsuleEl, ballSrc } from './capsule3d.js';
@@ -235,28 +235,18 @@ export function capsulesScreen(ctx, focus) {
       fx.drop();
       fx.buzz(14);
       await wait(260);
-      cap.classList.add('ready'); // glows until you choose
-      // open it now, or keep it on the shelf for later
+      cap.classList.add('ready'); // glows until you tap it
+      // tap it to look at it up close, then choose (it's already saved on your shelf if you leave)
       let done = false;
-      const open = () => {
+      cap.addEventListener('click', () => {
         if (done) return;
         done = true;
         coach.next('openNew');
         cap.classList.add('lift');
         setTimeout(() => openCapsuleFlow(ctx, got.id, back), 200);
-      };
-      const keep = () => {
-        if (done) return;
-        done = true;
-        coach.next('openNew');
-        cap.classList.add('stash');
-        toast('Saved on your shelf');
-        setTimeout(back, 650);
-      };
-      cap.addEventListener('click', open);
-      const openBtn = h('button.btn-main', { onClick: open }, 'Open');
-      buy.replaceWith(h('div.m-actions', h('button.btn-soft', { onClick: keep }, 'Later'), openBtn));
-      coach.show('openNew', openBtn, 'Open it now, or keep it for Later');
+      });
+      buy.replaceWith(h('div.m-hint', 'Tap your capsule!'));
+      coach.show('openNew', cap, 'Tap your capsule to look at it');
     }
 
     return h('div.machine-slide', { 'data-series': series.id, 'data-index': index }, machine, buy, label);

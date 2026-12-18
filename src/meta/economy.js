@@ -131,20 +131,28 @@ const takeCapsule = (capId) => {
 };
 
 // Open a capsule. A new model is yours straight away; a repeat waits for keepRepeat or recycle.
-export function openStored(capId) {
+// What's in a stored capsule, without opening it (you can see the model's colors through the lid).
+export function peekCapsule(capId) {
   const st = s();
   const cap = st.capsules.find((c) => c.id === capId);
   if (!cap) return null;
   const model = getModel(cap.modelId);
   if (!model) { takeCapsule(capId); save(); return null; }
-  const repeat = !!st.owned[model.id];
+  return { cap, model, repeat: !!st.owned[model.id] };
+}
+
+export function openStored(capId) {
+  const st = s();
+  const got = peekCapsule(capId);
+  if (!got) return null;
+  const { model, repeat } = got;
   if (!repeat) {
     takeCapsule(capId);
     st.owned[model.id] = true;
     st.copies[model.id] = (st.copies[model.id] || 0) + 1;
     save();
   }
-  return { cap, model, repeat };
+  return got;
 }
 // A repeat you want to build again (it pays coins again).
 export function keepRepeat(capId) {
@@ -154,7 +162,7 @@ export function keepRepeat(capId) {
   save();
   return true;
 }
-// A repeat you don't want: some coins back.
+// A capsule you don't want: some coins back.
 export function recycle(capId) {
   const cap = takeCapsule(capId);
   if (!cap) return 0;

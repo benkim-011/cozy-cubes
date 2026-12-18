@@ -221,54 +221,31 @@ export function capsuleEl(color, cls = '', m = null) {
     h('img.gcap-top', { src: lidSrc(), alt: '', draggable: 'false' }));
 }
 
-// The opening, the one live 3D moment: the capsule rattles with the pile bouncing inside, then the lid pops
-// off and the cubes burst out. Draws into a plain 2D canvas each frame; everything is let go at the end.
-export function openingStage(color, m, px = 480) {
+// The big capsule you look at before choosing, and its opening, the one live 3D moment: on play() it
+// rattles with the pile bouncing inside, then the lid pops off and the cubes burst out. Draws into a plain
+// 2D canvas; the shared 3D scene is put back after every use, so nothing is kept.
+export function openingStage(color, m) {
+  const px = Math.round(500 * Math.min(2, devicePixelRatio || 1));
   const cv = h('canvas.gcap-live', { width: px, height: px });
   const g = cv.getContext('2d');
   const r = setup();
-  // a wider view than the still pictures, so the cubes have room to fly (the CSS lets it spill over)
-  r.cam.zoom = 0.5;
-  r.cam.updateProjectionMatrix();
-  r.base.material.color.set(color);
-  r.base.visible = r.lid.visible = true;
-  const cubes = fillPile(m).map((mesh) => ({ mesh, home: mesh.position.clone(), v: new THREE.Vector3() }));
-  const t0 = performance.now();
-  let raf = 0, popped = false;
+  let cubes = [], raf = 0;
   const SHAKE = 1000, END = 1700;
-  const frame = (now) => {
-    const t = now - t0;
-    if (t < SHAKE) {
-      const k = Math.sin((t / SHAKE) * Math.PI); // rattle builds and settles
-      r.capsule.rotation.z = Math.sin(t / 28) * 0.12 * k;
-      r.capsule.position.x = Math.sin(t / 37) * 0.04 * k;
-      for (const c of cubes) c.mesh.position.set(c.home.x + (Math.random() - 0.5) * 0.03 * k, c.home.y + Math.abs(Math.sin(t / 45 + c.home.x * 9)) * 0.06 * k, c.home.z + (Math.random() - 0.5) * 0.03 * k);
-    } else {
-      if (!popped) {
-        popped = true;
-        r.capsule.rotation.z = 0;
-        r.capsule.position.x = 0;
-        for (const c of cubes) c.v.set((c.home.x + (Math.random() - 0.5) * 0.2) * 5, 2.2 + Math.random() * 2.2, (c.home.z + (Math.random() - 0.5) * 0.2) * 5);
-      }
-      const dt = 1 / 60, u = (t - SHAKE) / (END - SHAKE);
-      r.lid.position.y += 0.05;
-      r.lid.rotation.z -= 0.04;
-      r.lid.material.opacity = 0.3 * Math.max(0, 1 - u * 2);
-      for (const c of cubes) {
-        c.v.y -= 9 * dt;
-        c.mesh.position.addScaledVector(c.v, dt);
-        c.mesh.rotation.x += 0.15;
-        c.mesh.rotation.z += 0.1;
-      }
-    }
+  // a wider view than the still pictures, so the cubes have room to fly (the CSS lets it spill over)
+  const prep = () => {
+    r.cam.zoom = 0.5;
+    r.cam.updateProjectionMatrix();
+    r.base.material.color.set(color);
+    r.base.visible = r.lid.visible = true;
+    cubes = fillPile(m).map((mesh) => ({ mesh, home: mesh.position.clone(), v: new THREE.Vector3() }));
+  };
+  const show = () => {
     r.renderer.setSize(px, px, false);
     r.renderer.render(r.scene, r.cam);
     g.clearRect(0, 0, px, px);
     g.drawImage(r.renderer.domElement, 0, 0);
-    if (t < END && cv.isConnected !== false) raf = requestAnimationFrame(frame);
-    else stop();
   };
-  const stop = () => {
+  const reset = () => {
     cancelAnimationFrame(raf);
     r.pile.clear();
     r.lid.position.set(0, 0, 0);
@@ -278,7 +255,46 @@ export function openingStage(color, m, px = 480) {
     r.capsule.position.set(0, 0, 0);
     r.cam.zoom = 1;
     r.cam.updateProjectionMatrix();
+    r.renderer.setSize(BIG, BIG, false); // don't keep a big drawing buffer around
   };
-  raf = requestAnimationFrame(frame);
-  return { el: cv, stop, popAt: SHAKE };
+  prep();
+  show();
+  reset();
+
+  const play = () => {
+    prep();
+    const t0 = performance.now();
+    let popped = false;
+    const frame = (now) => {
+      const t = now - t0;
+      if (t < SHAKE) {
+        const k = Math.sin((t / SHAKE) * Math.PI); // rattle builds and settles
+        r.capsule.rotation.z = Math.sin(t / 28) * 0.12 * k;
+        r.capsule.position.x = Math.sin(t / 37) * 0.04 * k;
+        for (const c of cubes) c.mesh.position.set(c.home.x + (Math.random() - 0.5) * 0.03 * k, c.home.y + Math.abs(Math.sin(t / 45 + c.home.x * 9)) * 0.06 * k, c.home.z + (Math.random() - 0.5) * 0.03 * k);
+      } else {
+        if (!popped) {
+          popped = true;
+          r.capsule.rotation.z = 0;
+          r.capsule.position.x = 0;
+          for (const c of cubes) c.v.set((c.home.x + (Math.random() - 0.5) * 0.2) * 5, 2.2 + Math.random() * 2.2, (c.home.z + (Math.random() - 0.5) * 0.2) * 5);
+        }
+        const dt = 1 / 60, u = (t - SHAKE) / (END - SHAKE);
+        r.lid.position.y += 0.05;
+        r.lid.rotation.z -= 0.04;
+        r.lid.material.opacity = 0.3 * Math.max(0, 1 - u * 2);
+        for (const c of cubes) {
+          c.v.y -= 9 * dt;
+          c.mesh.position.addScaledVector(c.v, dt);
+          c.mesh.rotation.x += 0.15;
+          c.mesh.rotation.z += 0.1;
+        }
+      }
+      show();
+      if (t < END && cv.isConnected) raf = requestAnimationFrame(frame);
+      else reset();
+    };
+    raf = requestAnimationFrame(frame);
+  };
+  return { el: cv, play, stop: reset, popAt: SHAKE, endAt: END };
 }
