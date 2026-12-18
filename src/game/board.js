@@ -20,12 +20,12 @@ export class PuzzleBoard {
   // no longer be seen from any angle, is a HOLE (holes()): it is marked through the cubes in front, and
   // the player erases down to it ("you get to the hidden one by erasing").
   // opts.loose (blocky app). Ben: "make it so that you can place wrong cubes so the player needs to look at
-  // the color that needs to be placed." Loose: any colour can go on any square, and a wrong colour stays
-  // as a wrong cube (this.wrong) until erased. Without loose (the game) only the right colour goes on.
+  // the color that needs to be placed." Loose: any color can go on any square, and a wrong color stays
+  // as a wrong cube (this.wrong) until erased. Without loose (the game) only the right color goes on.
   constructor(cubes, placedKeys = [], opts = {}) {
     this.loose = !!opts.loose;
-    this.wrong = new Map(); // loose: key -> the wrong colour put there
-    this.cubes = cubes; // Map key -> colour
+    this.wrong = new Map(); // loose: key -> the wrong color put there
+    this.cubes = cubes; // Map key -> color
     // "Inside" cubes: all six neighbours are part of the model. Only used to pick the start cube.
     this.inside = new Set([...cubes.keys()].filter((k) => DIRS.every((d) => cubes.has(add(k, d)))));
     this.start = this.pickStart();
@@ -130,28 +130,28 @@ export class PuzzleBoard {
     return { done: this.placed.size, total: this.cubes.size };
   }
   // Wrong cubes closed in on every side (Ben: "you can trap wrong cubes ... make the red x visible through
-  // the other cubes"). They are never swapped for the right colour: the player erases down to them.
+  // the other cubes"). They are never swapped for the right color: the player erases down to them.
   trappedWrong() {
     return [...this.wrong.keys()].filter((k) => DIRS.every((d) => {
       const n = add(k, d);
       return this.placed.has(n) || this.wrong.has(n);
     }));
   }
-  // The colour shown at a spot: a wrong cube's colour, else the model's.
+  // The color shown at a spot: a wrong cube's color, else the model's.
   colorAt(k) {
     return this.wrong.get(k) || this.cubes.get(k);
   }
   isDone() {
     return this.placed.size === this.cubes.size;
   }
-  // Cubes left for the player to place, by colour.
+  // Cubes left for the player to place, by color.
   remaining() {
     const r = {};
     for (const [k, c] of this.cubes) if (!this.placed.has(k)) r[c] = (r[c] || 0) + 1;
     return r;
   }
   colors() {
-    // Colours in order of first appearance from the bottom up, so the palette feels natural.
+    // Colors in order of first appearance from the bottom up, so the palette feels natural.
     const seen = [];
     const keys = [...this.cubes.keys()].sort((a, b) => unkey(a)[1] - unkey(b)[1]);
     for (const k of keys) {

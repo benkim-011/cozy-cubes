@@ -1,5 +1,5 @@
 // A tiny helper for drawing cube models in code.
-// A model is a map of "x,y,z" -> colour id. y is up, z points at the player.
+// A model is a map of "x,y,z" -> color id. y is up, z points at the player.
 
 export const key = (x, y, z) => `${x},${y},${z}`;
 export const unkey = (k) => k.split(',').map(Number);
@@ -47,7 +47,7 @@ export class Voxels {
           if ((x - cx) ** 2 + (z - cz) ** 2 <= rr * rr) this.set(x, y, z, c);
     }
   }
-  // Recolour existing cubes that pass a test.
+  // Recolor existing cubes that pass a test.
   paint(test, c) {
     this.each((x, y, z, old) => {
       if (test(x, y, z, old)) this.set(x, y, z, c);

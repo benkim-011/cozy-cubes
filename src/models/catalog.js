@@ -196,16 +196,16 @@ function cake() {
 // ---------- Space series (Ben: "I want to do a solar system series") ----------
 // Planets are solid blocky balls. Ben: "If it was a human i think they would just go layer by layer" and
 // "have the insides be a different color like expressing the core of it". The surface patterns are painted
-// first, then layers() recolours the cubes inside (not on the surface) by how deep they are.
+// first, then layers() recolors the cubes inside (not on the surface) by how deep they are.
 
-function shell(r, colour) {
+function shell(r, color) {
   const v = new Voxels();
   const R = Math.ceil(r);
   for (let x = -R; x <= R; x++)
     for (let y = -R; y <= R; y++)
       for (let z = -R; z <= R; z++) {
         const d = Math.hypot(x, y, z);
-        if (d <= r + 0.05) v.set(x, y, z, colour);
+        if (d <= r + 0.05) v.set(x, y, z, color);
       }
   // Ben dislikes single cubes sticking out ("pointy and jagged"): drop any cube with only one neighbour.
   v.each((x, y, z) => {
@@ -214,8 +214,8 @@ function shell(r, colour) {
   });
   return v;
 }
-// The inside of a planet, roughly how it is really built: [[fraction of the radius, colour], ...] from the
-// centre out. Only cubes with no open side are recoloured, so the surface keeps its look.
+// The inside of a planet, roughly how it is really built: [[fraction of the radius, color], ...] from the
+// centre out. Only cubes with no open side are recolored, so the surface keeps its look.
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 function layers(v, r, list) {
   const inner = [];
@@ -302,7 +302,7 @@ function neptune() {
 
 // ---------- Farm Life series ----------
 // Ben: "I want some farm animals under the Farm Life Category. a windmill and a barn would be cute too.
-// a farmer would be cute too." Chunky box shapes and flat colours (the blocky look).
+// a farmer would be cute too." Chunky box shapes and flat colors (the blocky look).
 
 function cow() {
   const v = new Voxels();
@@ -579,7 +579,7 @@ const ALL_SERIES = [
   {
     id: 'critter',
     name: 'Critter',
-    colorSet: { name: 'Critter colours', colors: ['pink', 'rose', 'lime', 'forest', 'grey', 'cream'] },
+    colorSet: { name: 'Critter colors', colors: ['pink', 'rose', 'lime', 'forest', 'grey', 'cream'] },
     models: [
       { id: 'duck', name: 'Rubber Duck', build: duck },
       { id: 'frog', name: 'Frog', build: frog },
@@ -590,7 +590,7 @@ const ALL_SERIES = [
   {
     id: 'sweet',
     name: 'Sweet',
-    colorSet: { name: 'Sweet colours', colors: ['tan', 'choco', 'mint', 'lilac', 'cherry', 'sky'] },
+    colorSet: { name: 'Sweet colors', colors: ['tan', 'choco', 'mint', 'lilac', 'cherry', 'sky'] },
     models: [
       { id: 'icecream', name: 'Ice Cream', build: iceCream },
       { id: 'strawberry', name: 'Strawberry', build: strawberry },
@@ -602,7 +602,7 @@ const ALL_SERIES = [
   {
     id: 'space',
     name: 'Space',
-    colorSet: { name: 'Space colours', colors: ['rust', 'navy', 'slate', 'mint', 'sky', 'tan'] },
+    colorSet: { name: 'Space colors', colors: ['rust', 'navy', 'slate', 'mint', 'sky', 'tan'] },
     models: [
       { id: 'sun', name: 'Sun', build: sun },
       { id: 'mercury', name: 'Mercury', build: mercury },
@@ -618,7 +618,7 @@ const ALL_SERIES = [
   {
     id: 'farm',
     name: 'Farm Life',
-    colorSet: { name: 'Farm Life colours', colors: ['peach', 'straw', 'denim', 'barn', 'cream', 'brown'] },
+    colorSet: { name: 'Farm Life colors', colors: ['peach', 'straw', 'denim', 'barn', 'cream', 'brown'] },
     models: [
       { id: 'cow', name: 'Cow', build: cow },
       { id: 'sheep', name: 'Sheep', build: sheep },
@@ -632,7 +632,7 @@ const ALL_SERIES = [
   {
     id: 'cars',
     name: 'Cars',
-    colorSet: { name: 'Cars colours', colors: ['grey', 'sky', 'navy', 'cherry', 'orange', 'slate'] },
+    colorSet: { name: 'Cars colors', colors: ['grey', 'sky', 'navy', 'cherry', 'orange', 'slate'] },
     models: [
       { id: 'taxi', name: 'Taxi', build: taxi },
       { id: 'police', name: 'Police Car', build: policeCar },
@@ -648,19 +648,19 @@ const ALL_SERIES = [
 export const SERIES = [];
 export const allSeries = () => ALL_SERIES;
 
-export const STARTER_COLORS = { name: 'Starter colours', colors: ['white', 'black', 'red', 'orange', 'yellow', 'green', 'blue', 'brown'] };
+export const STARTER_COLORS = { name: 'Starter colors', colors: ['white', 'black', 'red', 'orange', 'yellow', 'green', 'blue', 'brown'] };
 
 // Build every model once and attach its cube map, piece count, size and secret number.
 // The cubes come from the Design Studio data when there is any (designs.js), else the placeholder code.
 const cache = new Map();
 
-// Ben's Studio renames: series (group) names and their colour-set names follow them everywhere.
-// New groups made in the Studio join SERIES after the built-in ones. Their colour set is the colours
+// Ben's Studio renames: series (group) names and their color-set names follow them everywhere.
+// New groups made in the Studio join SERIES after the built-in ones. Their color set is the colors
 // their designs use (filled in by allModels).
 function addNewGroups() {
   for (const g of newGroups()) {
     if (ALL_SERIES.some((s) => s.id === g.id)) continue;
-    ALL_SERIES.push({ id: g.id, name: g.name, made: true, colorSet: { name: `${g.name} colours`, colors: [] }, models: [] });
+    ALL_SERIES.push({ id: g.id, name: g.name, made: true, colorSet: { name: `${g.name} colors`, colors: [] }, models: [] });
   }
   SERIES.splice(0, SERIES.length, ...ALL_SERIES.filter((s) => !groupDeleted(s.id)));
 }
@@ -670,7 +670,7 @@ function applyNames() {
     s.baseName = s.baseName || s.name;
     s.colorSet.baseName = s.colorSet.baseName || s.colorSet.name;
     s.name = nameOf('series', s.id, s.baseName);
-    s.colorSet.name = s.name === s.baseName ? s.colorSet.baseName : `${s.name} colours`;
+    s.colorSet.name = s.name === s.baseName ? s.colorSet.baseName : `${s.name} colors`;
   }
 }
 applyNames();

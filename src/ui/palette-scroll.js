@@ -1,6 +1,6 @@
 // Ben: "i want to drag through the color cubes."
-// The colour cubes slide sideways under a finger, a mouse drag, the wheel or a trackpad, with momentum
-// and a soft stop at the ends. Only a short tap picks a colour; a drag never picks one, never turns the
+// The color cubes slide sideways under a finger, a mouse drag, the wheel or a trackpad, with momentum
+// and a soft stop at the ends. Only a short tap picks a color; a drag never picks one, never turns the
 // model and never places a cube. Soft fades show where more cubes are hidden.
 const SLOP = 6; // px of movement before a press counts as a drag
 const FRICTION_MS = 325; // momentum fades with this time constant
@@ -20,7 +20,7 @@ export class PaletteScroller {
     wrap.addEventListener('pointermove', (e) => this.move(e));
     wrap.addEventListener('pointerup', (e) => this.up(e));
     wrap.addEventListener('pointercancel', (e) => this.up(e));
-    // A drag ends with a click on the slot under the finger: swallow it so it doesn't pick a colour.
+    // A drag ends with a click on the slot under the finger: swallow it so it doesn't pick a color.
     wrap.addEventListener('click', (e) => {
       if (this.dragged) {
         e.preventDefault();
@@ -126,7 +126,7 @@ export class PaletteScroller {
     this.vel = 0;
   }
 
-  // Slide so a slot is fully in view (e.g. a colour picked while it was hidden).
+  // Slide so a slot is fully in view (e.g. a color picked while it was hidden).
   reveal(el, smooth = true) {
     const max = this.max;
     if (max <= 0) return;

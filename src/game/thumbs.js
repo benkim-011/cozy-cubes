@@ -54,7 +54,7 @@ function trimmed(src) {
   return out;
 }
 
-// A fingerprint of exactly which cubes (positions + colours) a picture shows.
+// A fingerprint of exactly which cubes (positions + colors) a picture shows.
 export function cubesHash(cubes) {
   const parts = [...cubes].map(([k, c]) => `${k}=${c}`).sort();
   let h = 2166136261;
@@ -64,7 +64,7 @@ export function cubesHash(cubes) {
 // label -> fingerprint of the cubes its latest picture was drawn from (for checkShelf).
 export const drawnFrom = new Map();
 
-// cubes: Map "x,y,z" -> colour id. Returns a PNG data URL. The cache is keyed by the cubes
+// cubes: Map "x,y,z" -> color id. Returns a PNG data URL. The cache is keyed by the cubes
 // themselves, so a picture can never be reused for a different or changed model.
 export function thumb(cubes, label = '') {
   const fp = cubesHash(cubes);
@@ -79,7 +79,7 @@ export function thumb(cubes, label = '') {
   for (const [c, pts] of Object.entries(byColor)) {
     mats[c] = mats[c] || plastic(COLORS[c].hex);
     if (JOIN_FACES) {
-      // Blocky look: one seamless shape per colour, outside faces only.
+      // Blocky look: one seamless shape per color, outside faces only.
       group.add(new THREE.Mesh(outerFacesGeometry(pts, new Set(cubes.keys())), mats[c]));
       pts.forEach((p) => box.expandByPoint(new THREE.Vector3(...p)));
       continue;

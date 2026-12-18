@@ -1,7 +1,7 @@
 // The cube look (v2, Ben: cubes felt "a little too dry and chalky", wanted "a bit of gloss").
 // Glossy toy-plastic: a physical material with fairly low roughness and a light clearcoat, lit by
 // the original lights plus a soft studio reflection (RoomEnvironment through PMREM). Neutral tone
-// mapping keeps the palette colours true. Used by the build view, the palette cubes and the shelf
+// mapping keeps the palette colors true. Used by the build view, the palette cubes and the shelf
 // pictures so they all match. The interaction code does not depend on any of this.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -14,13 +14,13 @@ export const STYLE = (typeof window !== 'undefined' && window.COZY_STYLE) || 'gl
 // The playable version (play.html): no Design Studio links; only approved designs, as players see them.
 export const PLAY = typeof window !== 'undefined' && !!window.COZY_PLAY;
 const BLOCKY = STYLE === 'blocky';
-// Blocky look: matte flat colour, sharp cubes that touch, one strong sun from the side and crisp shadows.
-// Light amounts are shares of the true colour: a face facing the sun gets ambient + sun = 1, so the
-// top shows the exact palette colour and the sides step down to darker tones of it.
+// Blocky look: matte flat color, sharp cubes that touch, one strong sun from the side and crisp shadows.
+// Light amounts are shares of the true color: a face facing the sun gets ambient + sun = 1, so the
+// top shows the exact palette color and the sides step down to darker tones of it.
 export const BLOCKY_LOOK = {
-  ambient: 0.66, // the side away from the sun: 66% of the colour (never black)
-  sun: 0.42, // the one-sided light (top face ~1.0: the true colour)
-  saturation: 1.22, // Ben: "now can the colors be brighter?" — colours a bit richer...
+  ambient: 0.66, // the side away from the sun: 66% of the color (never black)
+  sun: 0.42, // the one-sided light (top face ~1.0: the true color)
+  saturation: 1.22, // Ben: "now can the colors be brighter?" — colors a bit richer...
   lift: 0.06, // ...and a touch lighter (blacks and whites stay as they are)
   sunFrom: [-5, 8, 3.3], // up and to the left, a little in front
   shadowDark: 0.45, // how dark the cast shadows are (shadow.intensity)
@@ -74,7 +74,7 @@ export function applyLook(renderer, ...scenes) {
   }
   for (const s of scenes) {
     // Blocky: the shiny room light is only for the glossy palette cubes. On the matte model cubes it
-    // washed the colours out (whites went pure white with no shading).
+    // washed the colors out (whites went pure white with no shading).
     if (BLOCKY && !s.userData.hud) continue;
     s.environment = env;
     s.environmentIntensity = ENV_STRENGTH;
@@ -109,7 +109,7 @@ export function addLookLights(scene, { hud = false } = {}) {
   scene.add(sun);
 }
 
-// Blocky look: richer, slightly lighter version of a palette colour (greys, black and white unchanged).
+// Blocky look: richer, slightly lighter version of a palette color (greys, black and white unchanged).
 function brighter(hex) {
   const c = new THREE.Color(hex);
   const hsl = {};

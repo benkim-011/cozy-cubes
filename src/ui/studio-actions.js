@@ -82,7 +82,7 @@ export function studioActions({ ctx, build, show }) {
     if (import.meta.env.DEV && window.__cc) window.__cc.studio = { doSave, dirty };
   }
 
-  // Free mode: build anything with every colour and every tool. Saves itself as you go.
+  // Free mode: build anything with every color and every tool. Saves itself as you go.
   function openSketch(s) {
     show(build);
     build.coinPill.replaceChildren();

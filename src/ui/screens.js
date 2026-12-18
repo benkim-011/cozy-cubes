@@ -523,7 +523,7 @@ function projectSlot(p, onClick) {
 }
 
 // Check (Ben: "the 'card' is showing different cubes"): every shelf item on screen must have been
-// drawn from exactly the cubes and colours of its model (catalog data) or saved build (latest save).
+// drawn from exactly the cubes and colors of its model (catalog data) or saved build (latest save).
 export function checkShelf() {
   const st = load();
   const problems = [];
@@ -555,7 +555,7 @@ export function freeScreen(ctx) {
     h('div.wrap',
       topBar('Free build', () => ctx.go('home')),
       h('button.btn-main', { onClick: () => ctx.newProject() }, h('span.ico', { html: icons.plus }), 'New build'),
-      h('div.section-title', 'Your colour sets'),
+      h('div.section-title', 'Your color sets'),
       h('div.card.sets', sets.map((c) => h(`div.set-row${c.unlocked ? '' : '.locked'}`,
         h('div.set-name', c.unlocked ? null : h('span.ico', { html: icons.lock }), c.name),
         swatches(c.colors, !c.unlocked),

@@ -145,7 +145,7 @@ export function setName(kind, id, name) {
 export const localNames = () => JSON.parse(JSON.stringify({ models: { ...base.names.models, ...(mine() ? mine().names.models : {}) }, series: { ...base.names.series, ...(mine() ? mine().names.series : {}) } }));
 
 // Free mode sketches (Ben: "make a free mode in the design studio so i can try things freely").
-// Anything goes: all colours, no rules. Discarded ones go to the Discarded folder.
+// Anything goes: all colors, no rules. Discarded ones go to the Discarded folder.
 // Off the dev server, the project's sketches show too; changing one copies it into this browser.
 export const sketches = () => (mine() ? [...mine().sketches, ...base.sketches.filter((b) => !mine().sketches.some((s) => s.id === b.id))] : base.sketches);
 function ownSketch(id) {

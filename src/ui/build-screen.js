@@ -28,7 +28,7 @@ export class BuildScreen {
       this.saveBtn,
       iconBtn(icons.centre, 'Re-centre', () => view.recentreView()));
     this.strip = h('div.palette-strip');
-    // The colour cubes slide sideways (drag, wheel, trackpad); the eraser stays pinned on the left.
+    // The color cubes slide sideways (drag, wheel, trackpad); the eraser stays pinned on the left.
     this.palTrack = h('div.pal-track');
     this.palWrap = h('div.pal-scroll', this.palTrack);
     this.scroller = new PaletteScroller(this.palWrap, this.palTrack, {
@@ -36,7 +36,7 @@ export class BuildScreen {
     });
     this.hint = h('div.hint');
     this.extra = h('div.build-extra');
-    // Free build and Studio editor: the tools sit together just above the colours.
+    // Free build and Studio editor: the tools sit together just above the colors.
     // Ben: "The tools like paint, undu and erase, need to be together."
     this.tools = h('div.tool-bar');
     this.root.append(this.top, this.coinPill, this.extra, this.hint, this.tools, this.strip);
@@ -87,7 +87,7 @@ export class BuildScreen {
     this.view.setPaletteShape('cube');
     this.model = model;
     this.hooks = hooks;
-    // Blocky app: loose building (no automatic cubes, wrong colours allowed) and an Erase button.
+    // Blocky app: loose building (no automatic cubes, wrong colors allowed) and an Erase button.
     const blocky = STYLE === 'blocky';
     this.board = new PuzzleBoard(model.cubes, savedKeys, { loose: hooks.loose ?? blocky });
     this.history = []; // Undo while building (blocky app): earlier { placed, wrong } states, newest last
@@ -110,14 +110,14 @@ export class BuildScreen {
       this.tools.replaceChildren(h('div.tool-group', this.toolBtns.erase), this.undoBtn);
       this.updateUndo();
     }
-    this.select(null); // like the original, no colour is picked at the start
+    this.select(null); // like the original, no color is picked at the start
     this.refresh();
-    this.say(savedKeys.length ? 'Welcome back: carry on building' : 'Tap a colour, then tap matching squares', 2600);
+    this.say(savedKeys.length ? 'Welcome back: carry on building' : 'Tap a color, then tap matching squares', 2600);
     coach.next('build');
     const first = [...this.slots.values()][0];
     setTimeout(() => {
-      if (coach.is('color') && first) coach.show('color', first.el, 'Pick a colour');
-      else if (coach.is('place')) coach.show('place', null, 'Now tap a square of the same colour on the model');
+      if (coach.is('color') && first) coach.show('color', first.el, 'Pick a color');
+      else if (coach.is('place')) coach.show('place', null, 'Now tap a square of the same color on the model');
       else if (coach.is('turn')) coach.show('turn', null, 'Drag to turn the Duckling and find more squares');
     }, 500);
     if (this.board.isDone()) setTimeout(() => this.view.celebrate(), 300);
@@ -163,9 +163,9 @@ export class BuildScreen {
     const items = [];
     this.strip.replaceChildren();
     this.palTrack.replaceChildren();
-    // Secret models: palette cubes work like the original buckets (tap = pick colour,
+    // Secret models: palette cubes work like the original buckets (tap = pick color,
     // drag out = carry a cube onto a square), so the strip fits without scrolling.
-    // Free build: plain taps, and the strip scrolls sideways for the bigger colour list.
+    // Free build: plain taps, and the strip scrolls sideways for the bigger color list.
     const buckets = !withEraser;
     this.strip.classList.toggle('buckets', buckets);
     for (const c of colors) {
@@ -184,7 +184,7 @@ export class BuildScreen {
     this.view.setPalette(items, this.palWrap);
   }
 
-  // Puzzle Erase on/off. Picking a colour turns it off again.
+  // Puzzle Erase on/off. Picking a color turns it off again.
   setPuzzleErase(on) {
     this.tool = on ? 'erase' : 'add';
     this.toolBtns.erase.classList.toggle('on', on);
@@ -196,7 +196,7 @@ export class BuildScreen {
     } else this.select(null);
   }
 
-  // Original choose(): tapping the picked colour again puts it down; a used-up colour can't be picked.
+  // Original choose(): tapping the picked color again puts it down; a used-up color can't be picked.
   choose(c) {
     if (this.tool === 'erase') this.setPuzzleErase(false);
     if (this.selected === c) {
@@ -207,7 +207,7 @@ export class BuildScreen {
       this.say(`Tap ${COLORS[c].name} squares`);
       if (coach.is('color')) {
         coach.next('color');
-        coach.show('place', null, 'Now tap a square of the same colour on the model');
+        coach.show('place', null, 'Now tap a square of the same color on the model');
       }
     } else this.say(`No ${COLORS[c].name} cubes left to place`);
   }
@@ -222,13 +222,13 @@ export class BuildScreen {
     if (s) this.scroller.reveal(s.el);
   }
 
-  // Free build / Studio: tapping a colour while erasing goes back to adding (or painting).
+  // Free build / Studio: tapping a color while erasing goes back to adding (or painting).
   pickColor(c) {
     if (this.tool === 'erase') this.setTool(this.paintMode ? 'paint' : 'add', true);
     this.select(c);
   }
 
-  // The tool bar: Add, Paint (Studio editor only), Erase, then Undo, side by side above the colours.
+  // The tool bar: Add, Paint (Studio editor only), Erase, then Undo, side by side above the colors.
   buildTools(withPaint) {
     const btn = (id, icon, label) => h(`button.tool-btn.tool-${id}`, { onClick: () => this.setTool(id === 'paint' && this.tool === 'paint' ? 'add' : id), 'aria-label': label }, h('span.ico', { html: icon }), h('span', label));
     this.toolBtns = { add: btn('add', icons.plus, 'Add') };
@@ -246,7 +246,7 @@ export class BuildScreen {
     // Ben: "when you click paint i want the cubes to turn into waterdroplets."
     this.view.setPaletteShape(tool === 'paint' ? 'drop' : 'cube');
     this.select(this.selected);
-    if (!quiet) this.say(tool === 'paint' ? 'Tap a cube to give it the picked colour' : tool === 'erase' ? 'Tap a cube to remove it' : 'Tap any side to add a cube', 2200);
+    if (!quiet) this.say(tool === 'paint' ? 'Tap a cube to give it the picked color' : tool === 'erase' ? 'Tap a cube to remove it' : 'Tap any side to add a cube', 2200);
   }
 
   refresh() {
@@ -295,10 +295,10 @@ export class BuildScreen {
       }
       this.trappedSeen = trapped;
       if (e.wrong) {
-        this.say(`That's not the right colour. Erase it and try again`, 2200);
+        this.say(`That's not the right color. Erase it and try again`, 2200);
         return;
       }
-      // Original letGo(): when the picked colour runs out it is put down, with a message.
+      // Original letGo(): when the picked color runs out it is put down, with a message.
       if (this.selected && !this.board.remaining()[this.selected] && !e.done) {
         this.say(`All the ${COLORS[this.selected].name} cubes are on`);
         this.select(null);

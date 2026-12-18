@@ -32,7 +32,7 @@ export function swatches(colors, locked) {
   return h(`div.swatches${locked ? '.locked' : ''}`, colors.map((c) => h('i', { style: { background: hexCss(c) } })));
 }
 
-// A simple capsule drawing: coloured top, white bottom, by size.
+// A simple capsule drawing: colored top, white bottom, by size.
 const CAPSULE_COLORS = { S: ['#7cc6ff', '#4aa3ff'], M: ['#ffb36b', '#ff8a5c'], L: ['#ff8fb8', '#ff5c8a'] };
 export function capsuleArt(size, big = false) {
   const [a, b] = CAPSULE_COLORS[size];

@@ -39,7 +39,7 @@ const THROW_FROM_Y = -0.95; // it starts near the bottom of the screen, under th
 const CUBE = CUBE_SIZE; // original cubeGeo = BoxGeometry(0.96, ...); v2: 0.985 so cubes nearly touch (look.js)
 const MARK = 0.44; // markGeo = PlaneGeometry(0.44, 0.44)
 const FRAME = 0.6; // frameGeo = PlaneGeometry(0.6, 0.6)
-const FRAME_COLOR = 0xf4f4f4; // frameMat colour 16053492
+const FRAME_COLOR = 0xf4f4f4; // frameMat color 16053492
 const FACE_OFF = CUBE / 2 + 0.005; // squares sit just above the face (original: 0.485 on a 0.96 cube)
 const GHOST_OPACITY = 0.45; // original ghostMats opacity 0.85; v2: Ben wants the preview cube "more translucent"
 const GHOST_LERP_TAP = 0.05; // tap ghost glides to its square: 1 - exp(-dt * 0.05)
@@ -118,7 +118,7 @@ export class BuildView {
     // make a dotted outline of the missing cubes instead?" ... "not dotted, can you make it more line
     // dotted?" A dashed outline of the missing cube (each of its 12 edges as 4 short dashes), shown
     // through the cubes in front, still (no animation). Dark dashes on slightly wider light ones, so they
-    // read on every colour. Dashes are thin bars, because WebGL lines are only one pixel wide.
+    // read on every color. Dashes are thin bars, because WebGL lines are only one pixel wide.
     const dashes = (w, pad = 0) => {
       const parts = [];
       const E = 0.5, len = 0.15;
@@ -179,7 +179,7 @@ export class BuildView {
   }
 
   // Original materials: MeshLambertMaterial cubes, MeshBasicMaterial double-sided squares, 85% ghost.
-  // v2: cubes are glossy plastic (Ben: "a bit of gloss"); squares stay flat and untoned so their colours match.
+  // v2: cubes are glossy plastic (Ben: "a bit of gloss"); squares stay flat and untoned so their colors match.
   mat(c) {
     return this.mats[c] || (this.mats[c] = plastic(COLORS[c].hex));
   }
@@ -189,7 +189,7 @@ export class BuildView {
   markMat(c) {
     return this.markMats[c] || (this.markMats[c] = new THREE.MeshBasicMaterial({ color: COLORS[c].hex, side: THREE.DoubleSide, toneMapped: false }));
   }
-  // The see-through preview cube, with a thin soft outline in its own colour so it reads as a preview.
+  // The see-through preview cube, with a thin soft outline in its own color so it reads as a preview.
   ghostMesh(c) {
     const mesh = new THREE.Mesh(this.cubeGeo, this.ghostMat(c));
     this.ghostEdges = this.ghostEdges || new THREE.EdgesGeometry(new THREE.BoxGeometry(CUBE, CUBE, CUBE));
@@ -255,7 +255,7 @@ export class BuildView {
   syncCubes() {
     this.cancelAim();
     this.dropHeld();
-    // What should be on screen: every built cube and its shown colour (puzzle: placed and wrong cubes).
+    // What should be on screen: every built cube and its shown color (puzzle: placed and wrong cubes).
     const want = new Map(this.builtKeys().map((k) => [k, this.board.colorAt ? this.board.colorAt(k) : this.board.cubes.get(k)]));
     for (const [k, m] of this.meshes) {
       if (!want.has(k)) {
@@ -349,7 +349,7 @@ export class BuildView {
       }
       this.markers.push({ obj: g, face: f });
     }
-    // Loose building: a wrong cube shows a red X on each open side instead of colour squares.
+    // Loose building: a wrong cube shows a red X on each open side instead of color squares.
     // Ben: "when a wrong cube is placed, make a red x appear on the facet instead of color indicators."
     for (const k of this.board.trappedWrong ? this.board.trappedWrong() : []) {
       const s = new THREE.Sprite(this.xRayMat);
@@ -430,7 +430,7 @@ export class BuildView {
     this.tool = tool;
     if (tool === 'erase') this.brush = null;
   }
-  // Design Studio: paint = tap a cube to give it the current colour (keeps the brush).
+  // Design Studio: paint = tap a cube to give it the current color (keeps the brush).
   setPaint(color) {
     this.brush = color;
     this.tool = 'paint';
@@ -478,7 +478,7 @@ export class BuildView {
     }
   }
 
-  // Pressing a palette cube (original: pressing a bucket). A tap picks the colour; dragging it
+  // Pressing a palette cube (original: pressing a bucket). A tap picks the color; dragging it
   // more than 14px picks up a cube you carry onto a square (the original magnet mode).
   bucketDown(e, color) {
     if (!this.active || this.ended) return;
@@ -979,7 +979,7 @@ export class BuildView {
     this.placeCamera();
   }
 
-  // v2 palette: the selected (or carried) colour's cube floats up and turns slowly.
+  // v2 palette: the selected (or carried) color's cube floats up and turns slowly.
   renderHud(now, dt) {
     if (!this.stripEl || !this.hudCubes.size) return this.hudRenderer.clear();
     const strip = this.stripEl.getBoundingClientRect();

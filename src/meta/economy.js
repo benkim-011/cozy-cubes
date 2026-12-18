@@ -69,8 +69,8 @@ export function dailyMachine() {
 
 // Ben: "if a duck in the series is blue, then the duck model will always have a blue capsule. Colors can't be
 // repeated within a capsule machine, but can be repeated beyond the capsule machine." Each model prefers a
-// colour picked from its id (so it never changes), and models in the same machine, taken smallest number
-// first, move on to the next free colour if theirs is taken.
+// color picked from its id (so it never changes), and models in the same machine, taken smallest number
+// first, move on to the next free color if theirs is taken.
 export function machineColors(id) {
   const pool = [...(getMachine(id)?.pool || [])].sort((a, b) => a.number - b.number);
   const used = new Set();
@@ -200,11 +200,11 @@ export function seriesStats(seriesId) {
   return { total: ms.length, live: live.length, owned: live.filter((m) => owns(m.id)).length, built: live.filter((m) => hasBuilt(m.id)).length, done: !!s().setsDone[seriesId] };
 }
 
-// Colour sets the player can use in free build.
+// Color sets the player can use in free build.
 export function colorSets() {
   return [
     { ...STARTER_COLORS, unlocked: true, how: '' },
-    // A colour set already won stays even if its group was deleted in the Studio.
+    // A color set already won stays even if its group was deleted in the Studio.
     ...allSeries().filter((x) => SERIES.includes(x) || s().setsDone[x.id]).map((x) => ({ ...x.colorSet, unlocked: !!s().setsDone[x.id], how: `Finish the ${x.name} set` })),
   ];
 }

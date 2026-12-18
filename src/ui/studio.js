@@ -48,7 +48,7 @@ export function studioScreen(ctx) {
     live.filter((m) => m.series === s.id).map((m) => designRow(ctx, m)),
     s.made && !live.some((m) => m.series === s.id) && h('div.card.sketch-empty', 'Empty group. Use Move on a design, or Make this a design on a sketch, to fill it.')));
 
-  // Free mode: sketches with every colour and tool, no rules.
+  // Free mode: sketches with every color and tool, no rules.
   const allSketches = sketches();
   const liveSketches = allSketches.filter((s) => !s.discarded);
   const binSketches = allSketches.filter((s) => s.discarded);
@@ -57,7 +57,7 @@ export function studioScreen(ctx) {
       h('button.btn-main.small.new-sketch', { onClick: () => ctx.openSketch(newSketch()) }, h('span.ico', { html: icons.plus }), 'New sketch')),
     liveSketches.length
       ? liveSketches.map((s) => sketchRow(ctx, s))
-      : h('div.card.sketch-empty', 'Tap New sketch to build anything you like, with every colour.'));
+      : h('div.card.sketch-empty', 'Tap New sketch to build anything you like, with every color.'));
 
   // Discarded designs are kept, out of the way, in a folder that opens and closes.
   const goneGroups = allSeries().filter((g) => groupDeleted(g.id));

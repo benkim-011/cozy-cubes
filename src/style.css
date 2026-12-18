@@ -132,7 +132,7 @@ svg { display: block; width: 100%; height: 100%; }
 .pal-scroll.fits { justify-content: center; cursor: default; }
 .pal-track { position: relative; display: flex; gap: 4px; align-items: stretch; flex: none; will-change: transform; }
 .pal-scroll.fits .pal-track { flex: 1; justify-content: center; }
-/* Soft fades where more colour cubes are hidden (drawn over the 3D cubes, in the card's white). */
+/* Soft fades where more color cubes are hidden (drawn over the 3D cubes, in the card's white). */
 .pal-scroll::before, .pal-scroll::after { content: ''; position: absolute; top: 0; bottom: 0; width: 34px; z-index: 2;
   pointer-events: none; opacity: 0; transition: opacity 0.2s; }
 .pal-scroll::before { left: 0; background: linear-gradient(90deg, #fff 15%, rgba(255, 255, 255, 0)); }
@@ -476,7 +476,7 @@ svg { display: block; width: 100%; height: 100%; }
 .rename-btn:hover { background: #fff; color: var(--ink); }
 .delete-group-btn:hover { color: #e0565b; }
 
-/* Tool bar (free build and Studio editor): Add / Paint / Erase together, then Undo, above the colours.
+/* Tool bar (free build and Studio editor): Add / Paint / Erase together, then Undo, above the colors.
    Ben: "The tools like paint, undu and erase, need to be together." */
 .tool-bar { display: none; }
 .build-screen.has-tools .tool-bar {

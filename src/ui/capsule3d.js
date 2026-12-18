@@ -1,10 +1,10 @@
 // Glossy 3D capsules (Ben: "I want the capsule to be 3d and glossy with the color of the capsule coherent
-// with the model"). Each colour is painted once on a small canvas (light 2D gradients, no shaders) and kept
-// as a picture. A capsule is drawn as two pieces, a white top and a coloured bottom, split along the
+// with the model"). Each color is painted once on a small canvas (light 2D gradients, no shaders) and kept
+// as a picture. A capsule is drawn as two pieces, a white top and a colored bottom, split along the
 // seam, so it can pop open.
 import { h } from './dom.js';
 
-// The capsule colours. A model always keeps its colour (see capsuleColor in economy.js).
+// The capsule colors. A model always keeps its color (see capsuleColor in economy.js).
 export const CAPSULE_PALETTE = [
   { name: 'Cherry', c: '#ff4d5e' },
   { name: 'Tangerine', c: '#ff8a2b' },
@@ -56,7 +56,7 @@ function paint(color, part) {
   const c = cv.getContext('2d');
 
   if (part !== 'top') {
-    // solid coloured bottom half
+    // solid colored bottom half
     c.save();
     bottomPath(c);
     c.clip();

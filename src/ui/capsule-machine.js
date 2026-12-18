@@ -7,7 +7,7 @@
 // feels like the phone's own swiping; mouse drag and arrow buttons on a computer). Each machine has a glass
 // dome of capsules (fewer as the bin empties), a coin slot, a crank and a chute. Paying runs: coin drops in,
 // crank turns, the capsules tumble, one capsule rolls out of the chute and bounces; tap it to open.
-// Below each machine, its label: every model the bin holds, as a shadow with "?" until built, then in colour
+// Below each machine, its label: every model the bin holds, as a shadow with "?" until built, then in color
 // with its name.
 import { h, toast } from './dom.js';
 import { icons } from './icons.js';
@@ -20,7 +20,7 @@ import { thumb } from '../game/thumbs.js';
 import * as fx from '../game/fx.js';
 import * as coach from './coach.js';
 
-// Machine body colours, one per category in order.
+// Machine body colors, one per category in order.
 const BODY_COLORS = [['#ff6f91', '#e84d73'], ['#4aa3ff', '#2f86e0'], ['#ffb020', '#ec9600'], ['#40b86a', '#2c9a52'], ['#9b7bff', '#7c59ee'], ['#ff8a4c', '#ec6c2a']];
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -62,7 +62,7 @@ function flyCoin(fromEl, toEl, delay, onLeave) {
 // i want to see is the category, price, and progress." No focus = the wall; a machine id = that machine.
 // One machine look for the wall and the machine view (Ben: "I like the look of this machine more than the one
 // in the wall. make the top of this machine more rectangular so it fits nicely in the wall and make the look
-// the same in this menu as well."): name sign, a glass case of capsules, a coloured body with the coin slot,
+// the same in this menu as well."): name sign, a glass case of capsules, a colored body with the coin slot,
 // the handle and the chute.
 function buildMachine(b, onHandle) {
   const si = SERIES.indexOf(b.series);
@@ -143,7 +143,7 @@ export function capsulesScreen(ctx, focus) {
     // can click it before putting the coins in, but it just turns and does nothing")
     const { machine, dome, crank, tray } = buildMachine(b, () => turn());
 
-    // the label: every model this machine holds, with its capsule colour
+    // the label: every model this machine holds, with its capsule color
     const builtN = pool.filter((m) => eco.hasBuilt(m.id)).length;
     const label = h('div.m-label',
       h('div.m-label-title', builtN === pool.length ? 'Every model built!' : `${builtN} of ${pool.length} built`),
@@ -225,7 +225,7 @@ export function capsulesScreen(ctx, focus) {
       crank.classList.remove('turn');
       dome.classList.remove('tumble');
       const color = colors.get(got.modelId).c;
-      // one capsule of the right colour leaves the dome
+      // one capsule of the right color leaves the dome
       const ball = [...dome.querySelectorAll('.m-ball')].reverse().find((x) => x.src === capsuleSrc(color));
       if (ball) ball.classList.add('gone');
       // it rolls out of the chute and bounces in the tray
