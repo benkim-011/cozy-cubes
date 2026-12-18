@@ -740,3 +740,6 @@ body.blocky.play .lobby-cabinet .shelf-hint { color: #a07250; }
 .build-btn.idle { opacity: 0.75; }
 .m-crank { border: 0; padding: 0; cursor: pointer; }
 .m-crank:active { transform: rotate(40deg); }
+.machine-area { max-width: 520px; margin: 0 auto; }
+.machine-strip { padding-left: 12%; padding-right: 12%; }
+.machine-slide { flex-basis: 76%; }
