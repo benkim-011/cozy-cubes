@@ -92,10 +92,10 @@ export function coin(at = 0) {
   tone(a, 1320, { at, dur: 0.07, vol: 0.12, type: 'triangle' });
   tone(a, 1980, { at: at + 0.06, dur: 0.16, vol: 0.12, type: 'triangle' });
 }
-// the handle turns: three quick ratchet clicks
+// the handle turns: five quick ratchet clicks
 export function turn() {
   const a = go('turn');
-  if (a) for (let i = 0; i < 3; i++) playClick(a, 0.62, 0.8, i * 0.085);
+  if (a) for (let i = 0; i < 5; i++) playClick(a, 0.62, 0.8, i * 0.085);
 }
 // a capsule drops into the tray
 export function drop() {
