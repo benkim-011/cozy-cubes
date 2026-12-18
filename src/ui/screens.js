@@ -139,23 +139,28 @@ function lobbyScreen(ctx) {
 
   const cabinet = h('div.lobby-cabinet', shelvesBody(ctx, { caps: false, back: () => ctx.go('home') }));
 
-  // the big round Build button: carries on the current model (the ring shows how far you are)
+  // Ben: "i like that capsules is in the middle. but now there are two capsule buttons." The big round
+  // middle button is always the capsule machines; Build (left) carries on the current model, with a ring
+  // showing how far along it is.
   const placed = next ? (st.progress[next.id] || []).length + 1 : 0;
-  const play = h('button.lobby-play', {
+  const play = h('button.lobby-play', { onClick: leave(() => ctx.go('capsules')) },
+    h('span.ico', { html: icons.capsule }),
+    h('b', 'Capsules'));
+  const navBtn = (icon, label, onClick, cls = '') => h(`button.lobby-nav-btn${cls}`, { onClick: leave(onClick) }, h('span.ico', { html: icon }), h('span', label));
+  const buildBtn = h(`button.lobby-nav-btn.build-btn${next ? '' : '.idle'}`, {
     style: { '--p': `${next ? Math.round((360 * placed) / next.pieces) : 0}deg` },
-    onClick: leave(() => (next ? ctx.openModel(next) : caps.length ? openCapsuleFlow(ctx, caps[0].c.id, () => ctx.go('home')) : ctx.go('capsules'))),
-  },
-    h(`span.ico${next ? '.filled' : ''}`, { html: next ? icons.play : icons.capsule }),
-    h('b', next ? (placed > 1 ? 'Continue' : 'Build') : caps.length ? 'Open' : 'Capsules'));
-  const navBtn = (icon, label, onClick) => h('button.lobby-nav-btn', { onClick: leave(onClick) }, h('span.ico', { html: icon }), h('span', label));
+    title: next ? (eco.hasBuilt(next.id) ? next.name : next.secretName) : 'Open a capsule to get a model',
+    onClick: leave(() => (next ? ctx.openModel(next) : ctx.go('capsules'))),
+  }, h('span.ico.ring', { html: icons.play }), h('span', next && placed > 1 ? 'Continue' : 'Build'));
   const options = () => choiceSheet('Options', 'Cozy Cubes test build.', [
+    { label: '+1000 test coins', onClick: () => { eco.addCoins(1000); ctx.go('home'); } },
     { label: 'Reset progress', onClick: () => confirmSheet('Start over?', 'This clears all coins, models and builds on this device.', 'Start over', () => { reset(); eco.ensureStarter(); ctx.go('home'); }) },
     { label: 'Close', main: true },
   ]);
   const nav = h('nav.lobby-nav',
-    navBtn(icons.capsule, 'Capsules', () => ctx.go('capsules')),
+    buildBtn,
     navBtn(icons.shelf, 'Collection', () => ctx.go('shelf', 'collection')),
-    h('div.lobby-nav-mid', play, next && h('div.lobby-next', eco.hasBuilt(next.id) ? next.name : next.secretName)),
+    h('div.lobby-nav-mid', play),
     navBtn(icons.build, 'Free build', () => ctx.go('free')),
     navBtn(icons.gear, 'Options', options));
 
