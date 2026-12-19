@@ -47,7 +47,9 @@ export const MOVES = {
   float: { speed: 1.5, accel: 1.4, turn: 1.6, pause: [1.5, 4], range: [4, 9], hover: 0.5, bob: 0.3 },
   // Ben: "flight can be faster. like its flying. right now it looks like its magically floating." speed: cruise;
   // turn: most it turns (radians a second); bank: most it leans into a turn; climb/dive: most up and down speed
-  fly: { speed: 6, turn: 0.75, low: 1.8, high: 7, climb: 3, dive: 7, bank: 0.75, every: [3, 7] },
+  // Ben: "the flight animation is a bit glitchy. lets keep the flight animation above the island." It flies over the
+  // grass only (out to edge past it), between low and high. turnRate: how fast its turning can change (smooth)
+  fly: { speed: 6, turn: 0.8, turnRate: 1.6, low: 1.5, high: 6, climb: 2.2, dive: 3.5, bank: 0.7, edge: 1, every: [2.5, 6] },
   // Ben: "the planet is not orbiting right now. it just stays still. if its a speed thing i want it to orbit faster."
   // lap: seconds for one time round, lap[0] + lap[1] per unit of radius, kept between lap[2] and lap[3] (so nearer
   // ones go round sooner, and even the outermost one visibly moves); still: within this of the middle it only spins
@@ -191,14 +193,7 @@ export const SKY = { R: ISLAND.R * 2, below: DEPTH * 2, above: ISLAND.R * 2 };
 const overIsland = (x, z) => Math.max(Math.abs(x), Math.abs(z)) < ISLAND.R + 0.5;
 let orbitLine = null, orbitHandle = null; // the faint ring shown while placing a planet, and its tilt handle
 let ringFor = null; // { a, until, drag } the planet whose ring is showing
-// Ben: "i cant find my pterodactyl". Flyers keep to what the default view shows (Center always brings them into
-// sight): across, and up and down between the lobby's top bar and its bottom buttons (filled in by fitCamera)
-const homeView = { halfW: ISLAND.R * 1.5, top: ISLAND.R, bottom: -ISLAND.R };
-// where a point shows in the default view, at the current turn: u across, v up (world units from the middle)
-function viewPos(x, y, z) {
-  const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
-  return { u: x * cy - z * sy, v: y * cp - sp * (x * sy + z * cy) };
-}
+
 // Ben: "i also want a way for the camera to lock in on a model on the island and follow it around. make it
 // intuitive and not some menu i have to open and close." Tap a model: it's selected (a soft ring under it) and
 // the camera glides to it and follows it. Pinch zooms in on it; turning the island turns around it. Tap empty
@@ -319,7 +314,7 @@ export function setFigures(list) {
     blob.position.y = 0.03;
     const r = Math.min(3, (Math.max(geo.w, geo.d) * s) / 2); // its footprint: half its larger side (capped)
     const has = f.spot && Number.isFinite(f.spot.x);
-    const p = has ? (air ? inSky({ x: f.spot.x, z: f.spot.z }) : clampIn({ x: f.spot.x, z: f.spot.z }, r)) : freeSpot(r);
+    const p = has ? (mv.move === 'orbit' ? inSky({ x: f.spot.x, z: f.spot.z }) : clampIn({ x: f.spot.x, z: f.spot.z }, r)) : freeSpot(r);
     const a = { fig: f.fig, n: cubes.size, mesh, blob, s, r, foot, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
       move: mv, air, phase: 'pause', t: rand(0, 2), squash: 0, tilt: 0, spin: 0, v: 0, bobT: rand(0, 6) };
     if (mv.move === 'orbit') {
@@ -475,94 +470,74 @@ function step(a, dt, sleepy) {
 
 // fly: forward at a steady speed, the rate of turning and the height drifting to new values every few seconds
 // (loops and gentle circles), banking into turns; heads back in when near the edge. Lands when the island sleeps.
+// toward v from x, by at most step (for smooth changes)
+const toward = (x, v, step) => x + Math.max(-step, Math.min(step, v - x));
 function fly(a, M, dt, sleepy) {
+  if (!Number.isFinite(a.x + a.y + a.z + a.a)) Object.assign(a, { x: 0, z: 0, y: M.low, a: 0, v: 0, vy: 0, wantY: M.low }); // (never lost to a bad number)
   if (sleepy) {
-    // over the grass it lands; out in the sky it just stays where it is
-    a.roll = (a.roll || 0) * 0.9;
-    a.tilt = (a.tilt || 0) * 0.9;
+    // lands on the grass and settles
+    a.roll = toward(a.roll || 0, 0, dt);
+    a.tilt = toward(a.tilt || 0, 0, dt);
     a.v = 0;
     a.vy = 0;
-    if (!overIsland(a.x, a.z) || a.y < 0) return Math.abs(a.roll) + Math.abs(a.tilt) > 0.01;
-    if (a.y <= 0.01) { a.y = 0; return Math.abs(a.roll) + Math.abs(a.tilt) > 0.01; }
+    a.turnNow = 0;
+    if (a.y <= 0.01) { a.y = 0; return Math.abs(a.roll) + Math.abs(a.tilt) > 0.001; }
     a.y = Math.max(0, a.y - dt * 1.5);
     return true;
   }
-  if (!Number.isFinite(a.x + a.y + a.z + a.a)) Object.assign(a, { x: 0, z: 0, y: M.low, a: 0, v: 0, vy: 0, wantY: M.low }); // (never lost to a bad number)
   a.v = a.v || M.speed * 0.6; // (taking off: it picks up speed)
   a.vy = a.vy || 0;
+  if (a.y < M.low && !(a.wantY > M.low)) a.wantY = rand(M.low + 1, M.high); // (just took off)
   if ((a.t -= dt) <= 0) {
     a.t = rand(M.every[0], M.every[1]);
     a.wantTurn = Math.random() < 0.35 ? rand(-1, 1) * M.turn : rand(-0.35, 0.35) * M.turn; // now and then a wide circle
-    // mostly not far above the grass, now and then way up high or down under the island
-    const r = Math.random();
-    a.wantY = r < 0.55 ? rand(M.low, M.high) : r < 0.8 ? rand(M.high, SKY.above) : rand(-SKY.below + 1, -DEPTH - 1.5);
-    // a swoop: from up high, a dive and then a pull up
-    if (a.y > M.low + 4 && Math.random() < 0.5) { a.wantY = Math.max(a.y - rand(5, 12), overIsland(a.x, a.z) ? M.low + 0.5 : -SKY.below + 1); a.swoop = true; }
-    a.t += Math.abs(a.wantY - a.y) / M.climb; // a long climb or dive gets the time it needs
-    if (Math.hypot(a.x, a.z) > ISLAND.R && Math.random() < 0.6) a.goHome = true; // out in the sky: mostly come back over (or under) the island
+    a.wantY = rand(M.low, M.high);
+    if (a.y > M.high - 1.5 && Math.random() < 0.5) { a.wantY = M.low + rand(0, 0.6); a.swoop = true; } // a swoop: dive low, then pull up
   }
-  if (a.swoop && a.y < a.wantY + 0.6) { a.swoop = false; a.wantY = a.y + rand(5, 9); a.t = Math.max(a.t, 2.5); } // bottom of the swoop: pull up
+  if (a.swoop && a.y < a.wantY + 0.4) { a.swoop = false; a.wantY = rand(M.high - 1.5, M.high); a.t = Math.max(a.t, 2.5); } // bottom of the swoop
+  // steering: look a second ahead; if that would leave the grass (plus its edge), turn toward the middle, harder
+  // the farther out it would be; and round another flyer near its height
   let turn = a.wantTurn ?? 0;
-  if (a.goHome) {
-    if (Math.hypot(a.x, a.z) < ISLAND.R * 0.5) a.goHome = false;
-    else { const home = Math.atan2(-a.x, -a.z), off = Math.atan2(Math.sin(home - a.a), Math.cos(home - a.a)); turn = Math.sign(off) * Math.min(Math.abs(off) * 2, M.turn); }
-  }
-  // heading under the island while over it: out past the edge first
-  if (a.wantY < -DEPTH && a.y > -DEPTH / 2 && overIsland(a.x, a.z)) {
-    const out = Math.atan2(a.x, a.z), off = Math.atan2(Math.sin(out - a.a), Math.cos(out - a.a));
-    turn = Math.sign(off) * M.turn;
-  }
-  const L = SKY.R, d = Math.hypot(a.x, a.z), margin = a.v / M.turn + 2; // (a turn takes room at speed)
-  if (d > L - margin) { // near the edge: curve back toward the middle
+  const L = ISLAND.R + M.edge, look = a.v * 1.3;
+  const ax = a.x + Math.sin(a.a) * look, az = a.z + Math.cos(a.a) * look;
+  const out = Math.max(Math.abs(ax), Math.abs(az)) - (L - 3);
+  if (out > 0) {
     const home = Math.atan2(-a.x, -a.z), off = Math.atan2(Math.sin(home - a.a), Math.cos(home - a.a));
-    turn = Math.sign(off) * M.turn;
+    turn = Math.sign(off || 1) * M.turn * Math.min(1.6, 0.6 + out / 3);
   }
-  // keep inside the default view: turn back in well before the side, and only climb or dive as far as still shows
-  {
-    const vp = viewPos(a.x, a.y, a.z), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
-    if (Math.abs(vp.u) > homeView.halfW - margin * 1.6 && vp.u * (Math.sin(a.a) * Math.cos(cam.yaw) - Math.cos(a.a) * Math.sin(cam.yaw)) > 0) { // (heading out)
-      const home = Math.atan2(-a.x, -a.z), off = Math.atan2(Math.sin(home - a.a), Math.cos(home - a.a));
-      turn = Math.sign(off) * M.turn;
+  for (const b of actors.values()) {
+    if (b === a || b.move.move !== 'fly' || Math.abs(b.y - a.y) > 1.2) continue; // (at clearly different heights they pass)
+    const dx = b.x - ax, dz = b.z - az;
+    if (Math.hypot(dx, dz) < (a.r + b.r) * 1.3) {
+      const side = Math.sin(a.a) * dz - Math.cos(a.a) * dx; // which side of it the other one is
+      turn = (side > 0 ? -1 : 1) * M.turn;
+      if (!a.swoop && !(a.dodge > 0)) { a.wantY = b.y > a.y ? Math.max(M.low, a.y - 1.5) : Math.min(M.high, a.y + 1.5); a.dodge = 2; } // and pass a little above or below (decided once)
     }
-    const depth = sp * (a.x * Math.sin(cam.yaw) + a.z * Math.cos(cam.yaw)); // (farther back shows higher up)
-    const hi = (homeView.top - 3 + depth) / cp, lo = (homeView.bottom + 2 + depth) / cp;
-    if (Number.isFinite(a.wantY)) a.wantY = Math.max(lo, Math.min(hi, a.wantY));
-    if (a.y > hi) { a.wantY = Math.min(a.wantY ?? hi, hi - 2); a.swoop = false; }
-    if (a.y < lo) a.wantY = Math.max(a.wantY ?? lo, lo + 2);
   }
-  a.turnNow = (a.turnNow || 0) + (turn - (a.turnNow || 0)) * Math.min(1, dt * 1.2);
-  const nearSide = Math.abs(viewPos(a.x, a.y, a.z).u) > homeView.halfW - 5;
-  if (nearSide) a.turnNow = turn; // (right at the side of the view: a sharp turn back)
+  if (a.dodge > 0) a.dodge -= dt;
+  // turning changes gradually (no snaps), and the heading follows it
+  a.turnNow = toward(a.turnNow || 0, turn, M.turnRate * dt);
   a.a += a.turnNow * dt;
   // up and down: eases toward the height it wants, diving faster than it climbs
-  const wantVy = Math.max(-M.dive, Math.min(M.climb, ((a.wantY ?? M.low) - a.y) * 0.6));
-  a.vy += (wantVy - a.vy) * Math.min(1, dt * 1.5);
+  const wantVy = Math.max(-M.dive, Math.min(M.climb, ((a.wantY ?? M.low) - a.y) * 0.9));
+  a.vy = toward(a.vy, wantVy, 4 * dt);
   // speed: faster in a dive, a little slower climbing; never stops in the air
-  const wantV = M.speed * (1 - Math.max(-0.9, Math.min(0.25, a.vy * 0.12)));
-  a.v += (wantV - a.v) * Math.min(1, dt * 1.2);
-  a.v = Math.max(M.speed * 0.6, a.v);
+  a.v = toward(a.v, M.speed * (1 - Math.max(-0.5, Math.min(0.2, a.vy * 0.12))), 3 * dt);
   a.x += Math.sin(a.a) * a.v * dt;
   a.z += Math.cos(a.a) * a.v * dt;
-  const d2 = Math.hypot(a.x, a.z);
-  if (d2 > L) { a.x *= L / d2; a.z *= L / d2; }
   a.y += a.vy * dt;
-  { // and never past the side of the default view
-    const u = viewPos(a.x, a.y, a.z).u, lim = homeView.halfW - 1.5;
-    if (Math.abs(u) > lim) { const e = u - Math.sign(u) * lim; a.x -= e * Math.cos(cam.yaw); a.z += e * Math.sin(cam.yaw); }
-  }
-  // never into the island's block: over it a flyer stays above the grass or below the hanging soil, so it only
-  // goes from above to under (or back) out past the edge
-  if (overIsland(a.x, a.z)) {
-    if (a.y > -DEPTH / 2) { if (a.y < M.low * 0.8) { a.y = M.low * 0.8; a.vy = Math.max(0, a.vy); } }
-    else if (a.y > -DEPTH - 1.5) { a.y = -DEPTH - 1.5; a.vy = Math.min(0, a.vy); }
-  }
-  if (a.y < -SKY.below || a.y > SKY.above) { a.y = Math.max(-SKY.below, Math.min(SKY.above, a.y)); a.vy = 0; }
-  // the look: leaning into turns, nose along its path, and flapping (a quick small wobble) while climbing; gliding
-  // (still wings) on the way down
+  // a gentle backstop only (steering keeps it well inside): a soft pull back in, never a jump
+  const o = Math.max(Math.abs(a.x), Math.abs(a.z)) - L;
+  if (o > 0) { const k = Math.min(1, dt * 3); if (Math.abs(a.x) > L) a.x -= Math.sign(a.x) * (Math.abs(a.x) - L) * k; if (Math.abs(a.z) > L) a.z -= Math.sign(a.z) * (Math.abs(a.z) - L) * k; }
+  if (a.y < M.low * 0.8 && a.vy < 0) a.vy = toward(a.vy, 0, 8 * dt);
+  // the look: leaning into turns, nose along its path, a quick small wing wobble while climbing, still wings gliding
+  // down; each changes by at most a little a frame, so nothing flips
   const flap = Math.max(0, Math.min(1, a.vy / M.climb + 0.25));
   a.flapT = (a.flapT || 0) + dt * 11;
-  a.roll = -Math.max(-M.bank, Math.min(M.bank, Math.atan((a.v * a.turnNow) / 6))) + Math.sin(a.flapT) * 0.07 * flap;
-  a.tilt = Math.max(-0.6, Math.min(0.6, -Math.atan2(a.vy, a.v))) + Math.cos(a.flapT) * 0.04 * flap;
+  const roll = -Math.max(-M.bank, Math.min(M.bank, Math.atan((a.v * a.turnNow) / 6))) + Math.sin(a.flapT) * 0.06 * flap;
+  const tilt = Math.max(-0.45, Math.min(0.45, -Math.atan2(a.vy, a.v))) + Math.cos(a.flapT) * 0.03 * flap;
+  a.roll = toward(a.roll || 0, roll, 2.5 * dt);
+  a.tilt = toward(a.tilt || 0, tilt, 2 * dt);
   return true;
 }
 
@@ -639,8 +614,7 @@ function separate() {
   const list = [...actors.values()];
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
-    if (a.air !== b.air || a.move.move === 'orbit' || b.move.move === 'orbit') continue; // ground and air don't meet; orbits space themselves
-    if (a.air && Math.abs(a.y - b.y) > a.r + b.r) continue; // two flyers at different heights pass
+    if (a.air || b.air) continue; // ground and air don't meet; planets space themselves and flyers steer round each other
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1e-3, min = a.r + b.r;
     if (d >= min) continue;
     const push = (min - d) / 2, ux = dx / d, uz = dz / d;
@@ -675,8 +649,6 @@ function fitCamera() {
   const upp = (2 * halfH) / hgt;
   const k = ((free.top - free.bottom) / 2) * upp - (follow ? 0 : 2.5 * Math.cos(cam.pitch)); // a followed model sits right in the middle
   Object.assign(camera, { left: -halfW, right: halfW, top: halfH + k, bottom: -halfH + k });
-  // the part of the default view (zoom 1, centred) not under the lobby's bars: flyers stay inside it
-  if (!follow) Object.assign(homeView, { halfW, top: halfH + k - free.top * upp, bottom: -halfH + k + free.bottom * upp });
   aimCamera();
 }
 function aimCamera() {
@@ -895,7 +867,7 @@ function moveCarried(e) {
   const a = carry && actors.get(carry.fig);
   const p = a && groundAt(e);
   if (!p) return;
-  if (a.air) inSky(p);
+  if (a.move.move === 'orbit') inSky(p);
   else clampIn(p, a.r);
   a.x = p.x;
   a.z = p.z;
