@@ -3,7 +3,7 @@
 import { h, iconBtn } from './dom.js';
 import { icons } from './icons.js';
 import { coinPill, topBar, modelCard, swatches, capsuleArt } from './common.js';
-import { confirmSheet, renameSheet, choiceSheet } from './overlays.js';
+import { confirmSheet, renameSheet, choiceSheet, overlay } from './overlays.js';
 import { capsuleEl } from './capsule3d.js';
 import { openCapsuleFlow } from './capsule-open.js';
 import * as eco from '../meta/economy.js';
@@ -564,14 +564,29 @@ export function checkShelf() {
 }
 
 // ---------- Free build list ----------
+// The models you've finished, to start a free build from (each once, however many copies stand on the shelf).
+function pickModelSheet(models, onPick) {
+  const o = overlay();
+  o.append(h('div.card.sheet.pick-model-sheet',
+    h('h2', 'Start from a model'),
+    h('p', 'Your model is copied into a new build, so you can add to it, recolor it or erase parts. The one on your shelf stays as it is.'),
+    h('div.pick-model-grid', models.map((m) => h('button.pick-model', { onClick: () => { o.remove(); onPick(m); } },
+      h('img', { src: thumb(m.cubes, m.id), alt: m.name, draggable: 'false' }),
+      h('span', m.name)))),
+    h('div.row', h('button.btn-soft', { onClick: () => o.remove() }, 'Cancel'))));
+}
+
 export function freeScreen(ctx) {
   const st = load();
+  const finished = liveModels().filter((m) => eco.hasBuilt(m.id));
   const sets = eco.colorSets();
   const list = [...st.projects].sort((a, b) => b.updated - a.updated);
   return h('div.screen.scroll-screen',
     h('div.wrap',
       topBar('Free build', () => ctx.go('home')),
       h('button.btn-main', { onClick: () => ctx.newProject() }, h('span.ico', { html: icons.plus }), 'New build'),
+      // start from a model you've finished, to add to it (only models on your shelf)
+      finished.length > 0 && h('button.btn-soft.from-model-btn', { onClick: () => pickModelSheet(finished, (m) => ctx.newProject(m)) }, h('span.ico', { html: icons.cube }), 'Start from a model'),
       h('div.section-title', 'Your color sets'),
       h('div.card.sets', sets.map((c) => h(`div.set-row${c.unlocked ? '' : '.locked'}`,
         h('div.set-name', c.unlocked ? null : h('span.ico', { html: icons.lock }), c.name),

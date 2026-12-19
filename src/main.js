@@ -163,9 +163,12 @@ function viewModel(m) {
 
 // ---------- free build ----------
 
-function newProject() {
+// Ben: "for the free build, make it possible to bring in a model that the user already made if they want to
+// add to that model." from = a finished model: its cubes are copied into a new build (the model itself and its
+// shelf figure stay as they are). Its own colours stay on its cubes; new cubes use the colour sets you own.
+function newProject(from = null) {
   const n = state.projects.length + 1;
-  const p = { id: Date.now().toString(36), name: `My build ${n}`, cubes: {}, updated: Date.now(), onShelf: false };
+  const p = { id: Date.now().toString(36), name: from ? `My ${from.name}` : `My build ${n}`, cubes: from ? Object.fromEntries(from.cubes) : {}, updated: Date.now(), onShelf: false, from: from ? from.id : undefined };
   state.projects.push(p);
   save.save();
   openProject(p);
