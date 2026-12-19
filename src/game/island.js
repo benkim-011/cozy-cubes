@@ -36,17 +36,22 @@ export const ISLAND = {
 //   bounce: little jumps toward a spot, facing where it goes, then a pause (animals, dinos)
 //   slide: drives in smooth curves, speeding up and slowing down, now and then stopping (cars)
 //   float: slides like a car, hovering a little off the ground with a gentle bob (shapes, desserts, planets)
+//   fly: wanders in the air at varying heights, in loops and gentle circles, banking into turns (pterodactyls)
+//   orbit: circles the island's middle at the distance it was left, floating and spinning (planets)
 //   stay: stands still (buildings)
+// Ben: "ok then add fly to pterodactyl and orbit to the planets". A model can override its group (MODEL_MOVE).
 // plus an optional spin (turns slowly round as it goes: planets) and per-group tweaks of the numbers.
 export const MOVES = {
   bounce: { hopLen: 1.1, hopTime: 0.42, height: 0.9, pause: [0.6, 2.4], range: [3, 7] },
   slide: { speed: 3.4, accel: 3, turn: 2.4, pause: [1, 3.5], range: [6, 12] },
   float: { speed: 1.5, accel: 1.4, turn: 1.6, pause: [1.5, 4], range: [4, 9], hover: 0.5, bob: 0.3 },
+  fly: { speed: 2.2, turn: 1.3, low: 1.8, high: 6, climb: 0.9, bank: 0.35, every: [2, 5] },
+  orbit: { speed: 0.6, hover: 1.4, bob: 0.4, minR: 3 },
   stay: {},
 };
-const PLANET = { move: 'float', spin: 0.35, speed: 0.5, accel: 0.6, pause: [0.3, 1.2], hover: 0.15, bob: 0.25 }; // as they were: slow, spinning, hardly stopping
+const PLANET = { move: 'orbit', spin: 0.35 };
 const GROUP_MOVE = { critter: 'bounce', farm: 'bounce', dinos: 'bounce', littledinos: 'bounce', sweet: 'float', cars: 'slide', space: PLANET, shapes: 'float' };
-const MODEL_MOVE = { windmill: 'stay', barn: 'stay' };
+const MODEL_MOVE = { windmill: 'stay', barn: 'stay', pterodactyl: 'fly', littlepterodactyl: 'fly' };
 // groups made in the Studio: going by their name (anything else floats)
 const NAME_MOVE = [[/dino|animal|critter|pet|farm|zoo|wild|bird|bug|sea|ocean|fish/i, 'bounce'], [/car|vehicle|truck|race/i, 'slide'], [/space|planet|star/i, PLANET]];
 // the movement of a model: its numbers, with .move = 'bounce' | 'slide' | 'float' | 'stay' and .spin (0 = none)
@@ -277,7 +282,9 @@ export function setFigures(list) {
     const mesh = new THREE.Mesh(geo.g, mat);
     mesh.scale.setScalar(s);
     mesh.userData.fig = f.fig;
-    const blob = new THREE.Mesh(blobGeo, blobMat);
+    const mv = moveOf(f.m, f.seriesName);
+    const air = mv.move === 'fly' || mv.move === 'orbit'; // off the ground: no ground steering, a shadow that fades
+    const blob = new THREE.Mesh(blobGeo, air ? blobMat.clone() : blobMat);
     const foot = Math.max(geo.w, geo.d) * s;
     blob.scale.set(foot * 1.15, 1, foot * 1.15);
     blob.position.y = 0.03;
@@ -285,7 +292,7 @@ export function setFigures(list) {
     const has = f.spot && Number.isFinite(f.spot.x);
     const p = has ? clampIn({ x: f.spot.x, z: f.spot.z }, r) : freeSpot(r);
     const a = { fig: f.fig, n: cubes.size, mesh, blob, s, r, foot, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
-      move: moveOf(f.m, f.seriesName), phase: 'pause', t: rand(0, 2), squash: 0, tilt: 0, spin: 0, v: 0, bobT: rand(0, 6) };
+      move: mv, air, phase: 'pause', t: rand(0, 2), squash: 0, tilt: 0, spin: 0, v: 0, bobT: rand(0, 6) };
     if (!has) hooks.onMoved && hooks.onMoved(a.fig, a.x, a.z, a.a);
     actors.set(f.fig, a);
     scene.add(mesh, blob);
@@ -297,12 +304,13 @@ export function setFigures(list) {
 function place(a) {
   const sq = 1 - a.squash;
   a.mesh.position.set(a.x, a.y, a.z);
-  a.mesh.rotation.set(a.tilt, a.a + a.spin, 0, 'YXZ');
+  a.mesh.rotation.set(a.tilt, a.a + a.spin, a.roll || 0, 'YXZ');
   a.mesh.scale.set(a.s * (1 + a.squash * 0.5), a.s * sq, a.s * (1 + a.squash * 0.5));
   a.blob.position.x = a.x;
   a.blob.position.z = a.z;
-  const lift = Math.max(0, 1 - a.y / 4);
+  const lift = a.air ? Math.max(0.35, 1 - a.y / 9) : Math.max(0, 1 - a.y / 4); // up high: smaller and fainter
   a.blob.scale.set(a.foot * 1.15 * lift, 1, a.foot * 1.15 * lift);
+  if (a.air) a.blob.material.opacity = Math.max(0.25, 1 - a.y / 8);
 }
 
 // Ben: "if they run into each other they dont move away they just keep moving forward into each other and get
@@ -310,8 +318,9 @@ function place(a) {
 // model that has made no headway for a while picks a clear direction.
 // the model a move to (x, z) would bump into (only when it brings them closer, so moving apart is always fine)
 function bumps(a, x, z) {
+  if (a.air) return null;
   for (const b of actors.values()) {
-    if (b === a) continue;
+    if (b === a || b.air) continue;
     const min = a.r + b.r, now = Math.hypot(b.x - a.x, b.z - a.z), then = Math.hypot(b.x - x, b.z - z);
     if (then < min && then < now) return b;
   }
@@ -320,7 +329,7 @@ function bumps(a, x, z) {
 // how much room there is around (x, z) for a, from the nearest other model
 function room(a, x, z) {
   let gap = Infinity;
-  for (const b of actors.values()) if (b !== a) gap = Math.min(gap, Math.hypot(b.x - x, b.z - z) - a.r - b.r);
+  for (const b of actors.values()) if (b !== a && !b.air) gap = Math.min(gap, Math.hypot(b.x - x, b.z - z) - a.r - b.r);
   return gap;
 }
 // pick a new spot to head for, inside the island; away from 'from' (a model in the way) when given, and in the
@@ -356,6 +365,8 @@ const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(
 function step(a, dt, sleepy) {
   const M = a.move;
   if (M.move === 'stay') return false;
+  if (M.move === 'fly') return fly(a, M, dt, sleepy);
+  if (M.move === 'orbit') return orbit(a, M, dt, sleepy);
   // float: hovering with a gentle bob (and a spin), settling down when the island is going to sleep
   let floating = false;
   if (M.move === 'float') {
@@ -423,11 +434,69 @@ function step(a, dt, sleepy) {
   return true;
 }
 
+// fly: forward at a steady speed, the rate of turning and the height drifting to new values every few seconds
+// (loops and gentle circles), banking into turns; heads back in when near the edge. Lands when the island sleeps.
+function fly(a, M, dt, sleepy) {
+  if (sleepy) {
+    a.roll = (a.roll || 0) * 0.9;
+    if (a.y <= 0.01) { a.y = 0; return Math.abs(a.roll) > 0.01; }
+    a.y = Math.max(0, a.y - dt * 1.5);
+    return true;
+  }
+  if ((a.t -= dt) <= 0) {
+    a.t = rand(M.every[0], M.every[1]);
+    a.wantTurn = Math.random() < 0.3 ? rand(-1, 1) * M.turn : rand(-0.4, 0.4) * M.turn; // now and then a full circle
+    a.wantY = rand(M.low, M.high);
+  }
+  let turn = a.wantTurn ?? 0;
+  const L = LIMIT() + 1, d = Math.hypot(a.x, a.z);
+  if (d > L - 3) { // near the edge: curve back toward the middle
+    const home = Math.atan2(-a.x, -a.z), off = Math.atan2(Math.sin(home - a.a), Math.cos(home - a.a));
+    turn = Math.sign(off) * M.turn * Math.min(1, (d - (L - 3)) / 2 + 0.4);
+  }
+  a.turnNow = (a.turnNow || 0) + (turn - (a.turnNow || 0)) * Math.min(1, dt * 1.5);
+  a.a += a.turnNow * dt;
+  a.roll = -a.turnNow * M.bank;
+  a.x += Math.sin(a.a) * M.speed * dt;
+  a.z += Math.cos(a.a) * M.speed * dt;
+  if (d > L) { a.x *= L / d; a.z *= L / d; }
+  a.y += Math.max(-M.climb * dt, Math.min(M.climb * dt, (a.wantY ?? M.low) - a.y));
+  a.tilt = Math.max(-0.25, Math.min(0.25, ((a.wantY ?? a.y) - a.y) * -0.08)); // nose up when climbing
+  return true;
+}
+
+// orbit: round the island's middle at the distance it is now (so after a drop, where it was left), floating
+// and spinning; slows down behind another planet on about the same ring rather than passing through it
+function orbit(a, M, dt, sleepy) {
+  const calm = sleepy ? Math.max(0, (a.calm ?? 1) - dt) : Math.min(1, (a.calm ?? 1) + dt);
+  a.calm = calm;
+  a.bobT += dt;
+  const want = M.hover + (Math.sin(a.bobT * 1.3) * 0.5 + 0.5) * M.bob * calm;
+  a.y += (want - a.y) * Math.min(1, dt * 2);
+  if (M.spin) a.spin += M.spin * dt * calm;
+  const R = Math.max(M.minR, Math.min(LIMIT() + 1, Math.hypot(a.x, a.z)));
+  let ang = Math.atan2(a.z, a.x);
+  let k = 1;
+  for (const b of actors.values()) {
+    if (b === a || b.move.move !== 'orbit') continue;
+    const near = Math.hypot(b.x - a.x, b.z - a.z) < (a.r + b.r) * 1.15;
+    const ahead = Math.sin(Math.atan2(b.z, b.x) - ang) > 0; // (counter-clockwise is forward)
+    if (near && ahead) k = 0.15;
+  }
+  ang += ((M.speed * k * calm) / R) * dt;
+  a.x = Math.cos(ang) * R;
+  a.z = Math.sin(ang) * R;
+  a.a = Math.atan2(-Math.sin(ang), Math.cos(ang)); // facing along the ring
+  return calm > 0 || Math.abs(want - a.y) > 0.01;
+}
+
 // keep models from standing in each other (a gentle push apart) and on the grass
 function separate() {
   const list = [...actors.values()];
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
+    if (a.air !== b.air || a.move.move === 'orbit' || b.move.move === 'orbit') continue; // ground and air don't meet; orbits space themselves
+    if (a.air && Math.abs(a.y - b.y) > a.r + b.r) continue; // two flyers at different heights pass
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1e-3, min = a.r + b.r;
     if (d >= min) continue;
     const push = (min - d) / 2, ux = dx / d, uz = dz / d;
@@ -439,7 +508,7 @@ function separate() {
     if (b.hx !== undefined && !bFixed) { b.hx += ux * push; b.hz += uz * push; }
     needDraw = true;
   }
-  for (const a of list) { clampIn(a, a.r); if (a.hx !== undefined) { const p = clampIn({ x: a.hx, z: a.hz }, a.r); a.hx = p.x; a.hz = p.z; } }
+  for (const a of list) { if (a.move.move === 'orbit') continue; clampIn(a, a.r); if (a.hx !== undefined) { const p = clampIn({ x: a.hx, z: a.hz }, a.r); a.hx = p.x; a.hz = p.z; } }
 }
 
 // ---------- camera ----------
@@ -669,8 +738,8 @@ export function drop() {
   const a = carry && actors.get(carry.fig);
   carry = null;
   if (!a) return;
-  a.y = 0;
-  a.squash = 0.18;
+  a.y = a.air ? 1.6 : 0; // (one in the air rises or sinks back to its height from where it was held)
+  a.squash = a.air ? 0 : 0.18;
   a.phase = 'pause';
   a.t = rand(1, 2);
   separate();
