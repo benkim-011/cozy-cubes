@@ -49,7 +49,11 @@ export const MOVES = {
   // turn: most it turns (radians a second); bank: most it leans into a turn; climb/dive: most up and down speed
   // Ben: "the flight animation is a bit glitchy. lets keep the flight animation above the island." It flies over the
   // grass only (out to edge past it), between low and high. turnRate: how fast its turning can change (smooth)
-  fly: { speed: 6, turn: 0.8, turnRate: 1.6, low: 1.5, high: 6, climb: 2.2, dive: 3.5, bank: 0.7, edge: 1, every: [2.5, 6] },
+  fly: { speed: 6, turn: 0.8, turnRate: 1.6, low: 1.5, high: 6, climb: 2.2, dive: 3.5, bank: 0.7, edge: 1, every: [2.5, 6],
+    // Ben: "its shaking side to side when it should more be bouncy. like goes up as it bounces and glides a bit, bounces
+    // up glides a bit." A flap: a quick hop up (rise, over flapS seconds, nose up, a little stretch); then a glide that
+    // eases back down (glideS seconds, nose a touch down); again. Climbing it flaps sooner, diving it glides longer.
+    rise: [0.45, 0.75], flapS: 0.18, glideS: [0.6, 1.0], climbGlide: 0.6, diveGlide: 1.6 },
   // Ben: "the planet is not orbiting right now. it just stays still. if its a speed thing i want it to orbit faster."
   // lap: seconds for one time round, lap[0] + lap[1] per unit of radius, kept between lap[2] and lap[3] (so nearer
   // ones go round sooner, and even the outermost one visibly moves); still: within this of the middle it only spins
@@ -513,7 +517,14 @@ function step(a, dt, sleepy) {
 const toward = (x, v, step) => x + Math.max(-step, Math.min(step, v - x));
 function fly(a, M, dt, sleepy) {
   if (!Number.isFinite(a.x + a.y + a.z + a.a)) Object.assign(a, { x: 0, z: 0, y: M.low, a: 0, v: 0, vy: 0, wantY: M.low }); // (never lost to a bad number)
+  // its path's height is base; the flap-and-glide hop rides on top (a.y = base + hop). Moved by anything else
+  // (picked up, put down, landed): start again from where it is.
+  if (a.base === undefined || Math.abs(a.base + (a.hop || 0) - a.y) > 1e-6) { a.base = a.y; a.hop = 0; a.flapU = undefined; }
   if (sleepy) {
+    a.base = undefined; // (it lands from where it is, hop and all)
+    a.pathTilt = undefined;
+    a.hop = 0;
+    a.pitchHop = 0;
     // lands on the grass and settles
     a.roll = toward(a.roll || 0, 0, dt);
     a.tilt = toward(a.tilt || 0, 0, dt);
@@ -526,6 +537,8 @@ function fly(a, M, dt, sleepy) {
   }
   a.v = a.v || M.speed * 0.6; // (taking off: it picks up speed)
   a.vy = a.vy || 0;
+  const hop = a.hop;
+  a.y = a.base; // (the path below works on the path's height; the hop goes back on at the end)
   if (a.y < M.low && !(a.wantY > M.low)) a.wantY = rand(M.low + 1, M.high); // (just took off)
   if ((a.t -= dt) <= 0) {
     a.t = rand(M.every[0], M.every[1]);
@@ -569,14 +582,40 @@ function fly(a, M, dt, sleepy) {
   const o = Math.max(Math.abs(a.x), Math.abs(a.z)) - L;
   if (o > 0) { const k = Math.min(1, dt * 3); if (Math.abs(a.x) > L) a.x -= Math.sign(a.x) * (Math.abs(a.x) - L) * k; if (Math.abs(a.z) > L) a.z -= Math.sign(a.z) * (Math.abs(a.z) - L) * k; }
   if (a.y < M.low * 0.8 && a.vy < 0) a.vy = toward(a.vy, 0, 8 * dt);
-  // the look: leaning into turns, nose along its path, a quick small wing wobble while climbing, still wings gliding
-  // down; each changes by at most a little a frame, so nothing flips
-  const flap = Math.max(0, Math.min(1, a.vy / M.climb + 0.25));
-  a.flapT = (a.flapT || 0) + dt * 11;
-  const roll = -Math.max(-M.bank, Math.min(M.bank, Math.atan((a.v * a.turnNow) / 6))) + Math.sin(a.flapT) * 0.06 * flap;
-  const tilt = Math.max(-0.45, Math.min(0.45, -Math.atan2(a.vy, a.v))) + Math.cos(a.flapT) * 0.03 * flap;
+  // flap, glide, flap: the hop goes up quickly (an ease-out) and floats back down (a gentle ease); each flap a little
+  // different, so it isn't robotic. All of it is continuous, so there are no jumps from frame to frame.
+  if (a.flapU === undefined) { a.flapU = 1; a.phaseF = 'glide'; a.glideS = rand(M.glideS[0], M.glideS[1]); a.from = hop; a.riseNow = 0; }
+  let pitch = 0, stretch = 0, h;
+  if (a.phaseF === 'flap') {
+    a.flapU = Math.min(1, a.flapU + dt / M.flapS);
+    const u = a.flapU;
+    h = a.from + (a.riseNow - a.from) * Math.sin((u * Math.PI) / 2);
+    pitch = -0.16 * Math.sin(u * Math.PI); // nose up
+    stretch = 0.1 * Math.sin(u * Math.PI);
+    if (u >= 1) {
+      // a glide: longer going down, shorter climbing
+      const k = Math.max(-1, Math.min(1, a.vy / 1.5));
+      const g = rand(M.glideS[0], M.glideS[1]) * (k > 0 ? 1 - (1 - M.climbGlide) * k : 1 + (M.diveGlide - 1) * -k);
+      Object.assign(a, { phaseF: 'glide', flapU: 0, glideS: g, from: h });
+    }
+  } else {
+    a.flapU = Math.min(1, a.flapU + dt / a.glideS);
+    const u = a.flapU;
+    h = a.from * (0.5 + 0.5 * Math.cos(u * Math.PI));
+    pitch = 0.07 * Math.sin(u * Math.PI); // nose a touch down
+    if (u >= 1) Object.assign(a, { phaseF: 'flap', flapU: 0, from: h, riseNow: rand(M.rise[0], M.rise[1]) });
+  }
+  a.hop = h;
+  a.pitchHop = pitch;
+  a.squash = -stretch;
+  a.base = a.y;
+  a.y = a.base + a.hop;
+  // the look: leaning into turns (smoothly, nothing else side to side), nose along its path plus the flap's nod
+  const roll = -Math.max(-M.bank, Math.min(M.bank, Math.atan((a.v * a.turnNow) / 6)));
+  const tilt = Math.max(-0.45, Math.min(0.45, -Math.atan2(a.vy, a.v)));
   a.roll = toward(a.roll || 0, roll, 2.5 * dt);
-  a.tilt = toward(a.tilt || 0, tilt, 2 * dt);
+  a.pathTilt = toward(a.pathTilt ?? a.tilt ?? 0, tilt, 2 * dt);
+  a.tilt = a.pathTilt + a.pitchHop;
   return true;
 }
 
@@ -1130,7 +1169,7 @@ function frame(now) {
     if (!carry) {
       const k = 1 - Math.exp(-dt * (f.move.move === 'fly' ? FOLLOW_EASE_AIR : FOLLOW_EASE));
       const dx = f.x - cam.tx, dz = f.z - cam.tz;
-      const dy = (f.air ? f.y : 0) - (cam.ty || 0); // (up or down with one in the sky)
+      const dy = (f.air ? f.y - (f.hop || 0) * 0.8 : 0) - (cam.ty || 0); // (up or down with one in the sky; only a little of a flyer's flap bounce)
       if (Math.abs(dx) + Math.abs(dz) + Math.abs(dy) > 0.01) { cam.tx += dx * k; cam.tz += dz * k; cam.ty = (cam.ty || 0) + dy * k; moving = true; }
     }
   } else if (Math.abs(cam.ty || 0) > 0.01 && !homing) {
