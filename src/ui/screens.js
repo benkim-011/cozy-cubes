@@ -252,8 +252,20 @@ function lobbyScreen(ctx) {
         eco.wheelOn() && !coach.current() && spinButton(() => ctx.go('home')),
       ].filter(Boolean)))));
   // fold or unfold (about 200 ms); the island's framing follows the tray's edge all the way
+  // Ben: "i want the tray to fully go small so not just close vertically but horizontally too": folded, it's a
+  // little pill in the corner (capsule icon, the count, the wheel's dot), shrinking to it and growing back out of it.
+  // How wide that pill is depends on what's in it, so it's measured.
+  const pillWidth = () => {
+    const cs = getComputedStyle(tray);
+    const head = tray.querySelector('.tray-head');
+    const parts = [head.querySelector('.tray-count'), tray.classList.contains('spin-ready') && head.querySelector('.tray-spin-dot')].filter(Boolean);
+    const w = 20 + 20 + parts.reduce((s, el) => s + Math.max(el.offsetWidth, 10) + 8, 0); // padding, the icon, then each part with its gap
+    tray.style.setProperty('--pill', `${Math.ceil(w) + 4}px`);
+  };
+  requestAnimationFrame(pillWidth);
   function fold(on) {
     if (on === tray.classList.contains('folded')) return;
+    pillWidth();
     tray.classList.add('moving');
     tray.classList.toggle('folded', on);
     tray.classList.remove('fresh');
@@ -262,7 +274,7 @@ function lobbyScreen(ctx) {
     save();
     fx.tap();
     const t0 = performance.now();
-    const follow = () => { island.refit(); if (performance.now() - t0 < 260) requestAnimationFrame(follow); else tray.classList.remove('moving'); };
+    const follow = () => { island.refit(); if (performance.now() - t0 < 300) requestAnimationFrame(follow); else tray.classList.remove('moving'); };
     requestAnimationFrame(follow);
   }
   // a swipe up on the tray folds it, a swipe down (or a tap on the folded bar) opens it
@@ -378,6 +390,7 @@ function lobbyScreen(ctx) {
     if (!tray.isConnected || !eco.spinReady() || eco.spinNoticed() || eco.spinSeen() || coach.current()) return;
     eco.markSpinNoticed();
     tray.classList.add('spin-ready');
+    pillWidth();
     const banner = h('button.spin-banner', { onClick: () => { banner.remove(); wheelSheet(() => ctx.go('home')); } },
       h('span.spin-ico'), h('b', 'Free spin ready!'), h('span', 'Tap to spin'));
     document.body.append(banner);

@@ -1071,3 +1071,18 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .count-wheel { display: inline-block; width: 13px; height: 13px; margin-left: 5px; vertical-align: -2px; border-radius: 50%;
   background: conic-gradient(#ffd166 0 90deg, #ff8fab 0 180deg, #8ecae6 0 270deg, #b5e48c 0); }
 .inspect-nav[hidden], .inspect-count[hidden] { display: none; }
+
+/* Ben: "i want the tray to fully go small so not just close vertically but horizontally too": folded, it shrinks
+   both ways to a pill in the top-left corner (capsule icon, count, the wheel's dot) and grows back out of it */
+.lobby-tray { max-width: 100%; transition: padding 0.22s ease, max-width 0.22s ease, border-radius 0.22s ease; }
+.lobby-tray.moving, .lobby-tray.folded { overflow: hidden; }
+.tray-head { white-space: nowrap; }
+.tray-head > b { overflow: hidden; transition: max-width 0.22s ease, opacity 0.15s ease, margin 0.22s ease; max-width: 220px; }
+.tray-head > .tray-toggle { transition: width 0.22s ease, opacity 0.15s ease; flex: none; }
+.tray-head .tray-ico { display: block; flex: none; width: 0; margin-right: -8px; opacity: 0; transition: width 0.22s ease, opacity 0.22s ease, margin 0.22s ease; }
+.lobby-tray.folded { max-width: var(--pill, 96px); padding: 7px 10px; border-radius: 20px; }
+.lobby-tray.folded .tray-head { margin: 0; }
+.lobby-tray.folded .tray-head .tray-ico { width: 20px; margin-right: 0; opacity: 1; }
+.lobby-tray.folded .tray-head > b { max-width: 0; opacity: 0; margin-left: -8px; }
+.lobby-tray.folded .tray-head > .tray-toggle { width: 0; height: 22px; opacity: 0; pointer-events: none; }
+.tray-spin-dot { flex: none; }
