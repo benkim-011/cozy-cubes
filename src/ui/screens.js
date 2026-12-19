@@ -6,7 +6,7 @@ import { icons } from './icons.js';
 import { coinPill, topBar, modelCard, swatches, capsuleArt, difficultyEl } from './common.js';
 import { confirmSheet, renameSheet, choiceSheet, overlay } from './overlays.js';
 import { capsuleEl } from './capsule3d.js';
-import { openCapsuleFlow } from './capsule-open.js';
+import { openCapsuleFlow, WHEEL_CARD } from './capsule-open.js';
 import * as eco from '../meta/economy.js';
 import { load, save, reset } from '../meta/save.js';
 import { allModels, liveModels, SERIES, SIZES } from '../models/catalog.js';
@@ -15,7 +15,7 @@ import * as fx from '../game/fx.js';
 import * as coach from './coach.js';
 import { PuzzleBoard } from '../game/board.js';
 import { PLAY } from '../game/look.js';
-import { spinButton, shopSheet } from './wheel.js';
+import { spinButton, shopSheet, wheelSheet } from './wheel.js';
 import * as island from '../game/island.js';
 import * as places from '../meta/places.js';
 import { getSeries } from '../models/catalog.js';
@@ -230,15 +230,16 @@ function lobbyScreen(ctx) {
   // opens it again), remembered between visits; new capsules while it's folded make the count pulse.
   const capIds = caps.map(({ c }) => c.id);
   const showCap = (id) => { const el = tray.querySelector(`.tray-cap[data-cap="${id}"]`); if (el) el.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }); };
-  const openCap = (id) => { coach.next('open'); openCapsuleFlow(ctx, id, () => ctx.go('home'), { list: capIds, onShow: showCap }); };
+  const openCap = (id) => { coach.next('open'); openCapsuleFlow(ctx, id, () => ctx.go('home'), { list: capIds, onShow: showCap, wheel: true }); };
   const fresh = !!st.trayFolded && caps.length > (st.traySeen || 0); // new capsules since it was folded
   if (!st.trayFolded || caps.length < (st.traySeen || 0)) { st.traySeen = caps.length; save(); }
   const toggle = h('button.tray-toggle', { 'aria-label': 'Fold the capsule tray', html: icons.back, onClick: (e) => { e.stopPropagation(); fold(!tray.classList.contains('folded')); } });
-  const tray = h(`div.lobby-tray${st.trayFolded ? '.folded' : ''}${fresh ? '.fresh' : ''}`,
+  const tray = h(`div.lobby-tray${st.trayFolded ? '.folded' : ''}${fresh ? '.fresh' : ''}${eco.spinReady() && !eco.spinSeen() ? '.spin-ready' : ''}`,
     h('div.tray-head',
       h('span.tray-ico', { html: icons.capsule }),
       h('b', caps.length ? 'Capsules to open' : 'Capsules'),
       caps.length > 0 && h('span.tray-count', `${caps.length}`),
+      h('i.tray-spin-dot', { title: 'Free spin ready' }), // (shows on the folded bar while a free spin waits)
       toggle),
     h('div.tray-body', h('div.tray-row',
       capsulePager([
@@ -368,6 +369,40 @@ function lobbyScreen(ctx) {
     h('div.lobby-nav-mid', play),
     navBtn(icons.build, 'Free build', () => ctx.go('free')),
   );
+
+  // Ben: "when the wheel of fortune is ready, there should be a notification ... just a notification to show that
+  // the wheel is ready. and the notification should guide the user to the wheel." Here on the lobby only (never
+  // mid-build), once per ready: a banner that slides in (tap it for the wheel), a dot on the Spin button and on
+  // the folded tray, the button glowing until looked at, and the first time a pointing arrow.
+  const spinNotice = () => {
+    if (!tray.isConnected || !eco.spinReady() || eco.spinNoticed() || eco.spinSeen() || coach.current()) return;
+    eco.markSpinNoticed();
+    tray.classList.add('spin-ready');
+    const banner = h('button.spin-banner', { onClick: () => { banner.remove(); wheelSheet(() => ctx.go('home')); } },
+      h('span.spin-ico'), h('b', 'Free spin ready!'), h('span', 'Tap to spin'));
+    document.body.append(banner);
+    requestAnimationFrame(() => banner.classList.add('show'));
+    setTimeout(() => { banner.classList.remove('show'); setTimeout(() => banner.remove(), 400); }, 4500);
+    fx.pop();
+    const btn = tray.querySelector('.spin-get');
+    if (btn && !st.spinGuided && !tray.classList.contains('folded')) {
+      st.spinGuided = true;
+      save();
+      btn.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }); // (it may be along the row)
+      setTimeout(() => {
+        if (!btn.isConnected) return;
+        const r = btn.getBoundingClientRect();
+        const point = h('div.spin-point', { style: { left: `${r.left + r.width / 2}px`, top: `${r.bottom + 4}px` } });
+        document.body.append(point);
+        const gone = () => point.remove();
+        btn.addEventListener('click', gone, { once: true });
+        setTimeout(gone, 7000);
+      }, 500);
+    }
+  };
+  setTimeout(spinNotice, 900);
+  // and if it becomes ready while you're here
+  const spinWatch = setInterval(() => { if (!tray.isConnected) return clearInterval(spinWatch); if (eco.spinReady() && !eco.spinNoticed()) { spinNotice(); tray.querySelectorAll('.spin-get').forEach((b) => b.classList.add('ready', 'unseen')); } }, 2000);
 
   // first-time tutorial: point at the next thing to tap
   setTimeout(() => {

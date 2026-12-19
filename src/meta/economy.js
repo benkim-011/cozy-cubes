@@ -409,6 +409,11 @@ export function spinReadyAt() {
   return st.spinAt || 0;
 }
 export const spinReady = () => wheelOn() && Date.now() >= spinReadyAt();
+// whether the player has looked at (or been told about) the free spin that's ready now; once per ready
+export const spinSeen = () => (s().spinSeenAt || -1) === spinReadyAt();
+export function markSpinSeen() { if (spinReady()) { s().spinSeenAt = spinReadyAt(); save(); } }
+export const spinNoticed = () => (s().spinNoticeAt || -1) === spinReadyAt();
+export function markSpinNoticed() { s().spinNoticeAt = spinReadyAt(); save(); }
 export const adSpinsLeft = () => (wheelOn() ? s().adSpins || 0 : 0);
 // Spin: picks a slice by weight, pays it, starts the hour. ad = the extra spin after a (fake) ad.
 // Returns { index, coins } or null if no spin is allowed now.

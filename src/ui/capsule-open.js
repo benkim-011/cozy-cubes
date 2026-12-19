@@ -11,6 +11,7 @@ import { overlay } from './overlays.js';
 import { openingStage } from './capsule3d.js';
 import { hexCss } from '../colors.js';
 import { icons } from './icons.js';
+import { wheelPanel } from './wheel.js';
 import * as eco from '../meta/economy.js';
 import * as fx from '../game/fx.js';
 import * as coach from './coach.js';
@@ -18,24 +19,37 @@ import * as coach from './coach.js';
 const SLIDE_MS = 200; // a swipe's slide out and in
 const SWIPE_PX = 60; // how far a finger must go (or a quick flick) to move to the next capsule
 
-export function openCapsuleFlow(ctx, capId, back, { list, onShow } = {}) {
+// Ben: "i want to see the wheel in the secondary bigger view as well. so when i go to the end there is the wheel".
+// wheel: the free spin wheel is the last card, after the capsules (capId WHEEL opens straight onto it).
+export const WHEEL_CARD = 'wheel';
+export function openCapsuleFlow(ctx, capId, back, { list, onShow, wheel = false } = {}) {
   const ids = (list || [capId]).filter((id) => eco.peekCapsule(id));
-  if (!ids.includes(capId)) ids.unshift(capId);
+  if (capId !== WHEEL_CARD && !ids.includes(capId)) ids.unshift(capId);
+  if (wheel && eco.wheelOn()) ids.push(WHEEL_CARD);
   let at = ids.indexOf(capId);
-  if (!eco.peekCapsule(capId)) return back();
+  if (at < 0) return back();
   const o = overlay('.inspect');
   const slide = h('div.inspect-slide');
   const counter = h('div.inspect-count');
   const arrow = (dir) => h(`button.inspect-nav.${dir < 0 ? 'prev' : 'next'}`, { 'aria-label': dir < 0 ? 'Previous capsule' : 'Next capsule', html: icons.back, onClick: () => move(dir) });
   const prev = arrow(-1), next = arrow(1);
-  let live = null, busy = false, firstShow = true;
+  let live = null, busy = false, firstShow = true, wheelNow = null;
   const close = () => { if (live) live.stop(); o.remove(); back(); };
+  // the wheel's card: spin right here (Later closes the view)
+  function renderWheel() {
+    if (live) { live.stop(); live = null; }
+    eco.markSpinSeen();
+    wheelNow = wheelPanel(() => [h('button.btn-soft', { onClick: () => { if (!wheelNow.spinning()) close(); } }, 'Later')]);
+    slide.replaceChildren(h('div.inspect-wheel', h('div.kicker', 'Free spin'), wheelNow.el));
+  }
 
   // the card for the capsule at i
   function render(i) {
-    if (live) live.stop();
     at = i;
     const id = ids[at];
+    wheelNow = null;
+    if (id === WHEEL_CARD) { renderWheel(); return showWhere(); }
+    if (live) live.stop();
     const got = eco.peekCapsule(id);
     if (!got) return close();
     const { model: m, repeat } = got;
@@ -96,14 +110,18 @@ export function openCapsuleFlow(ctx, capId, back, { list, onShow } = {}) {
         h('button.btn-soft', { onClick: () => { if (!busy) close(); } }, 'Later'),
         repeat ? discard : null, // only a repeat can be thrown away
         buildBtn));
-    const many = ids.length > 1;
-    counter.hidden = !many;
-    counter.textContent = `${at + 1} / ${ids.length}`;
-    prev.hidden = !many || at === 0;
-    next.hidden = !many || at === ids.length - 1;
+    showWhere();
     if (onShow) onShow(id);
     if (firstShow) setTimeout(() => coach.show('build', buildBtn, "Let's build it!"), 400);
     firstShow = false;
+  }
+  // "3 / 12" (with a little wheel on the wheel's card), and the arrows
+  function showWhere() {
+    const many = ids.length > 1;
+    counter.hidden = !many;
+    counter.replaceChildren(`${at + 1} / ${ids.length}`, ids[at] === WHEEL_CARD ? h('i.count-wheel') : '');
+    prev.hidden = !many || at === 0;
+    next.hidden = !many || at === ids.length - 1;
   }
 
   // to the next (dir 1) or previous (-1) capsule: this card slides out that way, the next one slides in
@@ -111,7 +129,7 @@ export function openCapsuleFlow(ctx, capId, back, { list, onShow } = {}) {
   const setX = (x, ms = 0) => { slide.style.transition = ms ? `transform ${ms}ms ease-out, opacity ${ms}ms` : 'none'; slide.style.transform = x ? `translateX(${x}px)` : ''; };
   function move(dir, fromX = 0) {
     const to = at + dir;
-    if (busy || sliding || to < 0 || to >= ids.length) { setX(0, 160); return; }
+    if (busy || sliding || (wheelNow && wheelNow.spinning()) || to < 0 || to >= ids.length) { setX(0, 160); return; }
     sliding = true;
     const w = Math.max(240, slide.offsetWidth || innerWidth);
     fx.tap();
@@ -131,7 +149,7 @@ export function openCapsuleFlow(ctx, capId, back, { list, onShow } = {}) {
   // swiping: the card follows the finger (not on the capsule itself, which turns when dragged)
   let sw = null;
   o.addEventListener('pointerdown', (e) => {
-    if (ids.length < 2 || busy || sliding || e.target.closest('.inspect-cap')) return;
+    if (ids.length < 2 || busy || sliding || (wheelNow && wheelNow.spinning()) || e.target.closest('.inspect-cap')) return;
     sw = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, on: false, id: e.pointerId };
   });
   o.addEventListener('pointermove', (e) => {

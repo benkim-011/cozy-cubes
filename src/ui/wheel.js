@@ -19,12 +19,14 @@ export function spinCountdown() {
 export function spinButton(onDone) {
   const label = h('span');
   const btn = h('button.tray-get.spin-get', { 'aria-label': 'Free spin', onClick: () => wheelSheet(onDone) },
-    h('span.ico.spin-ico'), label);
+    h('span.ico.spin-ico'), label, h('i.spin-dot'));
   const tick = () => {
     if (!btn.isConnected && tick.started) return clearInterval(tick.id);
     tick.started = true;
     const ready = eco.spinReady() || eco.adSpinsLeft() > 0;
     btn.classList.toggle('free', ready);
+    btn.classList.toggle('ready', eco.spinReady()); // Ben: "when the wheel of fortune is ready, there should be a notification"
+    btn.classList.toggle('unseen', eco.spinReady() && !eco.spinSeen());
     label.textContent = eco.spinReady() ? 'Spin!' : eco.adSpinsLeft() > 0 ? 'Spin again' : spinCountdown();
   };
   tick();
@@ -32,20 +34,22 @@ export function spinButton(onDone) {
   return btn;
 }
 
-export function wheelSheet(onDone) {
-  const o = overlay();
+// The wheel with its result line, note and buttons. extra: more buttons after Spin (the sheet's Later/Close).
+// Ticks the countdown while it's on screen. spinning() is true while it turns.
+export function wheelPanel(extra = () => []) {
   const n = eco.WHEEL.length, step = 360 / n;
   const disc = h('div.wheel-disc', {
     style: { background: `conic-gradient(${eco.WHEEL.map((_, i) => `${SLICE_COLORS[i % SLICE_COLORS.length]} ${i * step}deg ${(i + 1) * step}deg`).join(', ')})` },
   }, eco.WHEEL.map((w, i) => h('div.wheel-label', { style: { transform: `rotate(${(i + 0.5) * step}deg)` } }, h('b', `${w.coins}`))));
   const result = h('div.wheel-result', ' ');
+  const note = h('p.wheel-note', ' ');
   const buttons = h('div.row.choices');
-  let turned = 0;
-  const close = () => { o.remove(); onDone && onDone(); };
+  let turned = 0, turning = false;
 
   function spin(ad) {
     const got = eco.spinWheel(ad);
     if (!got) return refresh();
+    turning = true;
     buttons.replaceChildren();
     result.textContent = ' ';
     // land the middle of the slice under the pointer at the top, after a few whole turns
@@ -53,29 +57,39 @@ export function wheelSheet(onDone) {
     turned += 360 * 5 + ((want - (turned % 360)) + 360) % 360;
     disc.style.transform = `rotate(${turned}deg)`;
     setTimeout(() => {
+      turning = false;
       result.replaceChildren(h('span.ico.coin-ico', { html: icons.coin }), `+${got.coins} coins!`);
       fx.coin();
       fx.confetti(innerWidth / 2, innerHeight * 0.4, 40);
       refresh();
     }, 3300);
   }
-
+  let shown = '';
   function refresh() {
-    const list = [];
-    if (eco.spinReady()) list.push(h('button.btn-main', { onClick: () => spin(false) }, 'Spin'));
-    else if (eco.adSpinsLeft() > 0) list.push(h('button.btn-main.ad-btn', { onClick: () => fakeAd(() => spin(true)) }, h('span.ico', { html: icons.play }), 'Watch an ad to spin again'));
-    list.push(h('button.btn-soft', { onClick: close }, eco.spinReady() ? 'Later' : 'Close'));
-    buttons.replaceChildren(...list);
-    if (!eco.spinReady() && !eco.adSpinsLeft()) note.textContent = `Next free spin in ${spinCountdown()}`;
-    else note.textContent = eco.spinReady() ? 'A free spin every hour' : ' ';
+    if (turning) return;
+    const state = eco.spinReady() ? 'ready' : eco.adSpinsLeft() > 0 ? 'ad' : 'wait';
+    if (state !== shown) {
+      shown = state;
+      const list = [];
+      if (state === 'ready') list.push(h('button.btn-main', { onClick: () => spin(false) }, 'Spin'));
+      else if (state === 'ad') list.push(h('button.btn-main.ad-btn', { onClick: () => fakeAd(() => spin(true)) }, h('span.ico', { html: icons.play }), 'Watch an ad to spin again'));
+      buttons.replaceChildren(...list, ...extra(state));
+    }
+    note.textContent = state === 'wait' ? `Next free spin in ${spinCountdown()}` : state === 'ready' ? `A free spin every ${eco.SPIN_EVERY_MIN} minutes` : ' ';
   }
-  const note = h('p.wheel-note', ' ');
-
-  o.append(h('div.card.sheet.wheel-sheet',
-    h('div.kicker', 'Free spin'),
-    h('div.wheel', h('i.wheel-pointer'), disc, h('i.wheel-hub')),
-    result, note, buttons));
+  const el = h('div.wheel-panel', h('div.wheel', h('i.wheel-pointer'), disc, h('i.wheel-hub')), result, note, buttons);
   refresh();
+  let away = 0;
+  const id = setInterval(() => { if (!el.isConnected) { if (++away > 2) clearInterval(id); return; } away = 0; refresh(); }, 1000);
+  return { el, refresh, spinning: () => turning };
+}
+
+export function wheelSheet(onDone) {
+  eco.markSpinSeen();
+  const o = overlay();
+  const close = () => { o.remove(); onDone && onDone(); };
+  const panel = wheelPanel((state) => [h('button.btn-soft', { onClick: close }, state === 'ready' ? 'Later' : 'Close')]);
+  o.append(h('div.card.sheet.wheel-sheet', h('div.kicker', 'Free spin'), panel.el));
   return o;
 }
 
