@@ -35,6 +35,15 @@ export const COIN_PACKS = [
   { coins: 400, label: 'Chest', price: '$9.99', tag: 'Best value' },
 ];
 
+// ---------- Levels and unlocks (friends' playtests, 2026-12-19; spec 1b) ----------
+// XP for each model finished from a capsule; going from level L to L+1 takes LEVEL_XP x L.
+export const xpOf = (m) => 10 + Math.round(m.pieces / 10);
+export const LEVEL_XP = 50;
+// Machines ranked by their models' average size, smallest first: the first STARTER_MACHINES are open, and
+// each one after needs UNLOCK_STEP more models completed (different models built) than the one before.
+export const STARTER_MACHINES = 2;
+export const UNLOCK_STEP = 3;
+
 // Starting numbers from the spec; easy to tune here.
 // Ben: "470 coins is too many and doesnt work with the concept of a gacha machine. it should only be a few
 // coins. just start with 1 to 3 coins for now. maybe later we can go up to 10 coins." Coins are few and
@@ -93,6 +102,7 @@ export const machineNew = (id) => (getMachine(id)?.pool || []).filter((m) => !s(
 export function dailyMachine() {
   let best = null;
   for (const q of machines()) {
+    if (machineLocked(q.id)) continue;
     const fresh = machineNew(q.id).length > 0;
     if (!best || (fresh && !best.fresh) || (fresh === best.fresh && q.price < best.price)) best = { ...q, fresh };
   }
@@ -140,7 +150,7 @@ export function canAfford(id) {
 export function buyCapsule(id, free = false) {
   const st = s();
   const q = getMachine(id);
-  if (!q) return null;
+  if (!q || machineLocked(id)) return null;
   const pool = q.pool;
   if (free) {
     if (!dailyReady()) return null;
@@ -211,11 +221,16 @@ export function finishModel(modelId) {
   const m = getModel(modelId);
   const first = !st.built[modelId];
   const paid = (st.copies[modelId] || 0) > 0;
+  // before this model counts: what's locked, and the level (also fills in XP for older saves)
+  const lockedBefore = machines().filter((q) => machineLocked(q.id)).map((q) => q.id);
+  const levelBefore = level();
   st.built[modelId] = true;
   delete st.progress[modelId];
   if (st.paid) delete st.paid[modelId];
-  const out = { bonus: 0, setComplete: null };
+  const out = { bonus: 0, setComplete: null, xp: 0, levelUp: 0, unlocked: [] };
   if (paid) {
+    out.xp = xpOf(m);
+    st.xp += out.xp;
     st.copies[modelId] -= 1;
     if (!st.copies[modelId]) delete st.copies[modelId];
     out.bonus = earnMode() === 'wheel' ? 0 : completionBonus(m);
@@ -231,7 +246,43 @@ export function finishModel(modelId) {
     }
   }
   save();
+  if (level() > levelBefore) out.levelUp = level();
+  out.unlocked = lockedBefore.filter((id) => !machineLocked(id)).map((id) => getMachine(id).series.name);
   return out;
+}
+
+// ---------- levels and machine unlocks ----------
+// XP so far (older saves: worked out once from the models already built)
+export function totalXp() {
+  const st = s();
+  if (typeof st.xp !== 'number') st.xp = liveModels().filter((m) => st.built[m.id]).reduce((n, m) => n + xpOf(m), 0);
+  return st.xp;
+}
+// level from XP: L to L+1 costs LEVEL_XP x L. Returns { level, into, need } (XP into this level, XP it takes).
+export function levelInfo(xp = totalXp()) {
+  let lv = 1;
+  while (xp >= LEVEL_XP * lv) xp -= LEVEL_XP * lv++;
+  return { level: lv, into: xp, need: LEVEL_XP * lv };
+}
+export const level = () => levelInfo().level;
+export const modelsCompleted = () => liveModels().filter((m) => s().built[m.id]).length;
+// models completed that a machine needs (0 = open from the start)
+export function unlockAt(id) {
+  const ranked = [...machines()].sort((a, b) => a.avg - b.avg);
+  const i = ranked.findIndex((q) => q.id === id);
+  return i < STARTER_MACHINES ? 0 : (i - STARTER_MACHINES + 1) * UNLOCK_STEP;
+}
+// once open, always open (new groups getting approved can shift the ranking)
+export function machineLocked(id) {
+  const st = s();
+  st.unlocked = st.unlocked || {};
+  if (st.unlocked[id]) return false;
+  if (modelsCompleted() >= unlockAt(id)) {
+    st.unlocked[id] = true;
+    save();
+    return false;
+  }
+  return true;
 }
 
 export function seriesStats(seriesId) {

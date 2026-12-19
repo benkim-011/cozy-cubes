@@ -66,6 +66,8 @@ export function revealSheet(model, earned, { onShelf, onHome, onNext }) {
     h('h2.reveal-name', model.name),
     h('p', `${model.pieces} cubes, built by you.`),
     earned.bonus ? h('div.rewards', h('span.reward-label', 'Coins earned'), coinTag(earned.bonus)) : null,
+    earned.xp ? h('div.reveal-xp', h('span.xp-tag', `+${earned.xp} XP`), earned.levelUp ? h('b.level-up', `Level ${earned.levelUp}!`) : null) : null,
+    earned.unlocked && earned.unlocked.length ? h('div.reveal-unlock', `New machine unlocked: ${earned.unlocked.join(', ')}`) : null,
     h('div.row',
       h('button.btn-soft', { onClick: () => { if (earned.setComplete) step2(); else { o.remove(); onShelf(); } } }, 'Shelf'),
       h('button.btn-main', { onClick: () => { if (earned.setComplete) step2(); else { o.remove(); onNext(); } } }, 'Next'))));

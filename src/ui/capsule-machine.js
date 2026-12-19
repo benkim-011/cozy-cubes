@@ -9,7 +9,7 @@
 // crank turns, the capsules tumble, one capsule rolls out of the chute and bounces; tap it to open.
 // Below each machine, its label: every model the bin holds, as a shadow with "?" until built, then in color
 // with its name.
-import { h } from './dom.js';
+import { h, toast } from './dom.js';
 import { icons } from './icons.js';
 import { coinPill, topBar, coinTag, swatches } from './common.js';
 import { capsuleEl, ballSrc, CAPSULE_PALETTE } from './capsule3d.js';
@@ -28,7 +28,8 @@ const BODY_COLORS = [['#ff6f91', '#e84d73'], ['#4aa3ff', '#2f86e0'], ['#ffb020',
 // The brush machine sits after the model machines: its "models" are the shapes (brushes.js).
 const BRUSH_BODY = ['#24c1bd', '#139e9b'];
 const brushBin = () => ({ id: eco.BRUSH_MACHINE, kind: 'brush', series: { id: eco.BRUSH_MACHINE, name: 'Brushes' }, pool: BRUSHES.map((b) => b.model), price: eco.BRUSH_PRICE });
-const allBins = () => [...eco.machines(), brushBin()];
+// open machines first, then locked ones in the order they unlock (Levels and unlocks)
+const allBins = () => [...eco.machines().sort((a, b) => (eco.machineLocked(a.id) ? eco.unlockAt(a.id) : 0) - (eco.machineLocked(b.id) ? eco.unlockAt(b.id) : 0)), brushBin()];
 // capsule colors: a model machine's own, brushes take turns around the palette
 const binColors = (b) => (b.kind === 'brush' ? new Map(b.pool.map((m, i) => [m.id, CAPSULE_PALETTE[(i * 3) % CAPSULE_PALETTE.length]])) : eco.machineColors(b.id));
 // built (a model) or owned (a brush)
@@ -116,9 +117,17 @@ function wallScreen(ctx) {
   const tiles = bins.map((b) => {
     const free = daily && daily.id === b.id;
     const { machine } = buildMachine(b);
-    return h('button.wall-machine', { style: { '--body-a': machine.style.getPropertyValue('--body-a') }, onClick: () => ctx.go('capsules', b.id), 'aria-label': `${b.series.name} machine` },
+    // levels and unlocks: a locked machine shows what it needs (Starter machines are open)
+    const locked = b.kind !== 'brush' && eco.machineLocked(b.id);
+    const need = locked && eco.unlockAt(b.id);
+    return h(`button.wall-machine${locked ? '.locked' : ''}`, {
+      style: { '--body-a': machine.style.getPropertyValue('--body-a') },
+      onClick: () => (locked ? toast(`Complete ${need} models to unlock (${eco.modelsCompleted()} done)`) : ctx.go('capsules', b.id)),
+      'aria-label': locked ? `${b.series.name} machine, locked` : `${b.series.name} machine`,
+    },
       h('div.wm-scale', machine),
-      h('div.wm-prog', free ? h('span.wm-free', h('span.ico', { html: icons.gift }), 'Free') : coinTag(b.price)));
+      locked && h('div.wm-lock', h('span.ico', { html: icons.lock }), h('b', `Complete ${need} models to unlock`), h('span', `${eco.modelsCompleted()} of ${need}`)),
+      h('div.wm-prog', locked ? h('span.wm-locked', h('span.ico', { html: icons.lock }), 'Locked') : free ? h('span.wm-free', h('span.ico', { html: icons.gift }), 'Free') : coinTag(b.price)));
   });
   // the machines fill their column at any screen width (the machine is drawn 240px wide)
   const wall = h('div.machine-wall', tiles);
@@ -173,7 +182,10 @@ export function capsulesScreen(ctx, focus) {
     // 1. the orange button puts the coins in, 2. the glowing handle gives the capsule. Coins are only really
     // spent when the handle turns, so leaving after putting them in costs nothing.
     const short = price - eco.coins();
-    const buy = free
+    const locked = !brushes && eco.machineLocked(id);
+    const buy = locked
+      ? h('button.btn-main.m-buy.m-locked', { disabled: true }, h('span.ico', { html: icons.lock }), `Complete ${eco.unlockAt(id)} models`)
+      : free
       ? h('button.btn-main.m-buy', { onClick: () => insert(true) }, h('span.ico', { html: icons.gift }), 'Free today')
       : h('button.btn-main.m-buy', { disabled: short > 0 || null, onClick: () => insert(false) }, coinTag(price));
     let paidIn = null; // null = no coins in yet; true/false = in (free or paid)

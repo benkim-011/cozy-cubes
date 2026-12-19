@@ -109,15 +109,17 @@ function lobbyScreen(ctx) {
   const next = eco.nextModel();
   const live = liveModels();
   const builtN = live.filter((m) => eco.hasBuilt(m.id)).length;
+  const lv = eco.levelInfo();
   const leave = (fn) => () => { arranging = false; fn(); };
 
   const head = h('div.lobby-head',
     h('div.lobby-brand',
       h('div.logo', 'Cozy ', h('span', 'Cubes')),
-      h('div.lobby-level', { title: 'Models built' },
-        h('span.lv-star', { html: icons.star }),
-        h('div.lv-bar', h('i', { style: { width: `${(100 * builtN) / Math.max(1, live.length)}%` } })),
-        h('b', `${builtN}/${live.length}`))),
+      // the player level: XP from finished models (economy.js "Levels and unlocks")
+      h('div.lobby-level', { title: `Level ${lv.level}: ${lv.into}/${lv.need} XP · ${builtN} of ${live.length} models built` },
+        h('span.lv-star', { html: icons.star }, h('b.lv-num', `${lv.level}`)),
+        h('div.lv-bar', h('i', { style: { width: `${(100 * lv.into) / lv.need}%` } })),
+        h('b', `Lv ${lv.level}`))),
     // tap the coins for the (placeholder) coin shop
     h('div.top-right', h('button.pill-btn', { 'aria-label': 'Coin shop', onClick: () => shopSheet() }, coinPill()), iconBtn(icons.gear, 'Options', () => options())));
 

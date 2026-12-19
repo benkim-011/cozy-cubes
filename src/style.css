@@ -877,3 +877,21 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .shop-label { font-size: 13px; font-weight: 700; color: var(--ink-soft); margin-bottom: 6px; }
 .shop-tag { position: absolute; top: -9px; background: var(--accent-solid); color: #fff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 10px; white-space: nowrap; font-size: 10px; }
 .shop-buy { width: 100%; min-height: 36px; height: auto; padding: 4px 2px; font-size: 12px; line-height: 1.1; white-space: normal; opacity: 0.7; }
+
+/* ---------- Levels and unlocks ---------- */
+.lv-star { position: relative; }
+.lv-star .lv-num { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 2px; font-size: 10px; font-weight: 900; color: #b86e00; }
+.wall-machine.locked .wm-scale { filter: grayscale(0.85) brightness(0.92); opacity: 0.75; }
+.wm-lock { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 78%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px;
+  border-radius: 16px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 6px 18px rgba(30, 40, 80, 0.25); color: var(--ink); text-align: center; }
+.wm-lock .ico { width: 26px; height: 26px; display: inline-flex; color: var(--accent-solid); }
+.wm-lock b { font-size: 14px; font-weight: 900; line-height: 1.15; }
+.wm-lock span:last-child { font-size: 12px; font-weight: 800; color: var(--ink-soft); }
+.wm-locked { display: inline-flex; align-items: center; gap: 4px; padding: 4px 11px; border-radius: 12px; background: #e6eaf2; color: var(--ink-soft); font-weight: 900; font-size: 15px; flex: none; }
+.wm-locked .ico { width: 15px; height: 15px; display: inline-flex; }
+.m-buy.m-locked { font-size: 16px; gap: 6px; }
+.m-buy.m-locked .ico { width: 18px; height: 18px; display: inline-flex; }
+.reveal-xp { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0 0 8px; }
+.xp-tag { background: #e8f0ff; color: #3b5bdb; font-weight: 900; font-size: 14px; padding: 3px 10px; border-radius: 12px; }
+.level-up { color: var(--accent-solid); font-weight: 900; font-size: 15px; animation: name-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) 0.3s both; }
+.reveal-unlock { margin: -2px 0 10px; font-weight: 800; font-size: 14px; color: #2b8a3e; }
