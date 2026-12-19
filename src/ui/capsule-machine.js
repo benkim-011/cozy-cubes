@@ -44,7 +44,9 @@ const rnd = (i, seed) => {
 
 // focus: a series id, or a machine id ("series:n") to come back to the exact machine.
 // One coin flying in an arc from the coin counter to the coin slot. onLeave runs as it leaves the counter;
-// the promise resolves when it drops into the slot.
+// the promise resolves when it drops into the slot (where its tick sounds). Ben: "i want the speed of the coins going
+// in to be faster." Twice as fast as before: COIN_MS in the air, one leaving every COIN_GAP.
+const COIN_MS = 310, COIN_GAP = 85;
 function flyCoin(fromEl, toEl, delay, onLeave) {
   return new Promise((resolve) => {
     setTimeout(() => {
@@ -63,7 +65,7 @@ function flyCoin(fromEl, toEl, delay, onLeave) {
         const sc = t < 0.15 ? 0.7 + t * 4 : t > 0.85 ? 1.3 - (t - 0.85) * 4 : 1.3;
         frames.push({ transform: `translate(${x - 17}px, ${y - 17}px) scale(${sc}) rotateY(${t * 720}deg)`, opacity: t > 0.92 ? 0.6 : 1 });
       }
-      const anim = coin.animate(frames, { duration: 620, easing: 'cubic-bezier(0.35, 0, 0.6, 1)', fill: 'forwards' });
+      const anim = coin.animate(frames, { duration: COIN_MS, easing: 'cubic-bezier(0.35, 0, 0.6, 1)', fill: 'forwards' });
       anim.onfinish = () => { coin.remove(); resolve(); };
     }, delay);
   });
@@ -204,7 +206,7 @@ export function capsulesScreen(ctx, focus) {
       const slot = machine.querySelector('.m-slot');
       if (!isFree && pill) {
         const have = eco.coins();
-        await Promise.all(Array.from({ length: price }, (_, k) => flyCoin(pill, slot, k * 170, () => {
+        await Promise.all(Array.from({ length: price }, (_, k) => flyCoin(pill, slot, k * COIN_GAP, () => {
           num.textContent = (have - k - 1).toLocaleString();
           pill.classList.remove('bump');
           void pill.offsetWidth;
