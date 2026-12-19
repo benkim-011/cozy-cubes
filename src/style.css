@@ -1141,15 +1141,7 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .look-sep { flex: none; width: 1px; height: 22px; align-self: center; background: #d6e0ee; margin: 0 2px; }
 .island-strip:has(.look-chips.move) { padding-left: 6px; gap: 4px; }
 .island-strip:has(.look-chips.move) .strip-back { width: 26px; padding: 5px; }
-.island-strip:has(.look-chips.move) .look-reset { width: 30px; padding: 6px; }
-/* the Tilt button (a planet in orbit has four small buttons) and the Tilt mode */
-.island-strip.four { gap: 2px; padding-left: 8px; }
-.island-strip.four .strip-btn.small { width: 36px; font-size: 9.5px; }
-.island-strip.four .strip-btn.main { width: 46px; }
-.island-strip.four .strip-x { width: 22px; }
-.tilt-how { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0 4px 0 6px; line-height: 1.2; }
-.tilt-how b { font-size: 15px; }
-.tilt-how span { font-size: 12.5px; color: #6b7a90; }
+
 .tilt-hint { position: fixed; left: 0; top: 0; width: 80px; height: 80px; pointer-events: none; z-index: 5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); animation: tiltHint 1.6s ease-in-out infinite; }
 @keyframes tiltHint { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 /* Ben: "the yellow cube in the minimized capsule menu doesn't look like a notification. it looks like its saying 7
@@ -1164,3 +1156,8 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .lobby-tray.folded .tray-count { font-size: 14px; line-height: 20px; }
 .lobby-tray .tray-spin-dot { position: absolute; top: -6px; right: -6px; margin: 0; }
 .lobby-tray.folded.moving .tray-spin-dot { display: none; }
+/* Reset: the word and a round arrow, quiet, on the right (asks first) */
+.look-reset { width: auto; height: 34px; padding: 0 9px 0 7px; display: flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 900; color: var(--ink-soft); }
+.look-reset .ico { width: 15px; height: 15px; display: block; }
+.look-reset .ico svg { width: 100%; height: 100%; }
+.look-chips .look-reset { margin-left: auto; height: 32px; }

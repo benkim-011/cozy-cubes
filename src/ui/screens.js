@@ -101,7 +101,8 @@ export function homeScreen(ctx) {
 
 const SIZE_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="10" height="10" rx="1.5"/><path d="M14 3h7v7M21 3l-8 8"/></svg>';
 const MOVE_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/></svg>';
-const TILT_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(-25 12 12)"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><circle cx="20.2" cy="7.6" r="2.2" fill="currentColor" stroke="none"/></svg>';
+// a full round arrow (not a left-pointing one, which reads as back)
+const RESET_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4.4h-4.4"/></svg>';
 // the first-time hint round the handle: a curved arrow around it, and up and down
 const TILT_HINT = '<svg viewBox="-40 -40 80 80" width="80" height="80" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M-27 6 A28 28 0 0 0 27 6"/><path d="M21 1 L27 6 L31 -1"/><path d="M-21 1 L-27 6 L-31 -1"/><path d="M0 -24 V-34 M-5 -29 L0 -34 L5 -29"/><path d="M0 24 V34 M-5 29 L0 34 L5 29"/></svg>';
 const MOVE_NAMES = { slide: 'Slide', bounce: 'Bounce', float: 'Float', fly: 'Fly', glide: 'Glide', orbit: 'Orbit', stay: 'Stay' };
@@ -277,14 +278,11 @@ function lobbyScreen(ctx) {
         h('span', info.working ? [h('i.strip-pct', h('i', { style: { width: `${info.pct}%` } })), ` ${info.pct}% built`] : [info.series, `${info.pieces} pieces`].filter(Boolean).join(' · '))),
       h('button.strip-btn.small', { 'aria-label': 'Size', onClick: () => showLook(fig, 'size') }, h('span.ico', { html: SIZE_ICO }), h('span', 'Size')),
       h('button.strip-btn.small', { 'aria-label': 'Move', onClick: () => showLook(fig, 'move') }, h('span.ico', { html: MOVE_ICO }), h('span', 'Move')),
-      // Ben: "im not sure how the orbit angle is changed": a planet in orbit gets a Tilt button, straight to its handle
-      island.lookOf(fig)?.move === 'orbit' && h('button.strip-btn.small', { 'aria-label': 'Tilt', onClick: () => island.editTilt(fig) }, h('span.ico', { html: TILT_ICO }), h('span', 'Tilt')),
       h('button.strip-btn.small', { 'aria-label': 'Send to cabinet', onClick: () => sendToCabinetFrom(ctx, fig) }, h('span.ico', { html: icons.shelf }), h('span', 'Cabinet')),
       info.working
         ? h('button.strip-btn.main', { 'aria-label': 'Build', onClick: leave(() => buildFigure(ctx, fig)) }, h('span.ico', { html: icons.build || icons.cube }), h('span', 'Build'))
         : h('button.strip-btn.main', { 'aria-label': 'Pick up', onClick: () => island.pickUp(fig, 'button') }, h('span.ico', { html: icons.move }), h('span', 'Pick up')),
       h('button.strip-x', { 'aria-label': 'Stop following', html: icons.close, onClick: () => island.select(null) }));
-    strip.classList.toggle('four', !!strip.querySelector('[aria-label="Tilt"]'));
     requestAnimationFrame(() => island.refit());
   };
   // the Tilt mode: the ring and its handle stay up; the strip says how, with Done
@@ -298,13 +296,13 @@ function lobbyScreen(ctx) {
     tiltHint.style.transform = `translate(${p.x / z - 40}px, ${p.y / z - 40}px)`;
     hintRaf = requestAnimationFrame(placeHint);
   };
-  const showTilt = (fig) => {
-    strip.classList.remove('four');
-    strip.replaceChildren(
-      h('div.tilt-how', h('b', 'Tilt the orbit'), h('span', 'Drag the white ball: around to turn it, in or out to tip it')),
-      h('button.strip-btn.main', { 'aria-label': 'Done', onClick: () => island.endTilt() }, h('span.ico', { html: icons.check || icons.ok || '' }), h('span', 'Done')));
-    if (!localStorage.getItem('cozycubes.tiltHint')) { tiltHint.hidden = false; if (!hintRaf) hintRaf = requestAnimationFrame(placeHint); }
-    requestAnimationFrame(() => island.refit());
+  // picking up an orbiter: a small hint for each step (Ben: "adjust diameter, then adjust tilt")
+  const orbitStep = (step) => {
+    hint.hidden = !step;
+    strip.classList.toggle('carrying', !!step); // (the strip stays tucked away through both steps, so the hint shows)
+    if (step) hint.textContent = step === 'size' ? 'Drag to resize the orbit' : 'Drag the dot to tilt';
+    if (step === 'tilt' && !localStorage.getItem('cozycubes.tiltHint')) { tiltHint.hidden = false; if (!hintRaf) hintRaf = requestAnimationFrame(placeHint); }
+    if (!step) tiltHint.hidden = true;
   };
   // Ben: "when tapping on a model that wasn't made in the island design mode, i want options to scale and change the
   // animation." Size and Move swap the strip for a row of chips, right there (no sheet): sizes ½x to 4x (ones too big
@@ -318,25 +316,31 @@ function lobbyScreen(ctx) {
       else fx.tap();
       showLook(fig, which);
     };
+    // Ben: "the reset button looks like a back button or a previous button. when i click it i want another window
+    // that asks reset?" The word, a round arrow, on the right (not where back sits), and a question first.
+    const resetBtn = h('button.look-reset', { 'aria-label': 'Reset', title: 'Back to its usual', disabled: !L.changed || null,
+      onClick: () => confirmSheet('Reset?', "Reset this model's size and movement?", 'Reset', () => set({ reset: true })) },
+      h('span.ico', { html: RESET_ICO }), h('span', 'Reset'));
     const chip = (label, on, disabled, onClick, extra = '') => h(`button.look-chip${on ? '.on' : ''}${extra}`, { disabled: disabled || null, onClick }, label);
     const chips = which === 'size'
       ? island.SIZES.map((k) => chip(k === 0.5 ? '½×' : `${k}×`, L.mult === k, !L.fits.includes(k), () => set({ sc: k })))
       : [...island.PICK_MOVES, ...(L.defMove === 'stay' ? ['stay'] : [])].map((mv) => chip(MOVE_NAMES[mv], L.move === mv, false, () => set({ mv })))
         .concat(chip('Spin', L.spin, !L.spinOk, () => set({ sp: !L.spin }), '.toggle'),
+          resetBtn, // (at the right end of the movements' second line)
           h('i.look-break'), // Ben: "i want to adjust speed too": the speeds on a line of their own
           island.SPEEDS.map((k) => chip(SPEED_NAMES[k], L.spd === k, false, () => set({ spd: k }), '.speed')));
     strip.replaceChildren(
       h('button.strip-back', { 'aria-label': 'Back', html: icons.back, onClick: () => showStrip(fig) }),
-      h(`div.look-chips.${which}`, { 'aria-label': which === 'size' ? 'Size' : 'Move' }, chips),
-      h('button.look-reset', { 'aria-label': 'Reset', title: 'Back to its usual', disabled: !L.changed || null, html: icons.undo, onClick: () => set({ reset: true }) }));
+      h(`div.look-chips.${which}`, { 'aria-label': which === 'size' ? 'Size' : 'Move' }, chips,
+      which === 'size' && resetBtn));
     requestAnimationFrame(() => island.refit()); // (the strip's height changed)
   };
   island.mount(islandHost, {
     onSelect: showStrip,
-    onTiltMode: (fig) => { if (fig) showTilt(fig); else { tiltHint.hidden = true; showStrip(island.selected()); } },
+    onOrbitStep: orbitStep,
     onTiltUsed: () => { tiltHint.hidden = true; localStorage.setItem('cozycubes.tiltHint', '1'); },
     onLook: (fig, look) => places.setLook(fig, look),
-    onCarry: (fig) => { hint.hidden = !fig; strip.classList.toggle('carrying', !!fig); },
+    onCarry: (fig) => { hint.textContent = 'Drag it where you like, then let go'; hint.hidden = !fig; strip.classList.toggle('carrying', !!fig); },
     onMoved: (fig, x, z, a, extra) => places.setSpot(fig, x, z, a, extra),
     onSave: () => places.saveSpots(),
     onRefuse: () => fx.nope(), // a planet can't go there: it slides back

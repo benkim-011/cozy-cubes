@@ -757,8 +757,8 @@ function orbit(a, M, dt, sleepy) {
       const near = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < (a.r + b.r) * 1.15;
       if (near && Math.sin(b.ang - a.ang) > 0 && Math.abs(b.R - R) < a.r + b.r) w = Math.min(w, b.w * 0.9);
     }
-    a.w = w;
-    a.ang += w * calm * dt;
+    a.w = a.hold ? 0 : w;
+    a.ang += a.w * calm * dt;
   }
   const p = ringPoint(R, a.ang, a.oAxis, a.oTilt).clone();
   const ahead = ringPoint(R, a.ang + 0.05, a.oAxis, a.oTilt);
@@ -900,7 +900,7 @@ function bindInput(el) {
     if (mouse && e.button !== 0 && e.button !== 2) return; // the middle button does nothing (as in the build view)
     const mode = mouse && e.button === 0 ? 'pan' : 'turn';
     gesture = { kind: 'one', mode, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, fig: carry || (mouse && e.button === 2) ? null : hitFigure(e) };
-    if (carry) { moveCarried(e); return; }
+    if (carry) { carry.d0 = undefined; moveCarried(e); return; }
     // press and hold on a model to pick it up
     if (gesture.fig) holdT = setTimeout(() => { if (gesture && !gesture.moved && gesture.kind === 'one') { pickUp(gesture.fig, 'hold'); gesture.holding = true; } }, 450);
   });
@@ -981,6 +981,7 @@ function bindInput(el) {
         showRing(ringFor.a, true);
         report(ringFor.a);
         hooks.onSave && hooks.onSave();
+        if (ringFor.step === 'tilt') endOrbitEdit(); // (step 2 done: that ends it)
       }
       return;
     }
@@ -1166,7 +1167,18 @@ export function pickUp(fig, by = 'button') {
   if (!a) return;
   carry = { fig, by, from: { R: a.R, ang: a.ang, oTilt: a.oTilt, oAxis: a.oAxis }, ok: true };
   hideRing();
-  if (a.move.move === 'orbit') { carry.ok = ringClear(a, a.R); showRing({ ...a, oTilt: 0 }, false); } // where its ring will be (it gets its tilt when put down)
+  // Ben: "when i Pick up anything in orbit it stops at that axis. adjust diameter, then adjust tilt. and that ends
+  // it." An orbiter stops where it is on its ring, keeping its tilt; dragging makes the ring bigger or smaller
+  // (step 1), and letting go brings up the tilt handle (step 2), which ends it.
+  if (a.move.move === 'orbit' && Number.isFinite(a.R)) {
+    Object.assign(carry, { step: 'size', okR: a.R, ok: ringFits(a, a.R) });
+    showRing(a, false);
+    needDraw = true;
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
+    hooks.onCarry && hooks.onCarry(fig);
+    hooks.onOrbitStep && hooks.onOrbitStep('size');
+    return;
+  }
   a.phase = 'pause';
   a.t = 1;
   a.hx = undefined;
@@ -1178,10 +1190,30 @@ export function pickUp(fig, by = 'button') {
   if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
   hooks.onCarry && hooks.onCarry(fig);
 }
+// a ring of this size, with the planet's own tilt: clear of the other rings and out of the island (mostly)
+const ringFits = (a, R) => ringClear(a, R) && ringOk(a, R, a.oAxis, a.oTilt);
 function moveCarried(e) {
   const a = carry && actors.get(carry.fig);
   const p = a && groundAt(e);
   if (!p) return;
+  if (carry.step === 'size') {
+    // the ring grows as the finger moves away from the middle, shrinks as it comes in (one for one, on the ground)
+    const d = Math.hypot(p.x, p.z);
+    if (carry.d0 === undefined) { carry.d0 = d; carry.R0 = a.R; }
+    const R = Math.max(MOVES.orbit.still, Math.min(SKY.R, carry.R0 + d - carry.d0));
+    a.R = R;
+    carry.ok = ringFits(a, R);
+    if (carry.ok) carry.okR = R;
+    a.mesh.material = carry.ok ? mat : badMat;
+    const q = ringPoint(R, a.ang, a.oAxis, a.oTilt);
+    a.x = q.x;
+    a.z = q.z;
+    a.y = MOVES.orbit.hover + q.y;
+    showRing(a, false);
+    place(a);
+    needDraw = true;
+    return;
+  }
   if (a.move.move === 'orbit') inSky(p);
   else clampIn(p, a.r);
   a.x = p.x;
@@ -1202,6 +1234,27 @@ export function drop() {
   const held = carry;
   carry = null;
   if (!a) return;
+  if (held.step === 'size') {
+    // step 1 done: the size is set (on red, back to the last size that fitted); now the tilt handle (step 2)
+    a.mesh.material = mat;
+    if (!held.ok) {
+      a.R = held.okR;
+      ringFlash = (lastFrame || performance.now()) + 450;
+      a.glide = { x: a.x, y: a.y, z: a.z, t: 0, soft: true };
+      if (navigator.vibrate) try { navigator.vibrate([18, 50, 18]); } catch {}
+      hooks.onRefuse && hooks.onRefuse(a.fig);
+    }
+    a.hold = true; // (it stays put on its ring while its tilt is set)
+    report(a);
+    saveAll();
+    hooks.onCarry && hooks.onCarry(null);
+    ringFor = { a, until: Infinity, drag: false, pinned: true, step: 'tilt' };
+    showRing(a, true);
+    hooks.onOrbitStep && hooks.onOrbitStep('tilt');
+    wake();
+    needDraw = true;
+    return;
+  }
   if (a.move.move === 'orbit') {
     a.mesh.material = mat;
     if (!ringClear(a, a.R) && held.from && Number.isFinite(held.from.R)) {
@@ -1318,12 +1371,22 @@ function showRing(a, handle, side) {
   } else orbitSpoke.visible = false;
   needDraw = true;
 }
+// the end of a pick-up's tilt step: the planet goes on round, the ring fades
+function endOrbitEdit() {
+  if (!ringFor || ringFor.step !== 'tilt') return;
+  ringFor.a.hold = false;
+  ringFor.pinned = false;
+  ringFor.step = null;
+  ringFor.until = (lastFrame || performance.now()) + 900;
+  hooks.onOrbitStep && hooks.onOrbitStep(null);
+  wake();
+}
 function hideRing() {
+  if (ringFor && ringFor.a.hold) { ringFor.a.hold = false; if (ringFor.step === 'tilt' && hooks.onOrbitStep) hooks.onOrbitStep(null); }
   const was = ringFor && ringFor.pinned;
   orbitLine.visible = orbitHandle.visible = orbitSpoke.visible = false;
   ringFor = null;
   needDraw = true;
-  if (was && hooks.onTiltMode) hooks.onTiltMode(null);
 }
 // where the handle is on the screen (px, in the page), or null
 export function handleOnScreen() {
@@ -1342,12 +1405,11 @@ export function editTilt(fig) {
   if (!a || a.move.move !== 'orbit' || carry) return false;
   ringFor = { a, until: Infinity, drag: false, pinned: true };
   showRing(a, true);
-  if (hooks.onTiltMode) hooks.onTiltMode(fig);
   wake();
   return true;
 }
 export const tiltEditing = () => (ringFor && ringFor.pinned ? ringFor.a.fig : null);
-export function endTilt() { if (ringFor && ringFor.pinned) hideRing(); }
+export function endTilt() { if (ringFor && ringFor.step === 'tilt') endOrbitEdit(); else if (ringFor && ringFor.pinned) hideRing(); }
 function saveAll() {
   if (!hooks.onMoved) return;
   for (const a of actors.values()) report(a);
