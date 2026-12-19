@@ -48,7 +48,10 @@ export const MOVES = {
   // Ben: "flight can be faster. like its flying. right now it looks like its magically floating." speed: cruise;
   // turn: most it turns (radians a second); bank: most it leans into a turn; climb/dive: most up and down speed
   fly: { speed: 6, turn: 0.75, low: 1.8, high: 7, climb: 3, dive: 7, bank: 0.75, every: [3, 7] },
-  orbit: { speed: 0.6, hover: 1.4, bob: 0.4 }, // speed: along the ring at 10 units out (nearer is faster)
+  // Ben: "the planet is not orbiting right now. it just stays still. if its a speed thing i want it to orbit faster."
+  // lap: seconds for one time round, lap[0] + lap[1] per unit of radius, kept between lap[2] and lap[3] (so nearer
+  // ones go round sooner, and even the outermost one visibly moves); still: within this of the middle it only spins
+  orbit: { lap: [8, 0.75, 10, 40], still: 0.5, hover: 1.4, bob: 0.4 },
   stay: {},
 };
 const PLANET = { move: 'orbit', spin: 0.35 };
@@ -188,6 +191,14 @@ export const SKY = { R: ISLAND.R * 2, below: DEPTH * 2, above: ISLAND.R * 2 };
 const overIsland = (x, z) => Math.max(Math.abs(x), Math.abs(z)) < ISLAND.R + 0.5;
 let orbitLine = null, orbitHandle = null; // the faint ring shown while placing a planet, and its tilt handle
 let ringFor = null; // { a, until, drag } the planet whose ring is showing
+// Ben: "i cant find my pterodactyl". Flyers keep to what the default view shows (Center always brings them into
+// sight): across, and up and down between the lobby's top bar and its bottom buttons (filled in by fitCamera)
+const homeView = { halfW: ISLAND.R * 1.5, top: ISLAND.R, bottom: -ISLAND.R };
+// where a point shows in the default view, at the current turn: u across, v up (world units from the middle)
+function viewPos(x, y, z) {
+  const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
+  return { u: x * cy - z * sy, v: y * cp - sp * (x * sy + z * cy) };
+}
 // Ben: "i also want a way for the camera to lock in on a model on the island and follow it around. make it
 // intuitive and not some menu i have to open and close." Tap a model: it's selected (a soft ring under it) and
 // the camera glides to it and follows it. Pinch zooms in on it; turning the island turns around it. Tap empty
@@ -476,6 +487,7 @@ function fly(a, M, dt, sleepy) {
     a.y = Math.max(0, a.y - dt * 1.5);
     return true;
   }
+  if (!Number.isFinite(a.x + a.y + a.z + a.a)) Object.assign(a, { x: 0, z: 0, y: M.low, a: 0, v: 0, vy: 0, wantY: M.low }); // (never lost to a bad number)
   a.v = a.v || M.speed * 0.6; // (taking off: it picks up speed)
   a.vy = a.vy || 0;
   if ((a.t -= dt) <= 0) {
@@ -505,7 +517,22 @@ function fly(a, M, dt, sleepy) {
     const home = Math.atan2(-a.x, -a.z), off = Math.atan2(Math.sin(home - a.a), Math.cos(home - a.a));
     turn = Math.sign(off) * M.turn;
   }
+  // keep inside the default view: turn back in well before the side, and only climb or dive as far as still shows
+  {
+    const vp = viewPos(a.x, a.y, a.z), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
+    if (Math.abs(vp.u) > homeView.halfW - margin * 1.6 && vp.u * (Math.sin(a.a) * Math.cos(cam.yaw) - Math.cos(a.a) * Math.sin(cam.yaw)) > 0) { // (heading out)
+      const home = Math.atan2(-a.x, -a.z), off = Math.atan2(Math.sin(home - a.a), Math.cos(home - a.a));
+      turn = Math.sign(off) * M.turn;
+    }
+    const depth = sp * (a.x * Math.sin(cam.yaw) + a.z * Math.cos(cam.yaw)); // (farther back shows higher up)
+    const hi = (homeView.top - 3 + depth) / cp, lo = (homeView.bottom + 2 + depth) / cp;
+    if (Number.isFinite(a.wantY)) a.wantY = Math.max(lo, Math.min(hi, a.wantY));
+    if (a.y > hi) { a.wantY = Math.min(a.wantY ?? hi, hi - 2); a.swoop = false; }
+    if (a.y < lo) a.wantY = Math.max(a.wantY ?? lo, lo + 2);
+  }
   a.turnNow = (a.turnNow || 0) + (turn - (a.turnNow || 0)) * Math.min(1, dt * 1.2);
+  const nearSide = Math.abs(viewPos(a.x, a.y, a.z).u) > homeView.halfW - 5;
+  if (nearSide) a.turnNow = turn; // (right at the side of the view: a sharp turn back)
   a.a += a.turnNow * dt;
   // up and down: eases toward the height it wants, diving faster than it climbs
   const wantVy = Math.max(-M.dive, Math.min(M.climb, ((a.wantY ?? M.low) - a.y) * 0.6));
@@ -519,6 +546,10 @@ function fly(a, M, dt, sleepy) {
   const d2 = Math.hypot(a.x, a.z);
   if (d2 > L) { a.x *= L / d2; a.z *= L / d2; }
   a.y += a.vy * dt;
+  { // and never past the side of the default view
+    const u = viewPos(a.x, a.y, a.z).u, lim = homeView.halfW - 1.5;
+    if (Math.abs(u) > lim) { const e = u - Math.sign(u) * lim; a.x -= e * Math.cos(cam.yaw); a.z += e * Math.sin(cam.yaw); }
+  }
   // never into the island's block: over it a flyer stays above the grass or below the hanging soil, so it only
   // goes from above to under (or back) out past the edge
   if (overIsland(a.x, a.z)) {
@@ -561,14 +592,18 @@ function orbit(a, M, dt, sleepy) {
   a.bobT += dt;
   if (M.spin) a.spin += M.spin * (0.75 + own(a.fig, 7) * 0.5) * dt * calm;
   const R = Math.min(SKY.R, a.R);
-  if (R >= 0.3) {
-    let k = (0.8 + own(a.fig, 3) * 0.4) * Math.max(0.65, Math.min(1.6, Math.sqrt(10 / R)));
+  a.w = 0;
+  if (R >= M.still) {
+    const lap = Math.max(M.lap[2], Math.min(M.lap[3], M.lap[0] + M.lap[1] * R)) * (0.85 + own(a.fig, 3) * 0.3);
+    let w = (Math.PI * 2) / lap;
+    // right behind another planet (really close, in 3D): keep pace just under it instead of going through it
     for (const b of actors.values()) {
-      if (b === a || b.move.move !== 'orbit' || b.R < 0.3) continue;
-      const near = Math.hypot(b.R * Math.cos(b.ang) - R * Math.cos(a.ang), b.R * Math.sin(b.ang) - R * Math.sin(a.ang)) < (a.r + b.r) * 1.15;
-      if (near && Math.sin(b.ang - a.ang) > 0) k = Math.min(k, 0.15); // one just ahead (counter-clockwise is forward)
+      if (b === a || b.move.move !== 'orbit' || !(b.R >= M.still) || !(b.w > 0)) continue;
+      const near = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < (a.r + b.r) * 1.15;
+      if (near && Math.sin(b.ang - a.ang) > 0 && Math.abs(b.R - R) < a.r + b.r) w = Math.min(w, b.w * 0.9);
     }
-    a.ang += ((M.speed * k * calm) / R) * dt;
+    a.w = w;
+    a.ang += w * calm * dt;
   }
   const p = ringPoint(R, a.ang, a.oAxis, a.oTilt).clone();
   const ahead = ringPoint(R, a.ang + 0.05, a.oAxis, a.oTilt);
@@ -588,7 +623,7 @@ function freeOrbitSpot(a) {
   if (free(a.x, a.z)) return;
   let best = null, bestD = Infinity;
   for (let R = 0; R <= SKY.R; R += 0.5) {
-    const steps = R < 0.3 ? 1 : Math.ceil((2 * Math.PI * R) / 0.5);
+    const steps = R < MOVES.orbit.still ? 1 : Math.ceil((2 * Math.PI * R) / 0.5);
     for (let i = 0; i < steps; i++) {
       const ang = A0 + (i / steps) * 2 * Math.PI, x = Math.cos(ang) * R, z = Math.sin(ang) * R;
       const d = Math.hypot(x - a.x, z - a.z);
@@ -640,6 +675,8 @@ function fitCamera() {
   const upp = (2 * halfH) / hgt;
   const k = ((free.top - free.bottom) / 2) * upp - (follow ? 0 : 2.5 * Math.cos(cam.pitch)); // a followed model sits right in the middle
   Object.assign(camera, { left: -halfW, right: halfW, top: halfH + k, bottom: -halfH + k });
+  // the part of the default view (zoom 1, centred) not under the lobby's bars: flyers stay inside it
+  if (!follow) Object.assign(homeView, { halfW, top: halfH + k - free.top * upp, bottom: -halfH + k + free.bottom * upp });
   aimCamera();
 }
 function aimCamera() {
@@ -911,7 +948,7 @@ function showRing(a, handle, side) {
   orbitLine.scale.setScalar(Math.max(0.01, a.R));
   orbitLine.quaternion.copy(ringQ(a.oAxis, a.oTilt));
   orbitLine.position.set(0, MOVES.orbit.hover, 0);
-  orbitHandle.visible = !!handle && a.R >= 0.3;
+  orbitHandle.visible = !!handle && a.R >= MOVES.orbit.still;
   if (orbitHandle.visible) {
     const p = ringPoint(a.R, side ?? handleSide(a), a.oAxis, a.oTilt);
     orbitHandle.position.set(p.x, p.y + MOVES.orbit.hover, p.z);
