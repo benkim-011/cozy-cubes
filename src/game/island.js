@@ -212,6 +212,7 @@ let carry = null; // { fig, by: 'hold' | 'button' }
 const DEPTH = Math.round((4 * ISLAND.R) / 16) + 4.5;
 export const SKY = { R: ISLAND.R * 2, below: DEPTH * 2, above: ISLAND.R * 2 };
 const overIsland = (x, z) => Math.max(Math.abs(x), Math.abs(z)) < ISLAND.R + 0.5;
+let orbitSpoke = null; // a faint line from the middle to the handle (which way the ring leans)
 let orbitLine = null, orbitHandle = null; // the faint ring shown while placing a planet, and its tilt handle
 let ringFor = null; // { a, until, drag } the planet whose ring is showing
 let badMat = null, ringFlash = 0; // a planet tinted red while it can't go where it's held; the ring flashing red until then
@@ -288,8 +289,9 @@ function setup() {
   for (let i = 0; i < 128; i++) circle.push(new THREE.Vector3(Math.cos((i / 128) * Math.PI * 2), 0, Math.sin((i / 128) * Math.PI * 2)));
   orbitLine = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(circle), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
   orbitHandle = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }));
-  orbitLine.visible = orbitHandle.visible = false;
-  scene.add(orbitLine, orbitHandle);
+  orbitSpoke = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }));
+  orbitLine.visible = orbitHandle.visible = orbitSpoke.visible = false;
+  scene.add(orbitLine, orbitHandle, orbitSpoke);
   ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
   ring.position.y = 0.05;
   ring.visible = false;
@@ -886,10 +888,12 @@ function bindInput(el) {
     // zooms. A finger turns (two fingers pinch and pan), as before. Only a left click or a tap selects a model.
     // the tilt handle on a planet's ring (just after it was put down): drag it up or down to tilt the ring
     if (ringFor && orbitHandle.visible && !carry && nearHandle(e)) {
-      const a = ringFor.a, high = handleSide(a);
-      const y0 = ringPoint(a.R, high, a.oAxis, a.oTilt).y, y1 = ringPoint(a.R, high, a.oAxis, a.oTilt + 0.01).y;
-      gesture = { kind: 'handle', y: e.clientY, tilt: a.oTilt, side: high, dir: y1 >= y0 ? 1 : -1 };
+      const a = ringFor.a, top = topOf(a);
+      const hs = handleOnScreen();
+      gesture = { kind: 'handle', bearing: top.bearing, tilt: top.tilt, offX: hs.x - e.clientX, offY: hs.y - e.clientY };
       ringFor.drag = true;
+      ringFor.hinted = true; // (the first-time hint goes once it's been used)
+      if (hooks.onTiltUsed) hooks.onTiltUsed();
       return;
     }
     const mouse = e.pointerType === 'mouse';
@@ -914,21 +918,27 @@ function bindInput(el) {
     if (gesture.kind === 'handle') {
       const a = ringFor && ringFor.a;
       if (!a) return;
-      const wantTilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, gesture.tilt + gesture.dir * (gesture.y - e.clientY) * 0.006)); // up raises that side
+      // Ben: "i want to control the orbit a bit more easily ... how to change the axis of the angle." The handle is
+      // the ring's highest point, and it follows the finger like the top of a hula hoop: round the island turns the
+      // way the ring leans, toward or away from the middle (up or down the screen) makes it steeper or flatter.
+      const want = dragTop(a, e, gesture);
+      const ring2 = fromTop(want.bearing, want.tilt);
       // the ring follows the finger; where it would go into the island it shows red and the planet stays on its last
       // good ring (letting go there snaps the ring back). A planet whose ring jumps (past a red stretch, to a loop
       // over the top and under the island) glides across to it.
-      if (ringOk(a, a.R, a.oAxis, wantTilt)) {
-        if (Math.abs(wantTilt - a.oTilt) > 0.05) a.glide = { x: a.x, y: a.y, z: a.z, t: 0, soft: true };
-        a.oTilt = wantTilt;
+      if (ringOk(a, a.R, ring2.axis, ring2.tilt)) {
+        const far = Math.hypot(...['x', 'y', 'z'].map((k) => ringPoint(a.R, a.ang, ring2.axis, ring2.tilt)[k] - (k === 'y' ? a.y - MOVES.orbit.hover : a[k])));
+        if (far > 1) a.glide = { x: a.x, y: a.y, z: a.z, t: 0, soft: true };
+        a.oAxis = ring2.axis;
+        a.oTilt = ring2.tilt;
         gesture.bad = false;
       } else {
         ringFlash = (lastFrame || performance.now()) + 200;
         gesture.bad = true;
       }
-      gesture.show = wantTilt;
-      ringFor.until = (lastFrame || performance.now()) + 4000;
-      showRing({ ...a, oTilt: gesture.show }, true, gesture.side);
+      gesture.show = ring2;
+      if (!ringFor.pinned) ringFor.until = (lastFrame || performance.now()) + 4000;
+      showRing({ ...a, oAxis: ring2.axis, oTilt: ring2.tilt }, true);
       wake();
       return;
     }
@@ -1019,6 +1029,7 @@ function pan(sx, sy) {
 export function select(fig) {
   if (fig && !actors.has(fig)) fig = null;
   if (fig === follow) return;
+  if (ringFor && ringFor.pinned && ringFor.a.fig !== fig) hideRing();
   follow = fig;
   ring.visible = !!fig;
   hooks.onSelect && hooks.onSelect(fig); // (the lobby shows or hides its strip, which changes the free space)
@@ -1242,6 +1253,47 @@ function report(a) {
 }
 // the faint ring of a planet's orbit (handle: with its tilt handle, at its highest point or at side)
 const handleSide = (a) => { const p = ringPoint(a.R, a.oAxis + Math.PI / 2, a.oAxis, a.oTilt).y; return a.oAxis + (p >= 0 ? Math.PI / 2 : -Math.PI / 2); };
+// the ring's highest point: which way it leans (bearing round the middle) and how steeply (0 flat .. pi/2 upright)
+function topOf(a) {
+  return { bearing: handleSide(a), tilt: Math.min(MAX_TILT, Math.abs(a.oTilt)) }; // (the top is straight out from the middle that way)
+}
+// the ring whose highest point leans toward bearing, tilted by tilt (rotating by -tilt about the level axis a
+// quarter turn before the bearing lifts the point at the bearing)
+const fromTop = (bearing, tilt) => ({ axis: bearing - Math.PI / 2, tilt: -Math.max(0, Math.min(MAX_TILT, tilt)) });
+// where the finger puts the top: each move nudges the leaning way and the steepness so the handle on the screen
+// lands under the finger (a few damped steps, from where it is now). Small steps from the last pose mean no jumps;
+// near upright the leaning way barely moves the handle, so the damping keeps it still (no flips). Past upright it
+// carries on over the top (to the other side, leaning back down), as a hoop would.
+const topTmp = new THREE.Vector3();
+function topScreen(R, b, tl) {
+  topTmp.set(Math.cos(tl) * Math.cos(b) * R, MOVES.orbit.hover + Math.sin(tl) * R, Math.cos(tl) * Math.sin(b) * R).project(camera);
+  const r = renderer.domElement.getBoundingClientRect();
+  return [((topTmp.x + 1) / 2) * r.width + r.left, ((1 - topTmp.y) / 2) * r.height + r.top];
+}
+function dragTop(a, e, g) {
+  const R = a.R, fx = e.clientX + (g.offX || 0), fy = e.clientY + (g.offY || 0);
+  let b = g.bearing, tl = g.tilt; // (tl may run past upright, up to pi: the top gone over to the other side)
+  for (let it = 0; it < 6; it++) {
+    const [x, y] = topScreen(R, b, tl), ex = fx - x, ey = fy - y;
+    if (ex * ex + ey * ey < 0.25) break;
+    const h = 1e-3, [xb, yb] = topScreen(R, b + h, tl), [xt, yt] = topScreen(R, b, tl + h);
+    const j11 = (xb - x) / h, j21 = (yb - y) / h, j12 = (xt - x) / h, j22 = (yt - y) / h;
+    const a11 = j11 * j11 + j21 * j21, a12 = j11 * j12 + j21 * j22, a22 = j12 * j12 + j22 * j22;
+    const lam = 0.02 * (a11 + a22) + 1;
+    const r1 = j11 * ex + j21 * ey, r2 = j12 * ex + j22 * ey;
+    const A = a11 + lam, D = a22 + lam, det = A * D - a12 * a12;
+    let db = (D * r1 - a12 * r2) / det, dt = (A * r2 - a12 * r1) / det;
+    const big = Math.max(Math.abs(db), Math.abs(dt)) / 0.25;
+    if (big > 1) { db /= big; dt /= big; }
+    b += db;
+    tl = Math.max(0, Math.min(Math.PI, tl + dt));
+  }
+  if (tl > Math.PI / 2) { b += Math.PI; tl = Math.PI - tl; } // over the top: the same as leaning the other way
+  b = Math.atan2(Math.sin(b), Math.cos(b));
+  g.bearing = b;
+  g.tilt = tl;
+  return { bearing: b, tilt: tl };
+}
 function showRing(a, handle, side) {
   orbitLine.visible = true;
   const bad = (carry && !carry.ok) || ringFlash > (lastFrame || performance.now());
@@ -1254,16 +1306,48 @@ function showRing(a, handle, side) {
   if (orbitHandle.visible) {
     const p = ringPoint(a.R, side ?? handleSide(a), a.oAxis, a.oTilt);
     orbitHandle.position.set(p.x, p.y + MOVES.orbit.hover, p.z);
-    orbitHandle.scale.setScalar((unitsPerPx() * 9) / 0.75); // the same size on screen however far you zoom (about 18 px)
+    orbitHandle.scale.setScalar((unitsPerPx() * 15) / 0.75); // the same size on screen however far you zoom (about 30 px, thumb-sized)
     orbitHandle.material.opacity = 0.95;
-  }
+    // the faint line from the middle to it
+    const pos = orbitSpoke.geometry.attributes.position;
+    pos.setXYZ(0, 0, MOVES.orbit.hover, 0);
+    pos.setXYZ(1, orbitHandle.position.x, orbitHandle.position.y, orbitHandle.position.z);
+    pos.needsUpdate = true;
+    orbitSpoke.geometry.computeBoundingSphere();
+    orbitSpoke.visible = true;
+  } else orbitSpoke.visible = false;
   needDraw = true;
 }
-function hideRing() { orbitLine.visible = orbitHandle.visible = false; ringFor = null; needDraw = true; }
-function nearHandle(e) {
-  const r = renderer.domElement.getBoundingClientRect(), p = orbitHandle.position.clone().project(camera);
-  return Math.hypot(((p.x + 1) / 2) * r.width + r.left - e.clientX, ((1 - p.y) / 2) * r.height + r.top - e.clientY) < 32;
+function hideRing() {
+  const was = ringFor && ringFor.pinned;
+  orbitLine.visible = orbitHandle.visible = orbitSpoke.visible = false;
+  ringFor = null;
+  needDraw = true;
+  if (was && hooks.onTiltMode) hooks.onTiltMode(null);
 }
+// where the handle is on the screen (px, in the page), or null
+export function handleOnScreen() {
+  if (orbitHandle && orbitHandle.visible && ringFor && !ringFor.drag && ringFor.pinned) showRing(ringFor.a, true); // (keep it on the planet's current ring)
+  if (!orbitHandle || !orbitHandle.visible) return null;
+  const r = renderer.domElement.getBoundingClientRect(), p = orbitHandle.position.clone().project(camera);
+  return { x: ((p.x + 1) / 2) * r.width + r.left, y: ((1 - p.y) / 2) * r.height + r.top };
+}
+function nearHandle(e) {
+  const p = handleOnScreen();
+  return !!p && Math.hypot(p.x - e.clientX, p.y - e.clientY) < 44; // a generous touch area
+}
+// Ben's "Tilt" button: the ring and its handle for a planet, staying up (no fade) until Done or a tap elsewhere
+export function editTilt(fig) {
+  const a = actors.get(fig);
+  if (!a || a.move.move !== 'orbit' || carry) return false;
+  ringFor = { a, until: Infinity, drag: false, pinned: true };
+  showRing(a, true);
+  if (hooks.onTiltMode) hooks.onTiltMode(fig);
+  wake();
+  return true;
+}
+export const tiltEditing = () => (ringFor && ringFor.pinned ? ringFor.a.fig : null);
+export function endTilt() { if (ringFor && ringFor.pinned) hideRing(); }
 function saveAll() {
   if (!hooks.onMoved) return;
   for (const a of actors.values()) report(a);
@@ -1308,10 +1392,12 @@ function frame(now) {
     ring.position.z = f.z;
     ring.scale.setScalar(f.foot * 1.25);
     ring.visible = !f.air || (f.y >= 0 && overIsland(f.x, f.z)); // (its ring on the grass: not out in the sky or under the island)
-    if (!carry) {
-      const k = 1 - Math.exp(-dt * (flying(f.move.move) ? FOLLOW_EASE_AIR : FOLLOW_EASE));
-      const dx = f.x - cam.tx, dz = f.z - cam.tz;
-      const dy = (f.air ? f.y - (f.hop || 0) * 0.8 : 0) - (cam.ty || 0); // (up or down with one in the sky; only a little of a flyer's flap bounce)
+    // tilting a planet's ring: the view settles on the ring's middle (the island) and holds still while it's dragged
+    const tilting = ringFor && ringFor.pinned && ringFor.a === f;
+    if (!carry && !(tilting && ringFor.drag)) {
+      const k = 1 - Math.exp(-dt * (tilting ? FOLLOW_EASE : flying(f.move.move) ? FOLLOW_EASE_AIR : FOLLOW_EASE));
+      const dx = (tilting ? 0 : f.x) - cam.tx, dz = (tilting ? 0 : f.z) - cam.tz;
+      const dy = (tilting ? 0 : f.air ? f.y - (f.hop || 0) * 0.8 : 0) - (cam.ty || 0); // (up or down with one in the sky; only a little of a flyer's flap bounce)
       if (Math.abs(dx) + Math.abs(dz) + Math.abs(dy) > 0.01) { cam.tx += dx * k; cam.tz += dz * k; cam.ty = (cam.ty || 0) + dy * k; moving = true; }
     }
   } else if (Math.abs(cam.ty || 0) > 0.01 && !homing) {
@@ -1320,7 +1406,8 @@ function frame(now) {
     aimCamera();
   }
   if (ringFor && !carry) {
-    if (ringFor.drag) ringFor.until = now + 4000;
+    if (ringFor.pinned) ringFor.until = Infinity;
+    else if (ringFor.drag) ringFor.until = now + 4000;
     const left = (ringFor.until - now) / 1000;
     if (left <= 0) hideRing();
     else {
@@ -1411,7 +1498,7 @@ function screenOf(fig) {
   const v = new THREE.Vector3(a.x, a.y + 0.8, a.z).project(camera);
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 }
-export const debug = { lookOf, setLook, ringOk, nearestOkTilt, puffs: () => puffs, ringClear, clearRadius, carryState: () => carry, SKY, ringOffIsland, autoTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
+export const debug = { topOf, fromTop, dragTop, handleOnScreen: () => handleOnScreen(), endTilt: () => endTilt(), editTilt: (f) => editTilt(f), lookOf, setLook, ringOk, nearestOkTilt, puffs: () => puffs, ringClear, clearRadius, carryState: () => carry, SKY, ringOffIsland, autoTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
 if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures, select, selected };
 // Dev test: n frames of movement + drawing back to back, waiting for the GPU each time (gl.finish), so the time
 // includes the graphics work. Returns ms per frame.

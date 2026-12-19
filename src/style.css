@@ -1142,3 +1142,13 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .island-strip:has(.look-chips.move) { padding-left: 6px; gap: 4px; }
 .island-strip:has(.look-chips.move) .strip-back { width: 26px; padding: 5px; }
 .island-strip:has(.look-chips.move) .look-reset { width: 30px; padding: 6px; }
+/* the Tilt button (a planet in orbit has four small buttons) and the Tilt mode */
+.island-strip.four { gap: 2px; padding-left: 8px; }
+.island-strip.four .strip-btn.small { width: 36px; font-size: 9.5px; }
+.island-strip.four .strip-btn.main { width: 46px; }
+.island-strip.four .strip-x { width: 22px; }
+.tilt-how { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0 4px 0 6px; line-height: 1.2; }
+.tilt-how b { font-size: 15px; }
+.tilt-how span { font-size: 12.5px; color: #6b7a90; }
+.tilt-hint { position: fixed; left: 0; top: 0; width: 80px; height: 80px; pointer-events: none; z-index: 5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); animation: tiltHint 1.6s ease-in-out infinite; }
+@keyframes tiltHint { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }

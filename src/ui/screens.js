@@ -101,6 +101,9 @@ export function homeScreen(ctx) {
 
 const SIZE_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="10" height="10" rx="1.5"/><path d="M14 3h7v7M21 3l-8 8"/></svg>';
 const MOVE_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/></svg>';
+const TILT_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(-25 12 12)"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><circle cx="20.2" cy="7.6" r="2.2" fill="currentColor" stroke="none"/></svg>';
+// the first-time hint round the handle: a curved arrow around it, and up and down
+const TILT_HINT = '<svg viewBox="-40 -40 80 80" width="80" height="80" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M-27 6 A28 28 0 0 0 27 6"/><path d="M21 1 L27 6 L31 -1"/><path d="M-21 1 L-27 6 L-31 -1"/><path d="M0 -24 V-34 M-5 -29 L0 -34 L5 -29"/><path d="M0 24 V34 M-5 29 L0 34 L5 29"/></svg>';
 const MOVE_NAMES = { slide: 'Slide', bounce: 'Bounce', float: 'Float', fly: 'Fly', glide: 'Glide', orbit: 'Orbit', stay: 'Stay' };
 const SPEED_NAMES = { 0.5: 'Slow', 1: 'Normal', 1.75: 'Fast', 2.5: 'Faster' };
 const navCard = (icon, title, sub, onClick) =>
@@ -274,11 +277,33 @@ function lobbyScreen(ctx) {
         h('span', info.working ? [h('i.strip-pct', h('i', { style: { width: `${info.pct}%` } })), ` ${info.pct}% built`] : [info.series, `${info.pieces} pieces`].filter(Boolean).join(' · '))),
       h('button.strip-btn.small', { 'aria-label': 'Size', onClick: () => showLook(fig, 'size') }, h('span.ico', { html: SIZE_ICO }), h('span', 'Size')),
       h('button.strip-btn.small', { 'aria-label': 'Move', onClick: () => showLook(fig, 'move') }, h('span.ico', { html: MOVE_ICO }), h('span', 'Move')),
+      // Ben: "im not sure how the orbit angle is changed": a planet in orbit gets a Tilt button, straight to its handle
+      island.lookOf(fig)?.move === 'orbit' && h('button.strip-btn.small', { 'aria-label': 'Tilt', onClick: () => island.editTilt(fig) }, h('span.ico', { html: TILT_ICO }), h('span', 'Tilt')),
       h('button.strip-btn.small', { 'aria-label': 'Send to cabinet', onClick: () => sendToCabinetFrom(ctx, fig) }, h('span.ico', { html: icons.shelf }), h('span', 'Cabinet')),
       info.working
         ? h('button.strip-btn.main', { 'aria-label': 'Build', onClick: leave(() => buildFigure(ctx, fig)) }, h('span.ico', { html: icons.build || icons.cube }), h('span', 'Build'))
         : h('button.strip-btn.main', { 'aria-label': 'Pick up', onClick: () => island.pickUp(fig, 'button') }, h('span.ico', { html: icons.move }), h('span', 'Pick up')),
       h('button.strip-x', { 'aria-label': 'Stop following', html: icons.close, onClick: () => island.select(null) }));
+    strip.classList.toggle('four', !!strip.querySelector('[aria-label="Tilt"]'));
+    requestAnimationFrame(() => island.refit());
+  };
+  // the Tilt mode: the ring and its handle stay up; the strip says how, with Done
+  const tiltHint = h('div.tilt-hint', { hidden: true, html: TILT_HINT });
+  let hintRaf = 0;
+  const placeHint = () => {
+    hintRaf = 0;
+    const p = !tiltHint.hidden && island.handleOnScreen();
+    if (!p) return;
+    const z = tiltHint.getBoundingClientRect().width / 80 || 1; // (the page may be zoomed)
+    tiltHint.style.transform = `translate(${p.x / z - 40}px, ${p.y / z - 40}px)`;
+    hintRaf = requestAnimationFrame(placeHint);
+  };
+  const showTilt = (fig) => {
+    strip.classList.remove('four');
+    strip.replaceChildren(
+      h('div.tilt-how', h('b', 'Tilt the orbit'), h('span', 'Drag the white ball: around to turn it, in or out to tip it')),
+      h('button.strip-btn.main', { 'aria-label': 'Done', onClick: () => island.endTilt() }, h('span.ico', { html: icons.check || icons.ok || '' }), h('span', 'Done')));
+    if (!localStorage.getItem('cozycubes.tiltHint')) { tiltHint.hidden = false; if (!hintRaf) hintRaf = requestAnimationFrame(placeHint); }
     requestAnimationFrame(() => island.refit());
   };
   // Ben: "when tapping on a model that wasn't made in the island design mode, i want options to scale and change the
@@ -308,6 +333,8 @@ function lobbyScreen(ctx) {
   };
   island.mount(islandHost, {
     onSelect: showStrip,
+    onTiltMode: (fig) => { if (fig) showTilt(fig); else { tiltHint.hidden = true; showStrip(island.selected()); } },
+    onTiltUsed: () => { tiltHint.hidden = true; localStorage.setItem('cozycubes.tiltHint', '1'); },
     onLook: (fig, look) => places.setLook(fig, look),
     onCarry: (fig) => { hint.hidden = !fig; strip.classList.toggle('carrying', !!fig); },
     onMoved: (fig, x, z, a, extra) => places.setSpot(fig, x, z, a, extra),
@@ -411,7 +438,7 @@ function lobbyScreen(ctx) {
     if (['color', 'place', 'turn', 'finish'].includes(step)) return coach.show(step, buildBtn, 'Carry on building your model');
     if (step) coach.show(step, play, 'Spend your coins on a new capsule');
   }, 350);
-  return h('div.screen.lobby.island-lobby', islandHost, h('div.lobby-top', h('div.wrap', head, tray)), h('div.island-side', iconBtn(icons.centre, 'Center', () => island.recentre(), 'island-centre'), cabinetBtn), emptyNote, hint, strip, nav);
+  return h('div.screen.lobby.island-lobby', islandHost, h('div.lobby-top', h('div.wrap', head, tray)), h('div.island-side', iconBtn(icons.centre, 'Center', () => island.recentre(), 'island-centre'), cabinetBtn), emptyNote, hint, tiltHint, strip, nav);
 }
 
 // ---------- A figure's info card (island and cabinet) ----------
