@@ -264,6 +264,10 @@ export function finishModel(modelId) {
   if (first || paid) {
     st.finished = st.finished || {};
     st.finished[modelId] = finishedCopies(modelId) + 1;
+    // the day each figure was finished, for its info card on the island or in the cabinet
+    const n = st.finished[modelId];
+    st.finishedAt = st.finishedAt || {};
+    st.finishedAt[n === 1 ? modelId : `${modelId}#${n}`] = Date.now();
   }
   st.built[modelId] = true;
   delete st.progress[modelId];
