@@ -27,7 +27,7 @@ export const ISLAND = {
   SLEEP_AFTER: 60000, // ms without a touch before the models settle down and the island stops drawing
   // a model stands this many units across: bigger models a bit bigger, with a cap (like the shelf)
   MODEL_MIN: 2.6, MODEL_MAX: 4.8, MODEL_K: 1.2, // across = K * sqrt(size in cubes), between MIN and MAX
-  ZOOM_MIN: 0.8, ZOOM_MAX: 3,
+  ZOOM_MIN: 0.55, ZOOM_MAX: 3, // (zoomed right out, the whole sky zone fits)
 };
 
 // One movement per group, coded once (step() below). Ben: "use the animation for the cars on the shapes series
@@ -177,6 +177,15 @@ const snapYaw = (y) => Math.PI / 4 + Math.round((y - Math.PI / 4) / (Math.PI / 2
 let running = false, raf = 0, lastFrame = 0, lastT = 0, lastInput = performance.now(), needDraw = true;
 let hooks = {}; // { onTap(fig), onCarry(fig|null), onMoved(fig, x, z, a) }
 let carry = null; // { fig, by: 'hold' | 'button' }
+// Ben: "i kind of wanted the orbit to go beyond the confines of the island. flying too... higher and outside the
+// borders", "flying yes it can go under", orbits "in all axis". Planets and flyers live in an invisible sky zone
+// around the island (ground models stay on the grass): out to R from the middle, from below to above (island units,
+// 0 = the grass). DEPTH: how far the island's soil and hanging cubes reach down.
+const DEPTH = Math.round((4 * ISLAND.R) / 16) + 4.5;
+export const SKY = { R: ISLAND.R * 2, below: DEPTH * 2, above: ISLAND.R * 2 };
+const overIsland = (x, z) => Math.max(Math.abs(x), Math.abs(z)) < ISLAND.R + 0.5;
+let orbitLine = null, orbitHandle = null; // the faint ring shown while placing a planet, and its tilt handle
+let ringFor = null; // { a, until, drag } the planet whose ring is showing
 // Ben: "i also want a way for the camera to lock in on a model on the island and follow it around. make it
 // intuitive and not some menu i have to open and close." Tap a model: it's selected (a soft ring under it) and
 // the camera glides to it and follows it. Pinch zooms in on it; turning the island turns around it. Tap empty
@@ -223,6 +232,12 @@ function setup() {
   blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
   // the soft ring under the selected model
+  const circle = [];
+  for (let i = 0; i < 128; i++) circle.push(new THREE.Vector3(Math.cos((i / 128) * Math.PI * 2), 0, Math.sin((i / 128) * Math.PI * 2)));
+  orbitLine = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(circle), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+  orbitHandle = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }));
+  orbitLine.visible = orbitHandle.visible = false;
+  scene.add(orbitLine, orbitHandle);
   ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
   ring.position.y = 0.05;
   ring.visible = false;
@@ -290,10 +305,17 @@ export function setFigures(list) {
     blob.position.y = 0.03;
     const r = Math.min(3, (Math.max(geo.w, geo.d) * s) / 2); // its footprint: half its larger side (capped)
     const has = f.spot && Number.isFinite(f.spot.x);
-    const p = has ? clampIn({ x: f.spot.x, z: f.spot.z }, r) : freeSpot(r);
+    const p = has ? (air ? inSky({ x: f.spot.x, z: f.spot.z }) : clampIn({ x: f.spot.x, z: f.spot.z }, r)) : freeSpot(r);
     const a = { fig: f.fig, n: cubes.size, mesh, blob, s, r, foot, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
       move: mv, air, phase: 'pause', t: rand(0, 2), squash: 0, tilt: 0, spin: 0, v: 0, bobT: rand(0, 6) };
-    if (!has) hooks.onMoved && hooks.onMoved(a.fig, a.x, a.z, a.a);
+    if (mv.move === 'orbit') {
+      // its ring: radius and angle in the ring's own plane, then tilted by oTilt about a level axis at oAxis
+      a.R = Math.hypot(p.x, p.z);
+      a.ang = Math.atan2(p.z, p.x);
+      a.oAxis = has && Number.isFinite(f.spot.ax) ? f.spot.ax : rand(0, Math.PI * 2);
+      a.oTilt = has && Number.isFinite(f.spot.t) ? f.spot.t : rand(0, 1) * maxTilt(a.R, a.oAxis);
+      if (!(has && Number.isFinite(f.spot.t))) report(a); // (an older save: give it its tilt for good)
+    } else if (!has) report(a);
     actors.set(f.fig, a);
     scene.add(mesh, blob);
     place(a);
@@ -310,7 +332,10 @@ function place(a) {
   a.blob.position.z = a.z;
   const lift = a.air ? Math.max(0.35, 1 - a.y / 9) : Math.max(0, 1 - a.y / 4); // up high: smaller and fainter
   a.blob.scale.set(a.foot * 1.15 * lift, 1, a.foot * 1.15 * lift);
-  if (a.air) a.blob.material.opacity = Math.max(0.25, 1 - a.y / 8);
+  if (a.air) {
+    a.blob.visible = a.y > 0 && overIsland(a.x, a.z); // a shadow on the grass only, never out in the sky
+    a.blob.material.opacity = Math.max(0.25, 1 - a.y / 8);
+  }
 }
 
 // Ben: "if they run into each other they dont move away they just keep moving forward into each other and get
@@ -438,7 +463,9 @@ function step(a, dt, sleepy) {
 // (loops and gentle circles), banking into turns; heads back in when near the edge. Lands when the island sleeps.
 function fly(a, M, dt, sleepy) {
   if (sleepy) {
+    // over the grass it lands; out in the sky it just stays where it is
     a.roll = (a.roll || 0) * 0.9;
+    if (!overIsland(a.x, a.z) || a.y < 0) return Math.abs(a.roll) > 0.01;
     if (a.y <= 0.01) { a.y = 0; return Math.abs(a.roll) > 0.01; }
     a.y = Math.max(0, a.y - dt * 1.5);
     return true;
@@ -446,10 +473,23 @@ function fly(a, M, dt, sleepy) {
   if ((a.t -= dt) <= 0) {
     a.t = rand(M.every[0], M.every[1]);
     a.wantTurn = Math.random() < 0.3 ? rand(-1, 1) * M.turn : rand(-0.4, 0.4) * M.turn; // now and then a full circle
-    a.wantY = rand(M.low, M.high);
+    // mostly not far above the grass, now and then way up high or down under the island
+    const r = Math.random();
+    a.wantY = r < 0.6 ? rand(M.low, M.high) : r < 0.8 ? rand(M.high, SKY.above) : rand(-SKY.below + 1, -DEPTH - 1.5);
+    a.t += Math.abs(a.wantY - a.y) / 3; // a long climb or dive gets the time it needs
+    if (Math.hypot(a.x, a.z) > ISLAND.R && Math.random() < 0.6) a.goHome = true; // out in the sky: mostly come back over (or under) the island
   }
   let turn = a.wantTurn ?? 0;
-  const L = LIMIT() + 1, d = Math.hypot(a.x, a.z);
+  if (a.goHome) {
+    if (Math.hypot(a.x, a.z) < ISLAND.R * 0.5) a.goHome = false;
+    else { const home = Math.atan2(-a.x, -a.z), off = Math.atan2(Math.sin(home - a.a), Math.cos(home - a.a)); turn = Math.sign(off) * Math.min(Math.abs(off) * 2, M.turn); }
+  }
+  // heading under the island while over it: out past the edge first
+  if (a.wantY < -DEPTH && a.y > -DEPTH / 2 && overIsland(a.x, a.z)) {
+    const out = Math.atan2(a.x, a.z), off = Math.atan2(Math.sin(out - a.a), Math.cos(out - a.a));
+    turn = Math.sign(off) * M.turn;
+  }
+  const L = SKY.R, d = Math.hypot(a.x, a.z);
   if (d > L - 3) { // near the edge: curve back toward the middle
     const home = Math.atan2(-a.x, -a.z), off = Math.atan2(Math.sin(home - a.a), Math.cos(home - a.a));
     turn = Math.sign(off) * M.turn * Math.min(1, (d - (L - 3)) / 2 + 0.4);
@@ -460,50 +500,71 @@ function fly(a, M, dt, sleepy) {
   a.x += Math.sin(a.a) * M.speed * dt;
   a.z += Math.cos(a.a) * M.speed * dt;
   if (d > L) { a.x *= L / d; a.z *= L / d; }
-  a.y += Math.max(-M.climb * dt, Math.min(M.climb * dt, (a.wantY ?? M.low) - a.y));
+  a.y += Math.max(-4, Math.min(4, ((a.wantY ?? M.low) - a.y) * 0.7)) * Math.min(1, M.climb * 1.2) * dt; // eases in, faster for a big change
+  // never into the island's block: over it a flyer stays above the grass or below the hanging soil, so it only
+  // goes from above to under (or back) out past the edge
+  if (overIsland(a.x, a.z)) {
+    if (a.y > -DEPTH / 2) a.y = Math.max(a.y, M.low * 0.8);
+    else a.y = Math.min(a.y, -DEPTH - 1.5);
+  }
+  a.y = Math.max(-SKY.below, Math.min(SKY.above, a.y));
   a.tilt = Math.max(-0.25, Math.min(0.25, ((a.wantY ?? a.y) - a.y) * -0.08)); // nose up when climbing
   return true;
 }
 
-// orbit: round the island's middle at the distance it is now (so after a drop, where it was left), floating
-// and spinning; slows down behind another planet on about the same ring rather than passing through it
-// Ben: "does it have to be 3 it cant be zero?" and "all of them orbiting at the same pace might be boring".
-// A planet at the middle stays there and just spins. Speed along the ring goes like 1/sqrt(distance), as in a
-// real solar system (clamped so the far ones still move and the near ones don't whiz), times a small fixed
-// factor of its own (from its name, so it's stable); spin varies a little too. All go the same way round.
+// orbit: round the island's middle on its own ring (radius R, angle ang), the ring tilted by oTilt about a level
+// axis at oAxis, floating and spinning; slows down behind another planet near it on the ring
+// Ben: "does it have to be 3 it cant be zero?" and "all of them orbiting at the same pace might be boring". A planet
+// at the middle stays there and just spins. Speed along the ring goes like 1/sqrt(radius) (clamped), times a small
+// fixed factor of its own (from its name, so it's stable); spin varies a little too. All go the same way round.
 const own = (fig, salt) => { let h = salt; for (const c of fig) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; }; // 0..1
+const qTmp = new THREE.Quaternion(), vTmp = new THREE.Vector3(), axTmp = new THREE.Vector3();
+const ringQ = (axis, tilt) => qTmp.setFromAxisAngle(axTmp.set(Math.cos(axis), 0, Math.sin(axis)), tilt);
+// a point of a tilted ring (y relative to the ring's middle)
+const ringPoint = (R, ang, axis, tilt) => vTmp.set(Math.cos(ang) * R, 0, Math.sin(ang) * R).applyQuaternion(ringQ(axis, tilt));
+// how far a ring may tilt (about its axis): as far as it can without a part of it that is over the island going
+// down into the grass. Rings wider than the island may swing right down past its sides; small ones stay nearly level.
+function maxTilt(R, axis) {
+  const edge = ISLAND.R + 1, low = 0.3 - MOVES.orbit.hover;
+  const ok = (tilt) => { for (let i = 0; i < 48; i++) { const p = ringPoint(R, (i / 48) * Math.PI * 2, axis, tilt); if (Math.abs(p.x) < edge && Math.abs(p.z) < edge && p.y < low) return false; } return true; };
+  let best = 0;
+  for (let d = 1; d <= 35; d++) { if (!ok((d * Math.PI) / 180)) break; best = (d * Math.PI) / 180; }
+  return best;
+}
+const inSky = (p) => { const d = Math.hypot(p.x, p.z); if (d > SKY.R) { p.x *= SKY.R / d; p.z *= SKY.R / d; } return p; };
 function orbit(a, M, dt, sleepy) {
   const calm = sleepy ? Math.max(0, (a.calm ?? 1) - dt) : Math.min(1, (a.calm ?? 1) + dt);
   a.calm = calm;
   a.bobT += dt;
-  const want = M.hover + (Math.sin(a.bobT * 1.3) * 0.5 + 0.5) * M.bob * calm;
-  a.y += (want - a.y) * Math.min(1, dt * 2);
   if (M.spin) a.spin += M.spin * (0.75 + own(a.fig, 7) * 0.5) * dt * calm;
-  const R = Math.min(LIMIT() + 1, Math.hypot(a.x, a.z));
-  if (R < 0.3) return calm > 0 || Math.abs(want - a.y) > 0.01; // at the middle: stays, spinning
-  let ang = Math.atan2(a.z, a.x);
-  let k = (0.8 + own(a.fig, 3) * 0.4) * Math.max(0.65, Math.min(1.6, Math.sqrt(10 / R)));
-  for (const b of actors.values()) {
-    if (b === a || b.move.move !== 'orbit' || Math.hypot(b.x, b.z) < 0.3) continue;
-    const near = Math.hypot(b.x - a.x, b.z - a.z) < (a.r + b.r) * 1.15;
-    const ahead = Math.sin(Math.atan2(b.z, b.x) - ang) > 0; // (counter-clockwise is forward)
-    if (near && ahead) k = Math.min(k, 0.15);
+  const R = Math.min(SKY.R, a.R);
+  if (R >= 0.3) {
+    let k = (0.8 + own(a.fig, 3) * 0.4) * Math.max(0.65, Math.min(1.6, Math.sqrt(10 / R)));
+    for (const b of actors.values()) {
+      if (b === a || b.move.move !== 'orbit' || b.R < 0.3) continue;
+      const near = Math.hypot(b.R * Math.cos(b.ang) - R * Math.cos(a.ang), b.R * Math.sin(b.ang) - R * Math.sin(a.ang)) < (a.r + b.r) * 1.15;
+      if (near && Math.sin(b.ang - a.ang) > 0) k = Math.min(k, 0.15); // one just ahead (counter-clockwise is forward)
+    }
+    a.ang += ((M.speed * k * calm) / R) * dt;
   }
-  ang += ((M.speed * k * calm) / R) * dt;
-  a.x = Math.cos(ang) * R;
-  a.z = Math.sin(ang) * R;
-  a.a = Math.atan2(-Math.sin(ang), Math.cos(ang)); // facing along the ring
+  const p = ringPoint(R, a.ang, a.oAxis, a.oTilt).clone();
+  const ahead = ringPoint(R, a.ang + 0.05, a.oAxis, a.oTilt);
+  a.a = Math.atan2(ahead.x - p.x, ahead.z - p.z) || a.a; // facing along the ring
+  a.x = p.x;
+  a.z = p.z;
+  const want = M.hover + p.y + (Math.sin(a.bobT * 1.3) * 0.5 + 0.5) * M.bob * calm;
+  a.y += (want - a.y) * Math.min(1, dt * 6);
   return calm > 0 || Math.abs(want - a.y) > 0.01;
 }
 
 // Ben: "for planets make sure theyre not dropped in the same place." The free spot nearest to where a planet was
 // dropped: a little farther in or out, or a little along the ring (the middle counts as a spot too).
 function freeOrbitSpot(a) {
-  const R0 = Math.min(LIMIT() + 1, Math.hypot(a.x, a.z)), A0 = Math.atan2(a.z, a.x);
-  const free = (x, z) => [...actors.values()].every((b) => b === a || b.move.move !== 'orbit' || Math.hypot(b.x - x, b.z - z) >= (a.r + b.r) * 1.05);
+  const R0 = Math.min(SKY.R, Math.hypot(a.x, a.z)), A0 = Math.atan2(a.z, a.x);
+  const free = (x, z) => [...actors.values()].every((b) => b === a || b.move.move !== 'orbit' || Math.hypot(b.R * Math.cos(b.ang) - x, b.R * Math.sin(b.ang) - z) >= (a.r + b.r) * 1.05);
   if (free(a.x, a.z)) return;
   let best = null, bestD = Infinity;
-  for (let R = 0; R <= LIMIT() + 1; R += 0.5) {
+  for (let R = 0; R <= SKY.R; R += 0.5) {
     const steps = R < 0.3 ? 1 : Math.ceil((2 * Math.PI * R) / 0.5);
     for (let i = 0; i < steps; i++) {
       const ang = A0 + (i / steps) * 2 * Math.PI, x = Math.cos(ang) * R, z = Math.sin(ang) * R;
@@ -533,7 +594,7 @@ function separate() {
     if (b.hx !== undefined && !bFixed) { b.hx += ux * push; b.hz += uz * push; }
     needDraw = true;
   }
-  for (const a of list) { if (a.move.move === 'orbit') continue; clampIn(a, a.r); if (a.hx !== undefined) { const p = clampIn({ x: a.hx, z: a.hz }, a.r); a.hx = p.x; a.hz = p.z; } }
+  for (const a of list) { if (a.air) continue; clampIn(a, a.r); /* (sky models aren't kept on the grass) */ if (a.hx !== undefined) { const p = clampIn({ x: a.hx, z: a.hz }, a.r); a.hx = p.x; a.hz = p.z; } }
 }
 
 // ---------- camera ----------
@@ -560,7 +621,7 @@ function fitCamera() {
 }
 function aimCamera() {
   const D = 120;
-  const t = new THREE.Vector3(cam.tx, 0, cam.tz);
+  const t = new THREE.Vector3(cam.tx, cam.ty || 0, cam.tz);
   camera.position.set(t.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * D, Math.sin(cam.pitch) * D, t.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * D);
   camera.zoom = cam.zoom;
   camera.lookAt(t);
@@ -570,7 +631,7 @@ function aimCamera() {
 const clampCam = (following = false) => {
   cam.zoom = Math.max(ISLAND.ZOOM_MIN, Math.min(ISLAND.ZOOM_MAX, cam.zoom));
   cam.pitch = PITCH;
-  const L = ISLAND.R * (following || follow ? 1 : 0.8);
+  const L = following || follow ? SKY.R : ISLAND.R * 1.2;
   cam.tx = Math.max(-L, Math.min(L, cam.tx));
   cam.tz = Math.max(-L, Math.min(L, cam.tz));
 };
@@ -616,6 +677,14 @@ function bindInput(el) {
     // Ben: "the pc controls are switched. the right and left mouse buttons do opposite things from when you are
     // building the model". As in the build view (view.js): left mouse drag pans, right mouse drag turns, the wheel
     // zooms. A finger turns (two fingers pinch and pan), as before. Only a left click or a tap selects a model.
+    // the tilt handle on a planet's ring (just after it was put down): drag it up or down to tilt the ring
+    if (ringFor && orbitHandle.visible && !carry && nearHandle(e)) {
+      const a = ringFor.a, high = handleSide(a);
+      const y0 = ringPoint(a.R, high, a.oAxis, a.oTilt).y, y1 = ringPoint(a.R, high, a.oAxis, a.oTilt + 0.01).y;
+      gesture = { kind: 'handle', y: e.clientY, tilt: a.oTilt, side: high, dir: y1 >= y0 ? 1 : -1 };
+      ringFor.drag = true;
+      return;
+    }
     const mouse = e.pointerType === 'mouse';
     if (mouse && e.button !== 0 && e.button !== 2) return; // the middle button does nothing (as in the build view)
     const mode = mouse && e.button === 0 ? 'pan' : 'turn';
@@ -635,6 +704,16 @@ function bindInput(el) {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!gesture) return;
     lastInput = performance.now();
+    if (gesture.kind === 'handle') {
+      const a = ringFor && ringFor.a;
+      if (!a) return;
+      const lim = maxTilt(a.R, a.oAxis);
+      a.oTilt = Math.max(-lim, Math.min(lim, gesture.tilt + gesture.dir * (gesture.y - e.clientY) * 0.006)); // up raises that side
+      ringFor.until = (lastFrame || performance.now()) + 4000;
+      showRing(a, true, gesture.side);
+      wake();
+      return;
+    }
     if (gesture.kind === 'two' && pts.size === 2) {
       // pinch to zoom, move both fingers to pan
       const now = pinchInfo();
@@ -667,6 +746,7 @@ function bindInput(el) {
     clearTimeout(holdT);
     const g = gesture;
     if (pts.size === 0) gesture = null;
+    if (g && g.kind === 'handle') { if (ringFor) { ringFor.drag = false; report(ringFor.a); hooks.onSave && hooks.onSave(); } return; }
     else if (pts.size === 1 && g && g.kind === 'two') { const [p] = [...pts.values()]; gesture = { kind: 'one', x: p.x, y: p.y, moved: true }; }
     if (g && g.kind === 'one' && g.moved && !carry && g.mode === 'turn') { yawTo = snapYaw(cam.yaw); wake(); }
     if (!g || g.kind !== 'one') return;
@@ -738,6 +818,8 @@ export function pickUp(fig, by = 'button') {
   const a = actors.get(fig);
   if (!a) return;
   carry = { fig, by };
+  hideRing();
+  if (a.move.move === 'orbit') showRing({ ...a, oTilt: 0 }, false); // where its ring will be (it gets its tilt when put down)
   a.phase = 'pause';
   a.t = 1;
   a.hx = undefined;
@@ -753,9 +835,11 @@ function moveCarried(e) {
   const a = carry && actors.get(carry.fig);
   const p = a && groundAt(e);
   if (!p) return;
-  clampIn(p, a.r);
+  if (a.air) inSky(p);
+  else clampIn(p, a.r);
   a.x = p.x;
   a.z = p.z;
+  if (a.move.move === 'orbit') { a.R = Math.hypot(p.x, p.z); a.ang = Math.atan2(p.z, p.x); showRing({ ...a, oTilt: 0 }, false); } // where its ring will be
   place(a);
   needDraw = true;
 }
@@ -767,19 +851,60 @@ export function drop() {
   a.squash = a.air ? 0 : 0.18;
   a.phase = 'pause';
   a.t = rand(1, 2);
-  if (a.move.move === 'orbit') freeOrbitSpot(a);
+  if (a.move.move === 'orbit') {
+    // its ring: where it was let go (the nearest free spot), tilted a random way; the ring and its tilt handle
+    // stay up a few seconds to adjust it
+    freeOrbitSpot(a);
+    a.R = Math.hypot(a.x, a.z);
+    a.ang = Math.atan2(a.z, a.x);
+    a.oAxis = rand(0, Math.PI * 2);
+    a.oTilt = rand(0, 1) * maxTilt(a.R, a.oAxis);
+    const p = ringPoint(a.R, a.ang, a.oAxis, a.oTilt);
+    a.x = p.x;
+    a.z = p.z;
+    ringFor = { a, until: (lastFrame || performance.now()) + 4000, drag: false };
+    showRing(a, true);
+  }
   separate();
   place(a);
-  hooks.onMoved && hooks.onMoved(a.fig, a.x, a.z, a.a);
+  report(a);
   saveAll();
   hooks.onCarry && hooks.onCarry(null);
   needDraw = true;
 }
 export const carrying = () => (carry ? carry.fig : null);
 
+// what is saved for a model: where it stands (for a planet: on its ring, untilted, with the ring's tilt and axis)
+function report(a) {
+  if (!hooks.onMoved) return;
+  if (a.move.move === 'orbit') hooks.onMoved(a.fig, a.R * Math.cos(a.ang), a.R * Math.sin(a.ang), a.a, { t: a.oTilt, ax: a.oAxis });
+  else hooks.onMoved(a.fig, a.x, a.z, a.a);
+}
+// the faint ring of a planet's orbit (handle: with its tilt handle, at its highest point or at side)
+const handleSide = (a) => { const p = ringPoint(a.R, a.oAxis + Math.PI / 2, a.oAxis, a.oTilt).y; return a.oAxis + (p >= 0 ? Math.PI / 2 : -Math.PI / 2); };
+function showRing(a, handle, side) {
+  orbitLine.visible = true;
+  orbitLine.material.opacity = 0.55;
+  orbitLine.scale.setScalar(Math.max(0.01, a.R));
+  orbitLine.quaternion.copy(ringQ(a.oAxis, a.oTilt));
+  orbitLine.position.set(0, MOVES.orbit.hover, 0);
+  orbitHandle.visible = !!handle && a.R >= 0.3;
+  if (orbitHandle.visible) {
+    const p = ringPoint(a.R, side ?? handleSide(a), a.oAxis, a.oTilt);
+    orbitHandle.position.set(p.x, p.y + MOVES.orbit.hover, p.z);
+    orbitHandle.scale.setScalar((unitsPerPx() * 9) / 0.75); // the same size on screen however far you zoom (about 18 px)
+    orbitHandle.material.opacity = 0.95;
+  }
+  needDraw = true;
+}
+function hideRing() { orbitLine.visible = orbitHandle.visible = false; ringFor = null; needDraw = true; }
+function nearHandle(e) {
+  const r = renderer.domElement.getBoundingClientRect(), p = orbitHandle.position.clone().project(camera);
+  return Math.hypot(((p.x + 1) / 2) * r.width + r.left - e.clientX, ((1 - p.y) / 2) * r.height + r.top - e.clientY) < 32;
+}
 function saveAll() {
   if (!hooks.onMoved) return;
-  for (const a of actors.values()) hooks.onMoved(a.fig, a.x, a.z, a.a);
+  for (const a of actors.values()) report(a);
   hooks.onSave && hooks.onSave();
 }
 
@@ -810,16 +935,33 @@ function frame(now) {
     ring.position.x = f.x;
     ring.position.z = f.z;
     ring.scale.setScalar(f.foot * 1.25);
+    ring.visible = !f.air || (f.y >= 0 && overIsland(f.x, f.z)); // (its ring on the grass: not out in the sky or under the island)
     if (!carry) {
       const k = 1 - Math.exp(-dt * FOLLOW_EASE);
       const dx = f.x - cam.tx, dz = f.z - cam.tz;
-      if (Math.abs(dx) + Math.abs(dz) > 0.01) { cam.tx += dx * k; cam.tz += dz * k; moving = true; }
+      const dy = (f.air ? f.y : 0) - (cam.ty || 0); // (up or down with one in the sky)
+      if (Math.abs(dx) + Math.abs(dz) + Math.abs(dy) > 0.01) { cam.tx += dx * k; cam.tz += dz * k; cam.ty = (cam.ty || 0) + dy * k; moving = true; }
     }
+  } else if (Math.abs(cam.ty || 0) > 0.01 && !homing) {
+    cam.ty *= Math.exp(-dt * 2); // let go of one up in the sky: the view sinks back to the island's level
+    moving = true;
+    aimCamera();
   }
+  if (ringFor && !carry) {
+    if (ringFor.drag) ringFor.until = now + 4000;
+    const left = (ringFor.until - now) / 1000;
+    if (left <= 0) hideRing();
+    else {
+      if (!ringFor.drag) showRing(ringFor.a, true);
+      if (left < 0.5) { orbitLine.material.opacity = 0.55 * (left / 0.5); orbitHandle.material.opacity = 0.95 * (left / 0.5); }
+      moving = true;
+    }
+  } else if (!carry && orbitLine && orbitLine.visible) hideRing();
   if (homing) {
     const k = 1 - Math.exp(-dt * 5);
     cam.tx -= cam.tx * k;
     cam.tz -= cam.tz * k;
+    cam.ty = (cam.ty || 0) * (1 - k);
     if (Math.abs(cam.tx) + Math.abs(cam.tz) < 0.01) { cam.tx = cam.tz = 0; if (yawTo === null && zoomTo === null) homing = false; }
     moving = true;
     aimCamera();
@@ -876,6 +1018,7 @@ export function mount(host, h) {
   zoomTo = null;
   homing = false;
   if (ring) ring.visible = false;
+  if (orbitLine) hideRing();
   host.append(renderer.domElement);
   requestAnimationFrame(() => { fitCamera(); wake(); });
   return renderer.domElement;
@@ -896,7 +1039,7 @@ function screenOf(fig) {
   const v = new THREE.Vector3(a.x, a.y + 0.8, a.z).project(camera);
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 }
-export const debug = { cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
+export const debug = { SKY, maxTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
 if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures, select, selected };
 // Dev test: n frames of movement + drawing back to back, waiting for the GPU each time (gl.finish), so the time
 // includes the graphics work. Returns ms per frame.
@@ -917,9 +1060,9 @@ if (import.meta.env.DEV) window.__island.bench = (n = 120) => {
     drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, models: actors.size, canvas: `${renderer.domElement.width}x${renderer.domElement.height}`, pixelRatio: renderer.getPixelRatio() };
 };
 // Dev test: run n frames by hand at the capped rate (for a hidden browser pane, where animation frames don't fire).
-if (import.meta.env.DEV) window.__island.pump = (n = 30) => {
+if (import.meta.env.DEV) window.__island.pump = (n = 30, awake = false) => { // (awake: as if someone kept touching it)
   fitCamera();
   let t = (lastFrame || performance.now()) + 1000 / ISLAND.FPS + 1;
-  for (let i = 0; i < n; i++) { running = true; frame(t); t += 1000 / ISLAND.FPS + 1; }
+  for (let i = 0; i < n; i++) { running = true; if (awake) lastInput = t; frame(t); t += 1000 / ISLAND.FPS + 1; }
   return frameStats();
 };

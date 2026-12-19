@@ -128,11 +128,13 @@ export function sendToIsland(fig) {
 }
 
 // Where it stands on the island (x, z in island units, a = the way it faces); saved so a reload keeps it.
-export function setSpot(fig, x, z, a) {
+// extra: for a planet, its ring's tilt (t) and tilt axis (ax)
+export function setSpot(fig, x, z, a, extra) {
   const st = load();
   if (!st.island[fig]) return;
   const f = st.island[fig].f;
-  st.island[fig] = { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, a: Math.round(a * 100) / 100, ...(f !== undefined && { f }) };
+  const r2 = (v) => Math.round(v * 100) / 100;
+  st.island[fig] = { x: r2(x), z: r2(z), a: r2(a), ...(f !== undefined && { f }), ...(extra && { t: r2(extra.t), ax: r2(extra.ax) }) };
 }
 export const saveSpots = () => save();
 

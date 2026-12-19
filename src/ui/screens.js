@@ -267,7 +267,7 @@ function lobbyScreen(ctx) {
   island.mount(islandHost, {
     onSelect: showStrip,
     onCarry: (fig) => { hint.hidden = !fig; strip.classList.toggle('carrying', !!fig); },
-    onMoved: (fig, x, z, a) => places.setSpot(fig, x, z, a),
+    onMoved: (fig, x, z, a, extra) => places.setSpot(fig, x, z, a, extra),
     onSave: () => places.saveSpots(),
     // the island sits in the space between the tray and the bottom buttons
     freeArea: () => {
