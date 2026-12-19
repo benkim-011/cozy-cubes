@@ -10,19 +10,21 @@ import { BRUSHES } from '../models/brushes.js';
 // coins-per-build setup from before). 'both': wheel and finishing pay. A link can pick one for a tester with
 // ?earn=wheel / ?earn=build / ?earn=both; it sticks on that phone until another link changes it.
 export const EARN_MODE = 'wheel';
-// The hourly wheel. Aim: about 5 models' worth of coins an hour from the free spin alone. Capsules cost 1-3
-// coins (2.4 on average across the machines on 2026-12-19), so 5 models = about 12 coins. The slices below
-// average 11.8 coins a spin (sum of coins x weight / sum of weights).
-export const SPIN_EVERY_MIN = 60;
+// The free spin wheel. Aim: about 5 models' worth of coins an hour from the free spins alone. Capsules cost
+// 1-3 coins (2.4 on average across the machines on 2026-12-19), so 5 models = about 12 coins an hour.
+// Ben: "i think an hour is too long. make it 30 minutes" (2026-12-19): a spin every 30 minutes, so each spin
+// pays half what it did. The slices below average 6.1 coins a spin (sum of coins x weight / sum of weights),
+// about 2.5 capsules, so two spins an hour still make about 5 models.
+export const SPIN_EVERY_MIN = 30;
 export const WHEEL = [
-  { coins: 5, weight: 22 },
-  { coins: 8, weight: 20 },
-  { coins: 10, weight: 18 },
-  { coins: 12, weight: 14 },
-  { coins: 15, weight: 12 },
-  { coins: 20, weight: 8 },
-  { coins: 30, weight: 4 },
-  { coins: 50, weight: 2 },
+  { coins: 3, weight: 22 },
+  { coins: 4, weight: 20 },
+  { coins: 5, weight: 18 },
+  { coins: 6, weight: 14 },
+  { coins: 8, weight: 12 },
+  { coins: 10, weight: 8 },
+  { coins: 15, weight: 4 },
+  { coins: 25, weight: 2 },
 ];
 // "Watch an ad to spin again": a placeholder only, a fake AD_SECONDS countdown, no ad SDK. Each free spin
 // allows this many extra spins after an "ad" (so up to about 24 coins an hour with it).
@@ -355,7 +357,16 @@ export function earnMode() {
 }
 export const wheelOn = () => earnMode() !== 'build';
 // When the next free spin is ready (ms timestamp; 0 = now) and how many ad spins are left from the last one.
-export const spinReadyAt = () => s().spinAt || 0;
+// A wait started under a longer cooldown (the old hour) is cut down to SPIN_EVERY_MIN from now.
+export function spinReadyAt() {
+  const st = s();
+  const latest = Date.now() + SPIN_EVERY_MIN * 60 * 1000;
+  if ((st.spinAt || 0) > latest) {
+    st.spinAt = latest;
+    save();
+  }
+  return st.spinAt || 0;
+}
 export const spinReady = () => wheelOn() && Date.now() >= spinReadyAt();
 export const adSpinsLeft = () => (wheelOn() ? s().adSpins || 0 : 0);
 // Spin: picks a slice by weight, pays it, starts the hour. ad = the extra spin after a (fake) ad.
