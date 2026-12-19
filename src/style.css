@@ -1110,3 +1110,26 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
    The notification mark is a tiny yellow cube seen from the corner: light top, mid left, darker right. */
 .spin-get .spin-dot, .tray-spin-dot { width: 13px; height: 15px; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 30'%3E%3Cpath d='M13 1 25 8 13 15 1 8z' fill='%23FFE27A'/%3E%3Cpath d='M1 8 13 15V29L1 22z' fill='%23FFD54A'/%3E%3Cpath d='M25 8 13 15V29L25 22z' fill='%23E8B830'/%3E%3C/svg%3E") center / contain no-repeat; box-shadow: none; filter: drop-shadow(0 1px 1px rgba(120, 80, 0, 0.25)); }
 .spin-get .spin-dot { top: -5px; right: -4px; }
+
+/* Ben: "options to scale and change the animation": Size and Move on the strip, swapping it for a row of chips */
+.strip-btn.small { width: 42px; font-size: 10.5px; }
+.island-strip:has(.strip-btn.small) { gap: 4px; padding-left: 10px; }
+.island-strip:has(.strip-btn.small) .strip-btn.main { width: 52px; }
+.island-strip:has(.strip-btn.small) .strip-x { width: 24px; padding: 5px; }
+.strip-back { flex: none; width: 30px; height: 36px; padding: 6px; border: 0; border-radius: 12px; background: #eef4fb; color: var(--ink); cursor: pointer; }
+.strip-back svg { width: 100%; height: 100%; }
+.look-title { flex: none; font-size: 13px; font-weight: 900; color: var(--ink); }
+.look-chips { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 2px; }
+.look-chips::-webkit-scrollbar { display: none; }
+.look-chip { flex: none; height: 38px; padding: 0 12px; border: 0; border-radius: 12px; background: #eef4fb; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 900; cursor: pointer; }
+.look-chip.on { background: linear-gradient(180deg, #ff9a6b, #ff5c8a); color: #fff; box-shadow: 0 3px 0 #d8406c; }
+.look-chip.toggle.on { background: #ffe9a8; color: #7a5a00; box-shadow: 0 3px 0 #e8c25a; }
+.look-chip:disabled { opacity: 0.35; cursor: default; }
+.look-chip.reset { background: none; color: var(--ink-soft); padding: 0 8px; }
+.look-chip:active:not(:disabled) { transform: scale(0.95); }
+.look-chips { flex-wrap: wrap; overflow: visible; padding: 2px 0; }
+.look-chip { height: 34px; padding: 0 10px; font-size: 13px; }
+.look-reset { flex: none; width: 34px; height: 34px; padding: 7px; border: 0; border-radius: 12px; background: #eef4fb; color: var(--ink); cursor: pointer; }
+.look-reset svg { width: 100%; height: 100%; }
+.look-reset:disabled { opacity: 0.35; cursor: default; }
+.island-lobby:has(.look-chips.move) .island-side { bottom: calc(env(safe-area-inset-bottom, 0px) + 240px); }

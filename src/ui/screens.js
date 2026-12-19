@@ -1,6 +1,6 @@
 // The menu screens: home, capsules, shelf and the free-build list.
 // Each returns a fresh element; main.js swaps them in and out.
-import { h, iconBtn } from './dom.js';
+import { h, iconBtn, toast } from './dom.js';
 import { figureScale } from './shelf-size.js';
 import { icons } from './icons.js';
 import { coinPill, topBar, modelCard, swatches, capsuleArt, difficultyEl } from './common.js';
@@ -99,6 +99,9 @@ export function homeScreen(ctx) {
       }, 'Reset progress')));
 }
 
+const SIZE_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="10" height="10" rx="1.5"/><path d="M14 3h7v7M21 3l-8 8"/></svg>';
+const MOVE_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/></svg>';
+const MOVE_NAMES = { slide: 'Slide', bounce: 'Bounce', float: 'Float', fly: 'Fly', orbit: 'Orbit', stay: 'Stay' };
 const navCard = (icon, title, sub, onClick) =>
   h('button.card.nav-card', { onClick }, h('span.nav-ico', { html: icon }), h('div.nav-title', title), h('div.nav-sub', sub));
 
@@ -268,14 +271,41 @@ function lobbyScreen(ctx) {
       h('button.strip-name', { onClick: () => figureSheet(ctx, fig, 'island') },
         h('b', info.name, info.copy ? ` #${info.copy}` : ''),
         h('span', info.working ? [h('i.strip-pct', h('i', { style: { width: `${info.pct}%` } })), ` ${info.pct}% built`] : [info.series, `${info.pieces} pieces`].filter(Boolean).join(' · '))),
-      h('button.strip-btn', { 'aria-label': 'Send to cabinet', onClick: () => sendToCabinetFrom(ctx, fig) }, h('span.ico', { html: icons.shelf }), h('span', 'Cabinet')),
+      h('button.strip-btn.small', { 'aria-label': 'Size', onClick: () => showLook(fig, 'size') }, h('span.ico', { html: SIZE_ICO }), h('span', 'Size')),
+      h('button.strip-btn.small', { 'aria-label': 'Move', onClick: () => showLook(fig, 'move') }, h('span.ico', { html: MOVE_ICO }), h('span', 'Move')),
+      h('button.strip-btn.small', { 'aria-label': 'Send to cabinet', onClick: () => sendToCabinetFrom(ctx, fig) }, h('span.ico', { html: icons.shelf }), h('span', 'Cabinet')),
       info.working
         ? h('button.strip-btn.main', { 'aria-label': 'Build', onClick: leave(() => buildFigure(ctx, fig)) }, h('span.ico', { html: icons.build || icons.cube }), h('span', 'Build'))
         : h('button.strip-btn.main', { 'aria-label': 'Pick up', onClick: () => island.pickUp(fig, 'button') }, h('span.ico', { html: icons.move }), h('span', 'Pick up')),
       h('button.strip-x', { 'aria-label': 'Stop following', html: icons.close, onClick: () => island.select(null) }));
+    requestAnimationFrame(() => island.refit());
+  };
+  // Ben: "when tapping on a model that wasn't made in the island design mode, i want options to scale and change the
+  // animation." Size and Move swap the strip for a row of chips, right there (no sheet): sizes ½x to 4x (ones too big
+  // for the island greyed), movements and a spin, and Reset (back to its group's). Changes show at once.
+  const showLook = (fig, which) => {
+    const L = island.lookOf(fig);
+    if (!L) return showStrip(fig);
+    const set = (change) => {
+      const got = island.setLook(fig, change);
+      if (got && got.refused) toast('No free orbit for it: the sky is full there');
+      else fx.tap();
+      showLook(fig, which);
+    };
+    const chip = (label, on, disabled, onClick, extra = '') => h(`button.look-chip${on ? '.on' : ''}${extra}`, { disabled: disabled || null, onClick }, label);
+    const chips = which === 'size'
+      ? island.SIZES.map((k) => chip(k === 0.5 ? '½×' : `${k}×`, L.mult === k, !L.fits.includes(k), () => set({ sc: k })))
+      : [...island.PICK_MOVES, ...(L.defMove === 'stay' ? ['stay'] : [])].map((mv) => chip(MOVE_NAMES[mv], L.move === mv, false, () => set({ mv })))
+        .concat(chip('Spin', L.spin, !L.spinOk, () => set({ sp: !L.spin }), '.toggle'));
+    strip.replaceChildren(
+      h('button.strip-back', { 'aria-label': 'Back', html: icons.back, onClick: () => showStrip(fig) }),
+      h(`div.look-chips.${which}`, { 'aria-label': which === 'size' ? 'Size' : 'Move' }, chips),
+      h('button.look-reset', { 'aria-label': 'Reset', title: 'Back to its usual', disabled: !L.changed || null, html: icons.undo, onClick: () => set({ reset: true }) }));
+    requestAnimationFrame(() => island.refit()); // (the strip's height changed)
   };
   island.mount(islandHost, {
     onSelect: showStrip,
+    onLook: (fig, look) => places.setLook(fig, look),
     onCarry: (fig) => { hint.hidden = !fig; strip.classList.toggle('carrying', !!fig); },
     onMoved: (fig, x, z, a, extra) => places.setSpot(fig, x, z, a, extra),
     onSave: () => places.saveSpots(),

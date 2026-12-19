@@ -61,16 +61,27 @@ export const MOVES = {
   stay: {},
 };
 const PLANET = { move: 'orbit', spin: 0.35 };
-const GROUP_MOVE = { critter: 'bounce', farm: 'bounce', dinos: 'bounce', littledinos: 'bounce', sweet: 'float', cars: 'slide', space: PLANET, shapes: 'float' };
+const GROUP_MOVE = { critter: 'bounce', farm: 'bounce', dinos: 'bounce', littledinos: 'bounce', sweet: 'bounce', /* Ben: "i want desserts to bounce. i think that's more fun for desserts." */ cars: 'slide', space: PLANET, shapes: 'float' };
 const MODEL_MOVE = { windmill: 'stay', barn: 'stay', pterodactyl: 'fly', littlepterodactyl: 'fly' };
 // groups made in the Studio: going by their name (anything else floats)
 const NAME_MOVE = [[/dino|animal|critter|pet|farm|zoo|wild|bird|bug|sea|ocean|fish/i, 'bounce'], [/car|vehicle|truck|race/i, 'slide'], [/space|planet|star/i, PLANET]];
 // the movement of a model: its numbers, with .move = 'bounce' | 'slide' | 'float' | 'stay' and .spin (0 = none)
-export function moveOf(m, seriesName = '') {
+export function moveOf(m, seriesName = '', look = {}) {
   const pick = MODEL_MOVE[m.id] || GROUP_MOVE[m.series] || NAME_MOVE.find(([re]) => re.test(seriesName))?.[1] || 'float';
   const o = typeof pick === 'string' ? { move: pick } : pick;
-  return { ...MOVES[o.move], spin: 0, ...o };
+  const out = { ...MOVES[o.move], spin: 0, ...o };
+  // Ben: "when tapping on a model ... i want options to scale and change the animation." A copy's own choice (saved
+  // with its spot: mv, sp) wins over its group's. Spin only where it fits (floating, orbiting, standing still).
+  if (look.mv && MOVES[look.mv]) Object.assign(out, MOVES[look.mv], { move: look.mv });
+  if (look.sp !== undefined) out.spin = look.sp ? 0.35 : 0;
+  if (!SPIN_OK.has(out.move)) out.spin = 0;
+  return out;
 }
+export const SPIN_OK = new Set(['float', 'orbit', 'stay']);
+export const PICK_MOVES = ['slide', 'bounce', 'float', 'fly', 'orbit'];
+export const SIZES = [0.5, 1, 2, 4];
+const SIZE_S = 0.25; // how long a size change takes
+const FOOT_MAX = 16; // the most a model may stand across at any size (so a 4x Sun can't swallow the island)
 
 // ---------- cube geometry: one mesh from many cubes ----------
 const FACES = [
@@ -344,18 +355,22 @@ export function setFigures(list) {
     const across = Math.min(ISLAND.MODEL_MAX, Math.max(ISLAND.MODEL_MIN, ISLAND.MODEL_K * Math.sqrt(size)));
     const s = across / size;
     const mesh = new THREE.Mesh(geo.g, mat);
-    mesh.scale.setScalar(s);
     mesh.userData.fig = f.fig;
-    const mv = moveOf(f.m, f.seriesName);
+    const look = f.spot || {};
+    const mv = moveOf(f.m, f.seriesName, look);
+    const footBase = Math.max(geo.w, geo.d) * s, rBase = Math.min(3, footBase / 2);
+    let mult = SIZES.includes(look.sc) ? look.sc : 1;
+    while (mult > 0.5 && footBase * mult > FOOT_MAX) mult /= 2; // (too big to fit: the biggest that does)
+    mesh.scale.setScalar(s * mult);
     const air = mv.move === 'fly' || mv.move === 'orbit'; // off the ground: no ground steering, a shadow that fades
     const blob = new THREE.Mesh(blobGeo, air ? blobMat.clone() : blobMat);
-    const foot = Math.max(geo.w, geo.d) * s;
+    const foot = footBase * mult;
     blob.scale.set(foot * 1.15, 1, foot * 1.15);
     blob.position.y = 0.03;
-    const r = Math.min(3, (Math.max(geo.w, geo.d) * s) / 2); // its footprint: half its larger side (capped)
+    const r = rBase * mult; // its footprint: half its larger side (capped), times its size
     const has = f.spot && Number.isFinite(f.spot.x);
     const p = has ? (mv.move === 'orbit' ? inSky({ x: f.spot.x, z: f.spot.z }) : clampIn({ x: f.spot.x, z: f.spot.z }, r)) : freeSpot(r);
-    const a = { fig: f.fig, n: cubes.size, mesh, blob, s, r, foot, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
+    const a = { fig: f.fig, n: cubes.size, mesh, blob, s: s * mult, s0: s, sTo: s * mult, mult, rBase, footBase, r, foot, m: f.m, seriesName: f.seriesName, look: { sc: look.sc, mv: look.mv, sp: look.sp }, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
       move: mv, air, phase: 'pause', t: rand(0, 2), squash: 0, tilt: 0, spin: 0, v: 0, bobT: rand(0, 6) };
     if (mv.move === 'orbit') {
       // its ring: radius and angle in the ring's own plane, then tilted by oTilt about a level axis at oAxis
@@ -441,7 +456,11 @@ const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(
 // One step of a model's movement (dt in seconds). Returns true while it is visibly moving.
 function step(a, dt, sleepy) {
   const M = a.move;
-  if (M.move === 'stay') return false;
+  if (a.settle) return settleStep(a, dt);
+  if (M.move === 'stay') {
+    if (M.spin && !sleepy) { a.spin += M.spin * dt; return true; }
+    return false;
+  }
   if (M.move === 'fly') return fly(a, M, dt, sleepy);
   if (M.move === 'orbit') return orbit(a, M, dt, sleepy);
   // float: hovering with a gentle bob (and a spin), settling down when the island is going to sleep
@@ -1001,6 +1020,111 @@ export function select(fig) {
   wake();
 }
 export const selected = () => follow;
+
+// ---------- a copy's own size and movement (Ben: "options to scale and change the animation") ----------
+// What the strip's Size and Move rows show for a figure: its size, its movement and spin, its group's defaults,
+// and which sizes fit.
+export function lookOf(fig) {
+  const a = actors.get(fig);
+  if (!a) return null;
+  const def = moveOf(a.m, a.seriesName);
+  return { mult: a.mult, move: a.move.move, spin: !!a.move.spin, defMove: def.move, defSpin: !!def.spin,
+    fits: SIZES.filter((k) => a.footBase * k <= FOOT_MAX), spinOk: SPIN_OK.has(a.move.move), changed: !!(a.look.sc || a.look.mv || a.look.sp !== undefined) };
+}
+// change it live: { sc } a size (0.5, 1, 2, 4), { mv } a movement, { sp } spin on/off, { reset: true } back to the
+// group's. It eases over: the size grows or shrinks over about a quarter second; a new movement starts from where
+// the model is (a flyer lands first, a walker lifts off) without jumping. Saved with its spot (hooks.onLook).
+export function setLook(fig, change) {
+  const a = actors.get(fig);
+  if (!a) return null;
+  const before = { look: a.look, mult: a.mult, r: a.r, foot: a.foot, sTo: a.sTo, sFrom: a.sFrom, sT: a.sT };
+  const look = change.reset ? {} : { ...a.look, ...change };
+  if (look.sc === 1) delete look.sc;
+  const def = moveOf(a.m, a.seriesName);
+  if (look.mv === def.move) delete look.mv;
+  for (const k of Object.keys(look)) if (look[k] === undefined) delete look[k];
+  a.look = look;
+  // size
+  let mult = look.sc || 1;
+  while (mult > 0.5 && a.footBase * mult > FOOT_MAX) mult /= 2;
+  a.mult = mult;
+  if (a.sTo !== a.s0 * mult) { a.sFrom = a.s; a.sT = 0; }
+  a.sTo = a.s0 * mult;
+  a.r = a.rBase * mult;
+  a.foot = a.footBase * mult;
+  // movement
+  const was = a.move.move, mv = moveOf(a.m, a.seriesName, look);
+  // an orbit needs a ring of its own clear of the other planets (at its new size): none left, so no
+  if (mv.move === 'orbit') {
+    const R0 = was === 'orbit' ? a.R : Math.min(SKY.R, Math.max(MOVES.orbit.still, Math.hypot(a.x, a.z)));
+    if (!ringClear(a, R0) && !ringClear(a, clearRadius(a, R0))) {
+      Object.assign(a, before);
+      ringFlash = (lastFrame || performance.now()) + 450;
+      if (navigator.vibrate) try { navigator.vibrate([18, 50, 18]); } catch {}
+      hooks.onRefuse && hooks.onRefuse(a.fig);
+      return { ...lookOf(fig), refused: true };
+    }
+  }
+  if (!SPIN_OK.has(mv.move) && look.sp !== undefined) delete look.sp;
+  if (mv.move !== was) switchMove(a, mv);
+  else a.move = mv;
+  if (a.move.move === 'orbit' && !ringClear(a, a.R)) { // grown into another planet's way: out to a clear ring
+    a.R = clearRadius(a, a.R);
+    a.glide = { x: a.x, y: a.y, z: a.z, t: 0, soft: true };
+  }
+  if (a.move.move !== 'orbit' && !a.settle) { // grown past the edge: eased back onto the grass
+    const p = clampIn({ x: a.x, z: a.z }, a.r);
+    if (Math.hypot(p.x - a.x, p.z - a.z) > 0.01) a.settle = { x0: a.x, y0: a.y, z0: a.z, tilt0: a.tilt || 0, roll0: a.roll || 0, x1: p.x, y1: a.y, z1: p.z, t: 0, dur: 0.5 };
+  }
+  report(a);
+  if (hooks.onLook) hooks.onLook(fig, { ...look });
+  if (ringFor && ringFor.a === a && a.move.move !== 'orbit') hideRing();
+  wake();
+  needDraw = true;
+  return lookOf(fig);
+}
+// from one movement to another without a jump: an easy glide from where it is to where the new one starts
+function switchMove(a, mv) {
+  const air = mv.move === 'fly' || mv.move === 'orbit';
+  if (air !== a.air) a.blob.material = air ? blobMat.clone() : blobMat;
+  a.move = mv;
+  a.air = air;
+  a.phase = 'pause';
+  a.t = rand(0.5, 1.2);
+  a.base = undefined;
+  a.flapU = undefined;
+  a.glide = null;
+  if (mv.move === 'orbit') {
+    // a ring through where it is now, tilted gently; it glides on to it
+    a.R = Math.min(SKY.R, Math.max(MOVES.orbit.still, Math.hypot(a.x, a.z)));
+    a.ang = Math.atan2(a.z, a.x);
+    a.oAxis = rand(0, Math.PI * 2);
+    a.oTilt = 0;
+    if (!ringClear(a, a.R)) a.R = clearRadius(a, a.R);
+    a.oTilt = autoTilt(a);
+    a.glide = { x: a.x, y: a.y, z: a.z, t: 0, soft: true };
+    a.settle = null;
+    return;
+  }
+  // over the grass, at the new movement's height
+  const p = clampIn({ x: a.x, z: a.z }, a.r);
+  const y = mv.move === 'fly' ? mv.low + 1 : mv.move === 'float' ? mv.hover : 0;
+  a.settle = { x0: a.x, y0: a.y, z0: a.z, tilt0: a.tilt || 0, roll0: a.roll || 0, x1: p.x, y1: y, z1: p.z, t: 0,
+    dur: Math.min(1.6, 0.6 + Math.hypot(p.x - a.x, a.y - y, p.z - a.z) / 12) };
+}
+function settleStep(a, dt) {
+  const g = a.settle;
+  g.t = Math.min(1, g.t + dt / g.dur);
+  const e = g.t * g.t * (3 - 2 * g.t);
+  a.x = g.x0 + (g.x1 - g.x0) * e;
+  a.z = g.z0 + (g.z1 - g.z0) * e;
+  a.y = g.y0 + (g.y1 - g.y0) * e;
+  a.tilt = g.tilt0 * (1 - e);
+  a.roll = g.roll0 * (1 - e);
+  a.squash = 0;
+  if (g.t >= 1) { a.settle = null; a.calm = 0; if (a.move.move !== 'fly') { a.tilt = 0; a.roll = 0; } report(a); }
+  return true;
+}
 // the lobby's free space changed (the capsule tray folding or unfolding): frame the island again
 export function refit() { if (renderer && renderer.domElement.isConnected) { fitCamera(); needDraw = true; wake(); } }
 
@@ -1156,6 +1280,13 @@ function frame(now) {
     if (carry && carry.fig === a.fig) continue;
     if (step(a, dt, sleepy)) moving = true;
   }
+  for (const a of actors.values()) {
+    if (a.sT !== undefined && a.sT < 1) { // (a new size eases in and out over SIZE_S)
+      a.sT = Math.min(1, a.sT + dt / SIZE_S);
+      a.s = a.sFrom + (a.sTo - a.sFrom) * a.sT * a.sT * (3 - 2 * a.sT);
+      moving = true;
+    } else a.s = a.sTo;
+  }
   if (moving) separate();
   if (stepPuffs(dt)) moving = true;
   for (const a of actors.values()) place(a);
@@ -1269,7 +1400,7 @@ function screenOf(fig) {
   const v = new THREE.Vector3(a.x, a.y + 0.8, a.z).project(camera);
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 }
-export const debug = { ringOk, nearestOkTilt, puffs: () => puffs, ringClear, clearRadius, carryState: () => carry, SKY, ringOffIsland, autoTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
+export const debug = { lookOf, setLook, ringOk, nearestOkTilt, puffs: () => puffs, ringClear, clearRadius, carryState: () => carry, SKY, ringOffIsland, autoTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
 if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures, select, selected };
 // Dev test: n frames of movement + drawing back to back, waiting for the GPU each time (gl.finish), so the time
 // includes the graphics work. Returns ms per frame.
