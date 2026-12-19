@@ -680,6 +680,30 @@ function diamond() {
   const pts = [[-2.9, 3.6], [2.9, 3.6], [5.5, 1.0], [0, -5.8], [-5.5, 1.0]];
   return puffy((x, y) => inPoly(pts, x, y), 'mint');
 }
+// Ben: "make a clover shape for the simple shapes series". A four-leaf clover: four round leaves on the
+// diagonals, each pointing in to the middle, with a plus-shaped gap between them so the four leaves read
+// from the outline alone, and a short stem down the bottom gap with a little kick at the end. Drawn cube by
+// cube (not puffy(): its tidy-up would eat the one-cube-wide stem), two cubes thick like the other Shapes.
+function clover() {
+  const v = new Voxels();
+  const draw = pixels([
+    '..##.....##..',
+    '#####...#####',
+    '#####...#####',
+    '.#####.#####.',
+    '.....###.....',
+    '.###########.',
+    '#####.#.#####',
+    '#####.#.#####',
+    '..##..#..##..',
+    '......#......',
+    '......##.....',
+  ]);
+  for (let x = -7; x <= 7; x++)
+    for (let y = -7; y <= 7; y++)
+      if (draw(x + 0.5, y + 0.5)) (v.set(x, y, 0, 'green'), v.set(x, y, 1, 'green'));
+  return v;
+}
 
 // ---------- Dinosaurs series ----------
 // Ben (friends' playtests): cute chunky dinosaurs, nanoblock style. The face points to +z. Eyes are one cube
@@ -1071,6 +1095,7 @@ const ALL_SERIES = [
       { id: 'bolt', name: 'Lightning Bolt', build: bolt },
       { id: 'cloud', name: 'Cloud', build: cloud },
       { id: 'diamond', name: 'Diamond', build: diamond },
+      { id: 'clover', name: 'Clover', build: clover },
     ],
   },
   {
