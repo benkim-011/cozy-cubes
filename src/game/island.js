@@ -46,7 +46,7 @@ export const MOVES = {
   slide: { speed: 3.4, accel: 3, turn: 2.4, pause: [1, 3.5], range: [6, 12] },
   float: { speed: 1.5, accel: 1.4, turn: 1.6, pause: [1.5, 4], range: [4, 9], hover: 0.5, bob: 0.3 },
   fly: { speed: 2.2, turn: 1.3, low: 1.8, high: 6, climb: 0.9, bank: 0.35, every: [2, 5] },
-  orbit: { speed: 0.6, hover: 1.4, bob: 0.4, minR: 3 },
+  orbit: { speed: 0.6, hover: 1.4, bob: 0.4 }, // speed: along the ring at 10 units out (nearer is faster)
   stay: {},
 };
 const PLANET = { move: 'orbit', spin: 0.35 };
@@ -467,27 +467,52 @@ function fly(a, M, dt, sleepy) {
 
 // orbit: round the island's middle at the distance it is now (so after a drop, where it was left), floating
 // and spinning; slows down behind another planet on about the same ring rather than passing through it
+// Ben: "does it have to be 3 it cant be zero?" and "all of them orbiting at the same pace might be boring".
+// A planet at the middle stays there and just spins. Speed along the ring goes like 1/sqrt(distance), as in a
+// real solar system (clamped so the far ones still move and the near ones don't whiz), times a small fixed
+// factor of its own (from its name, so it's stable); spin varies a little too. All go the same way round.
+const own = (fig, salt) => { let h = salt; for (const c of fig) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; }; // 0..1
 function orbit(a, M, dt, sleepy) {
   const calm = sleepy ? Math.max(0, (a.calm ?? 1) - dt) : Math.min(1, (a.calm ?? 1) + dt);
   a.calm = calm;
   a.bobT += dt;
   const want = M.hover + (Math.sin(a.bobT * 1.3) * 0.5 + 0.5) * M.bob * calm;
   a.y += (want - a.y) * Math.min(1, dt * 2);
-  if (M.spin) a.spin += M.spin * dt * calm;
-  const R = Math.max(M.minR, Math.min(LIMIT() + 1, Math.hypot(a.x, a.z)));
+  if (M.spin) a.spin += M.spin * (0.75 + own(a.fig, 7) * 0.5) * dt * calm;
+  const R = Math.min(LIMIT() + 1, Math.hypot(a.x, a.z));
+  if (R < 0.3) return calm > 0 || Math.abs(want - a.y) > 0.01; // at the middle: stays, spinning
   let ang = Math.atan2(a.z, a.x);
-  let k = 1;
+  let k = (0.8 + own(a.fig, 3) * 0.4) * Math.max(0.65, Math.min(1.6, Math.sqrt(10 / R)));
   for (const b of actors.values()) {
-    if (b === a || b.move.move !== 'orbit') continue;
+    if (b === a || b.move.move !== 'orbit' || Math.hypot(b.x, b.z) < 0.3) continue;
     const near = Math.hypot(b.x - a.x, b.z - a.z) < (a.r + b.r) * 1.15;
     const ahead = Math.sin(Math.atan2(b.z, b.x) - ang) > 0; // (counter-clockwise is forward)
-    if (near && ahead) k = 0.15;
+    if (near && ahead) k = Math.min(k, 0.15);
   }
   ang += ((M.speed * k * calm) / R) * dt;
   a.x = Math.cos(ang) * R;
   a.z = Math.sin(ang) * R;
   a.a = Math.atan2(-Math.sin(ang), Math.cos(ang)); // facing along the ring
   return calm > 0 || Math.abs(want - a.y) > 0.01;
+}
+
+// Ben: "for planets make sure theyre not dropped in the same place." The free spot nearest to where a planet was
+// dropped: a little farther in or out, or a little along the ring (the middle counts as a spot too).
+function freeOrbitSpot(a) {
+  const R0 = Math.min(LIMIT() + 1, Math.hypot(a.x, a.z)), A0 = Math.atan2(a.z, a.x);
+  const free = (x, z) => [...actors.values()].every((b) => b === a || b.move.move !== 'orbit' || Math.hypot(b.x - x, b.z - z) >= (a.r + b.r) * 1.05);
+  if (free(a.x, a.z)) return;
+  let best = null, bestD = Infinity;
+  for (let R = 0; R <= LIMIT() + 1; R += 0.5) {
+    const steps = R < 0.3 ? 1 : Math.ceil((2 * Math.PI * R) / 0.5);
+    for (let i = 0; i < steps; i++) {
+      const ang = A0 + (i / steps) * 2 * Math.PI, x = Math.cos(ang) * R, z = Math.sin(ang) * R;
+      const d = Math.hypot(x - a.x, z - a.z);
+      if (d < bestD && free(x, z)) { bestD = d; best = { x, z }; }
+    }
+    if (best && R - R0 > bestD) break;
+  }
+  if (best) { a.x = best.x; a.z = best.z; }
 }
 
 // keep models from standing in each other (a gentle push apart) and on the grass
@@ -742,6 +767,7 @@ export function drop() {
   a.squash = a.air ? 0 : 0.18;
   a.phase = 'pause';
   a.t = rand(1, 2);
+  if (a.move.move === 'orbit') freeOrbitSpot(a);
   separate();
   place(a);
   hooks.onMoved && hooks.onMoved(a.fig, a.x, a.z, a.a);
