@@ -536,6 +536,111 @@ function farmer() {
   return v;
 }
 
+// ---------- Shapes series ----------
+// Ben (friends' playtests): "easy and small one color models that are just fun shapes like a yellow star, a
+// pink heart … something very basic like that." Quick, easy builds: one color each, a flat shape made puffy
+// (two cubes thick, four in the middle) so it reads as a chunky toy from any side.
+const inPoly = (pts, x, y) => {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+function puffy(inside, color, reach = 9, bulge = false) {
+  const v = new Voxels();
+  // the flat outline as cells; tips one cube thin are trimmed (Ben: no "pointy and jagged" single cubes),
+  // and only the biggest connected piece is kept
+  let cells = new Set();
+  for (let x = -reach; x <= reach; x++) for (let y = -reach; y <= reach; y++) if (inside(x + 0.5, y + 0.5)) cells.add(`${x},${y}`);
+  const n4 = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => `${x + a},${y + b}`);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const c of [...cells]) {
+      const [x, y] = c.split(',').map(Number);
+      if (n4(x, y).filter((k) => cells.has(k)).length < 2) (cells.delete(c), (changed = true));
+    }
+  }
+  let best = new Set();
+  const seen = new Set();
+  for (const c of cells) {
+    if (seen.has(c)) continue;
+    const part = new Set([c]), todo = [c];
+    seen.add(c);
+    while (todo.length) for (const k of n4(...todo.pop().split(',').map(Number))) if (cells.has(k) && !seen.has(k)) (seen.add(k), part.add(k), todo.push(k));
+    if (part.size > best.size) best = part;
+  }
+  cells = best;
+  const at = (x, y) => cells.has(`${x},${y}`);
+  for (let x = -reach; x <= reach; x++)
+    for (let y = -reach; y <= reach; y++) {
+      if (!at(x, y)) continue;
+      v.set(x, y, 0, color);
+      v.set(x, y, 1, color);
+      // well inside the outline: one more cube front and back, so the middle bulges
+      if (bulge && [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [-2, 0], [0, 2], [0, -2]].every(([a, b]) => at(x + a, y + b))) {
+        v.set(x, y, -1, color);
+        v.set(x, y, 2, color);
+      }
+    }
+  // a lone bulge cube would stick out: take it off
+  v.each((x, y, z) => (z === -1 || z === 2) && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => v.has(x + a, y + b, z)) && v.del(x, y, z));
+  return v;
+}
+const starPts = (R, r) => Array.from({ length: 10 }, (_, i) => {
+  const a = Math.PI / 2 + (i * Math.PI) / 5, d = i % 2 ? r : R;
+  return [Math.cos(a) * d, Math.sin(a) * d];
+});
+function star() {
+  const pts = starPts(6.9, 3.0);
+  return puffy((x, y) => inPoly(pts, x, y), 'yellow');
+}
+function heart() {
+  // two round tops with a dip between them, and a point at the bottom
+  const tri = [[-4.6, 0.6], [4.6, 0.6], [0, -5.2]];
+  return puffy((x, y) => Math.hypot(x - 2.2, y - 1.2) <= 2.5 || Math.hypot(x + 2.2, y - 1.2) <= 2.5 || inPoly(tri, x, y), 'pink');
+}
+function moon() {
+  return puffy((x, y) => Math.hypot(x, y) <= 6.2 && Math.hypot(x - 3.1, y - 1.5) > 5.0, 'lilac');
+}
+// drawn cube by cube, top row first ('#' = a cube): thin zigzags and bumps need exact cubes
+const pixels = (rows) => {
+  const h = rows.length, w = Math.max(...rows.map((r) => r.length));
+  return (x, y) => {
+    const c = Math.floor(x) + Math.floor(w / 2), r = Math.floor(h / 2) - Math.floor(y);
+    return r >= 0 && r < h && rows[r][c] === '#';
+  };
+};
+function bolt() {
+  return puffy(pixels([
+    '    ####',
+    '   #### ',
+    '  ####  ',
+    ' ####   ',
+    '########',
+    '   #### ',
+    '  ####  ',
+    ' ####   ',
+    ' ###    ',
+    '###     ',
+    '##      ',
+  ]), 'orange');
+}
+function cloud() {
+  return puffy(pixels([
+    '     ###    ',
+    ' ## ##### ##',
+    '############',
+    '############',
+    ' ########## ',
+  ]), 'white');
+}
+function diamond() {
+  const pts = [[-2.9, 3.6], [2.9, 3.6], [5.5, 1.0], [0, -5.8], [-5.5, 1.0]];
+  return puffy((x, y) => inPoly(pts, x, y), 'mint');
+}
+
 // ---------- Cars series (Ben: "can you make a cars series?") ----------
 // Chunky toy vehicles, no real brands. The front points to +z. A headlight is 1 cube and sets the scale;
 // wheels are 3x3 rounds (corners cut) with a grey hub, 2 cubes thick.
@@ -740,6 +845,19 @@ const ALL_SERIES = [
       { id: 'pickup', name: 'Pickup Truck', build: pickup },
       { id: 'firetruck', name: 'Fire Truck', build: fireTruck },
       { id: 'bus', name: 'School Bus', build: schoolBus },
+    ],
+  },
+  {
+    id: 'shapes',
+    name: 'Shapes',
+    colorSet: { name: 'Shapes colors', colors: ['yellow', 'pink', 'lilac', 'orange', 'white', 'mint'] },
+    models: [
+      { id: 'star', name: 'Star', build: star },
+      { id: 'heart', name: 'Heart', build: heart },
+      { id: 'moon', name: 'Moon', build: moon },
+      { id: 'bolt', name: 'Lightning Bolt', build: bolt },
+      { id: 'cloud', name: 'Cloud', build: cloud },
+      { id: 'diamond', name: 'Diamond', build: diamond },
     ],
   },
 ];
