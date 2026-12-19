@@ -290,6 +290,46 @@ function shortcake() {
   return v;
 }
 
+// Ben: "I want a tiramisu model in the desserts" (2026-12-19). A square of tiramisu with its layers on the
+// cut sides: two layers of coffee-soaked ladyfingers (on the front and back each finger's end shows tan over
+// a soaked brown bottom row, with a brown gap between fingers; the sides show the soaked bottom row and
+// speckled tops), two thick pale cream layers, then a cap of cocoa with darker specks and the odd speck run
+// down the edge. On top: two cream dollops, one with a chocolate curl, one with a mint leaf. Inside the
+// ladyfingers: tan with soaked brown spots; inside the cream: the odd paler fleck.
+function tiramisu() {
+  const v = new Voxels();
+  const X = 3, Z0 = -3, Z1 = 2;
+  for (let x = -X; x <= X; x++)
+    for (let z = Z0; z <= Z1; z++)
+      for (let y = 0; y <= 8; y++) {
+        const finger = y <= 1 || y === 4 || y === 5;
+        const lo = y === 0 || y === 4; // the bottom row of each ladyfinger layer soaks up the most coffee
+        let c;
+        if (finger) {
+          const front = z === Z0 || z === Z1, side = Math.abs(x) === X;
+          if (front) c = lo || (x + 9) % 3 === 0 ? 'brown' : 'tan'; // finger ends, a gap between each
+          else if (side) c = lo || spot(x, y, z, 4) > 0.75 ? 'brown' : 'tan';
+          else c = spot(x, y, z, 2) > 0.6 ? 'brown' : 'tan'; // inside: soaked spots
+        } else if (y === 8) c = spot(x, y, z, 6) > 0.7 ? 'choco' : 'brown'; // cocoa dusting
+        else c = spot(x, y, z, 8) > 0.85 ? 'white' : 'cream'; // mascarpone, with a few paler flecks
+        v.set(x, y, z, c);
+      }
+  // the odd speck of cocoa run down over the top edge
+  v.paint((x, y, z, c) => y === 7 && c === 'cream' && (Math.abs(x) === X || z === Z0 || z === Z1) && spot(x, y, z, 11) > 0.8, 'brown');
+  // two cream dollops (a plus with a cube on top): a chocolate curl on one, a mint leaf on the other
+  const dollop = (x, z, top) => {
+    v.box(x - 1, 9, z, x + 1, 9, z, 'white');
+    v.box(x, 9, z - 1, x, 9, z + 1, 'white');
+    v.set(x, 10, z, top);
+  };
+  dollop(1, -1, 'choco');
+  v.set(2, 10, -1, 'choco'); // the curl rolls over the side of its dollop
+  v.set(2, 9, -1, 'choco');
+  dollop(-2, 1, 'mint');
+  v.set(-2, 11, 1, 'green'); // the leaf's stem
+  return v;
+}
+
 // ---------- Space series (Ben: "I want to do a solar system series") ----------
 // Planets are solid blocky balls. Ben: "If it was a human i think they would just go layer by layer" and
 // "have the insides be a different color like expressing the core of it". The surface patterns are painted
@@ -974,6 +1014,7 @@ const ALL_SERIES = [
       { id: 'cupcake', name: 'Cupcake', build: cupcake },
       { id: 'macarons', name: 'Macaron Tower', build: macarons },
       { id: 'shortcake', name: 'Strawberry Shortcake', build: shortcake },
+      { id: 'tiramisu', name: 'Tiramisu', build: tiramisu },
     ],
   },
   {
