@@ -193,6 +193,103 @@ function cake() {
   return v;
 }
 
+// Ben: "I need 3 more dessert items" (2026-12-19). Drafts for the Studio, made to the rules learned so far:
+// the smallest detail (a sprinkle, a cherry, a strawberry) is 1 cube and sets the scale; details stay single
+// cubes; toppings are caps and drips; no big flat one-color areas (the white sheep was "very boring to
+// make"); and the insides have something to find, since every cube is placed by hand.
+
+// A cupcake: a pleated paper case (sky and white), a muffin top, a pink swirl with a rose seam spiralling up,
+// one-cube sprinkles and a cherry. Inside: tan cake with chocolate chips.
+function cupcake() {
+  const v = new Voxels();
+  const caseR = (y) => 2.5 + y * 0.25;
+  v.cylinder(0, 0, caseR, 0, 4, 'white');
+  const pleat = (x, z) => Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 6)) % 2 === 0;
+  v.paint((x, y, z) => pleat(x, z), 'sky');
+  // the cake inside the paper, with chocolate chips
+  v.paint((x, y, z) => y >= 1 && Math.hypot(x, z) < caseR(y) - 0.9, 'tan');
+  v.paint((x, y, z, c) => c === 'tan' && spot(x, y, z, 5) > 0.8, 'choco');
+  v.cylinder(0, 0, 3.6, 5, 5, 'tan'); // the muffin top peeking out over the paper
+  // frosting swirl, narrower each turn
+  [3.1, 2.6, 2.0, 1.3].forEach((r, i) => v.cylinder(0, 0, r, 6 + i, 6 + i, 'pink'));
+  // a rose seam on the outside of each turn, a quarter further round each time: reads as a swirl
+  v.paint((x, y, z, c) => {
+    if (c !== 'pink' || !DIRS6.slice(0, 2).concat(DIRS6.slice(4)).some(([a, , d]) => !v.has(x + a, y, z + d))) return false;
+    const a = (Math.atan2(z, x) + Math.PI * 2 - (y - 6) * (Math.PI / 2)) % (Math.PI * 2);
+    return a < 0.9;
+  }, 'rose');
+  // sprinkles, one cube each, never touching each other
+  const sprinkle = ['yellow', 'mint', 'lilac', 'sky', 'white'];
+  let i = 0;
+  v.each((x, y, z, c) => {
+    if (c === 'pink' && v.exposed(x, y, z, 0, 1, 0) && spot(x, y, z, 9) > 0.35
+      && !DIRS6.some(([a, b, d]) => sprinkle.includes(v.get(x + a, y + b, z + d))))
+      v.set(x, y, z, sprinkle[i++ % sprinkle.length]);
+  });
+  v.set(0, 10, 0, 'cherry');
+  return v;
+}
+
+// Three macarons stacked up: pink with a jam middle, mint with chocolate ganache, lilac with cream and a
+// chocolate drizzle on top. Each has a frilly foot (the ruffled edge) and a filling set in from the shells.
+function macarons() {
+  const v = new Voxels();
+  const stack = [
+    { shell: 'pink', frill: 'rose', fill: 'cream', core: 'cherry' },
+    { shell: 'mint', frill: 'white', fill: 'choco', core: 'brown' },
+    { shell: 'lilac', frill: 'white', fill: 'cream', core: 'yellow' },
+  ];
+  stack.forEach((m, n) => {
+    const y = n * 6;
+    v.cylinder(0, 0, 2.3, y, y, m.shell); // rounded bottom
+    v.cylinder(0, 0, 3.2, y + 1, y + 1, m.shell); // bottom shell's foot
+    v.cylinder(0, 0, 2.7, y + 2, y + 2, m.fill); // the filling, set in
+    v.cylinder(0, 0, 1.2, y + 2, y + 2, m.core); // a surprise in the middle
+    v.cylinder(0, 0, 3.2, y + 3, y + 3, m.shell); // top shell's foot
+    v.cylinder(0, 0, 3.0, y + 4, y + 4, m.shell);
+    v.cylinder(0, 0, 2.3, y + 5, y + 5, m.shell); // dome
+    // frilly feet: every other cube round the outside edge
+    v.paint((x, py, z) => (py === y + 1 || py === y + 3) && Math.hypot(x, z) > 2.5 && (x + z + py) % 2 === 0, m.frill);
+    // inside each shell it's softer and paler: a surprise while building
+    v.paint((x, py, z, c) => c === m.shell && (py === y + 1 || py === y + 4) && Math.hypot(x, z) < 1.5, 'white');
+  });
+  // chocolate drizzle over the top macaron: thin lines, a cap that runs off the edge
+  v.paint((x, y, z, c) => c === 'lilac' && y >= 16 && v.exposed(x, y, z, 0, 1, 0) && (x + 2 * z + 30) % 4 === 0, 'choco');
+  return v;
+}
+
+// A slice of strawberry shortcake: sponge, a cream filling with strawberries showing on the cut sides (and
+// more hidden inside), sponge again, a cream top with two whipped dollops and a strawberry on each.
+// The outside of the sponge is browned.
+function shortcake() {
+  const v = new Voxels();
+  const R = 10.5, half = 0.62;
+  for (let x = -8; x <= 8; x++)
+    for (let z = 0; z <= 11; z++) {
+      const r = Math.hypot(x, z);
+      if (r > R || r < 1.5 || Math.abs(Math.atan2(x, z)) > half) continue;
+      for (let y = 0; y <= 5; y++) v.set(x, y, -z, y === 2 || y === 5 ? 'white' : 'cream'); // tip towards the player, cut sides showing
+    }
+  // browned crust round the outside edge of the sponge
+  v.paint((x, y, z, c) => c === 'cream' && Math.hypot(x, z) > R - 1.1, 'tan');
+  v.paint((x, y, z, c) => c === 'cream' && spot(x, y, z, 7) > 0.93, 'straw'); // little crumbs in the sponge
+  // strawberries in the filling: every other cube along the cut sides, some hidden inside
+  const side = (x, z) => !v.has(x + 1, 2, z) || !v.has(x - 1, 2, z);
+  v.paint((x, y, z) => y === 2 && ((side(x, z) && z % 2 === 0) || (!side(x, z) && spot(x, y, z, 3) > 0.7)), 'red');
+  // two whipped dollops (a little plus of cream) with a strawberry on each
+  for (const [x, z] of [[-2, -8], [2, -8]]) {
+    v.box(x - 1, 6, z, x + 1, 6, z, 'white');
+    v.box(x, 6, z - 1, x, 6, z + 1, 'white');
+    v.set(x, 7, z, 'red');
+  }
+  v.set(0, 6, -5, 'red'); // and one more strawberry nearer the tip
+  // a piped cream edge along the back, with a strawberry every third cube
+  v.each((x, y, z) => {
+    if (y === 5 && Math.hypot(x, z) > R - 1.1 && !v.has(x, 6, z)) v.set(x, 6, z, (x + 21) % 3 === 0 ? 'red' : 'white');
+  });
+  return v;
+}
+
 // ---------- Space series (Ben: "I want to do a solar system series") ----------
 // Planets are solid blocky balls. Ben: "If it was a human i think they would just go layer by layer" and
 // "have the insides be a different color like expressing the core of it". The surface patterns are painted
@@ -597,6 +694,9 @@ const ALL_SERIES = [
       { id: 'donut', name: 'Donut', build: donut },
       { id: 'cake', name: 'Birthday Cake', build: cake },
       { id: 'sundae', name: 'Banana Split Sundae', build: sundae },
+      { id: 'cupcake', name: 'Cupcake', build: cupcake },
+      { id: 'macarons', name: 'Macaron Tower', build: macarons },
+      { id: 'shortcake', name: 'Strawberry Shortcake', build: shortcake },
     ],
   },
   {
