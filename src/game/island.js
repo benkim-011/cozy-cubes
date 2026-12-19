@@ -54,6 +54,9 @@ export const MOVES = {
     // up glides a bit." A flap: a quick hop up (rise, over flapS seconds, nose up, a little stretch); then a glide that
     // eases back down (glideS seconds, nose a touch down); again. Climbing it flaps sooner, diving it glides longer.
     rise: [0.45, 0.75], flapS: 0.18, glideS: [0.6, 1.0], climbGlide: 0.6, diveGlide: 1.6 },
+  // Ben: "I need a glide option too instead of fly for things like planes." Fly's path and bounds, but calm: no
+  // flapping or swoops, a little faster, long gentle banked turns, slow climbs and descents.
+  glide: { speed: 7.5, turn: 0.6, turnRate: 1.1, look: 1.9, low: 1.5, high: 6, climb: 1.3, dive: 1.8, bank: 0.6, edge: 1, every: [4, 9], calm: true },
   // Ben: "the planet is not orbiting right now. it just stays still. if its a speed thing i want it to orbit faster."
   // lap: seconds for one time round, lap[0] + lap[1] per unit of radius, kept between lap[2] and lap[3] (so nearer
   // ones go round sooner, and even the outermost one visibly moves); still: within this of the middle it only spins
@@ -78,7 +81,10 @@ export function moveOf(m, seriesName = '', look = {}) {
   return out;
 }
 export const SPIN_OK = new Set(['float', 'orbit', 'stay']);
-export const PICK_MOVES = ['slide', 'bounce', 'float', 'fly', 'orbit'];
+export const PICK_MOVES = ['slide', 'bounce', 'float', 'fly', 'glide', 'orbit'];
+// Ben: "i want to adjust speed too." A copy's speed: everything it does goes this much faster (or slower)
+export const SPEEDS = [0.5, 1, 1.75, 2.5];
+const flying = (mv) => mv === 'fly' || mv === 'glide';
 export const SIZES = [0.5, 1, 2, 4];
 const SIZE_S = 0.25; // how long a size change takes
 const FOOT_MAX = 16; // the most a model may stand across at any size (so a 4x Sun can't swallow the island)
@@ -362,7 +368,7 @@ export function setFigures(list) {
     let mult = SIZES.includes(look.sc) ? look.sc : 1;
     while (mult > 0.5 && footBase * mult > FOOT_MAX) mult /= 2; // (too big to fit: the biggest that does)
     mesh.scale.setScalar(s * mult);
-    const air = mv.move === 'fly' || mv.move === 'orbit'; // off the ground: no ground steering, a shadow that fades
+    const air = flying(mv.move) || mv.move === 'orbit'; // off the ground: no ground steering, a shadow that fades
     const blob = new THREE.Mesh(blobGeo, air ? blobMat.clone() : blobMat);
     const foot = footBase * mult;
     blob.scale.set(foot * 1.15, 1, foot * 1.15);
@@ -370,7 +376,7 @@ export function setFigures(list) {
     const r = rBase * mult; // its footprint: half its larger side (capped), times its size
     const has = f.spot && Number.isFinite(f.spot.x);
     const p = has ? (mv.move === 'orbit' ? inSky({ x: f.spot.x, z: f.spot.z }) : clampIn({ x: f.spot.x, z: f.spot.z }, r)) : freeSpot(r);
-    const a = { fig: f.fig, n: cubes.size, mesh, blob, s: s * mult, s0: s, sTo: s * mult, mult, rBase, footBase, r, foot, m: f.m, seriesName: f.seriesName, look: { sc: look.sc, mv: look.mv, sp: look.sp }, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
+    const a = { fig: f.fig, n: cubes.size, mesh, blob, s: s * mult, s0: s, sTo: s * mult, mult, rBase, footBase, r, foot, m: f.m, seriesName: f.seriesName, look: { sc: look.sc, mv: look.mv, sp: look.sp, spd: look.spd }, spd: SPEEDS.includes(look.spd) ? look.spd : 1, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
       move: mv, air, phase: 'pause', t: rand(0, 2), squash: 0, tilt: 0, spin: 0, v: 0, bobT: rand(0, 6) };
     if (mv.move === 'orbit') {
       // its ring: radius and angle in the ring's own plane, then tilted by oTilt about a level axis at oAxis
@@ -461,7 +467,7 @@ function step(a, dt, sleepy) {
     if (M.spin && !sleepy) { a.spin += M.spin * dt; return true; }
     return false;
   }
-  if (M.move === 'fly') return fly(a, M, dt, sleepy);
+  if (flying(M.move)) return fly(a, M, dt, sleepy);
   if (M.move === 'orbit') return orbit(a, M, dt, sleepy);
   // float: hovering with a gentle bob (and a spin), settling down when the island is going to sleep
   let floating = false;
@@ -563,13 +569,13 @@ function fly(a, M, dt, sleepy) {
     a.t = rand(M.every[0], M.every[1]);
     a.wantTurn = Math.random() < 0.35 ? rand(-1, 1) * M.turn : rand(-0.35, 0.35) * M.turn; // now and then a wide circle
     a.wantY = rand(M.low, M.high);
-    if (a.y > M.high - 1.5 && Math.random() < 0.5) { a.wantY = M.low + rand(0, 0.6); a.swoop = true; } // a swoop: dive low, then pull up
+    if (!M.calm && a.y > M.high - 1.5 && Math.random() < 0.5) { a.wantY = M.low + rand(0, 0.6); a.swoop = true; } // a swoop: dive low, then pull up
   }
   if (a.swoop && a.y < a.wantY + 0.4) { a.swoop = false; a.wantY = rand(M.high - 1.5, M.high); a.t = Math.max(a.t, 2.5); } // bottom of the swoop
   // steering: look a second ahead; if that would leave the grass (plus its edge), turn toward the middle, harder
   // the farther out it would be; and round another flyer near its height
   let turn = a.wantTurn ?? 0;
-  const L = ISLAND.R + M.edge, look = a.v * 1.3;
+  const L = ISLAND.R + M.edge, look = a.v * (M.look || 1.3);
   const ax = a.x + Math.sin(a.a) * look, az = a.z + Math.cos(a.a) * look;
   const out = Math.max(Math.abs(ax), Math.abs(az)) - (L - 3);
   if (out > 0) {
@@ -577,7 +583,7 @@ function fly(a, M, dt, sleepy) {
     turn = Math.sign(off || 1) * M.turn * Math.min(1.6, 0.6 + out / 3);
   }
   for (const b of actors.values()) {
-    if (b === a || b.move.move !== 'fly' || Math.abs(b.y - a.y) > 1.2) continue; // (at clearly different heights they pass)
+    if (b === a || !flying(b.move.move) || Math.abs(b.y - a.y) > 1.2) continue; // (at clearly different heights they pass)
     const dx = b.x - ax, dz = b.z - az;
     if (Math.hypot(dx, dz) < (a.r + b.r) * 1.3) {
       const side = Math.sin(a.a) * dz - Math.cos(a.a) * dx; // which side of it the other one is
@@ -603,9 +609,10 @@ function fly(a, M, dt, sleepy) {
   if (a.y < M.low * 0.8 && a.vy < 0) a.vy = toward(a.vy, 0, 8 * dt);
   // flap, glide, flap: the hop goes up quickly (an ease-out) and floats back down (a gentle ease); each flap a little
   // different, so it isn't robotic. All of it is continuous, so there are no jumps from frame to frame.
-  if (a.flapU === undefined) { a.flapU = 1; a.phaseF = 'glide'; a.glideS = rand(M.glideS[0], M.glideS[1]); a.from = hop; a.riseNow = 0; }
+  if (!M.calm && a.flapU === undefined) { a.flapU = 1; a.phaseF = 'glide'; a.glideS = rand(M.glideS[0], M.glideS[1]); a.from = hop; a.riseNow = 0; }
   let pitch = 0, stretch = 0, h;
-  if (a.phaseF === 'flap') {
+  if (M.calm) h = (a.from = hop) * Math.max(0, 1 - dt * 3); // gliding: no flaps (any hop left from flying fades away)
+  else if (a.phaseF === 'flap') {
     a.flapU = Math.min(1, a.flapU + dt / M.flapS);
     const u = a.flapU;
     h = a.from + (a.riseNow - a.from) * Math.sin((u * Math.PI) / 2);
@@ -1029,7 +1036,7 @@ export function lookOf(fig) {
   if (!a) return null;
   const def = moveOf(a.m, a.seriesName);
   return { mult: a.mult, move: a.move.move, spin: !!a.move.spin, defMove: def.move, defSpin: !!def.spin,
-    fits: SIZES.filter((k) => a.footBase * k <= FOOT_MAX), spinOk: SPIN_OK.has(a.move.move), changed: !!(a.look.sc || a.look.mv || a.look.sp !== undefined) };
+    fits: SIZES.filter((k) => a.footBase * k <= FOOT_MAX), spinOk: SPIN_OK.has(a.move.move), spd: a.spd || 1, changed: !!(a.look.sc || a.look.mv || a.look.sp !== undefined || a.look.spd) };
 }
 // change it live: { sc } a size (0.5, 1, 2, 4), { mv } a movement, { sp } spin on/off, { reset: true } back to the
 // group's. It eases over: the size grows or shrinks over about a quarter second; a new movement starts from where
@@ -1040,6 +1047,8 @@ export function setLook(fig, change) {
   const before = { look: a.look, mult: a.mult, r: a.r, foot: a.foot, sTo: a.sTo, sFrom: a.sFrom, sT: a.sT };
   const look = change.reset ? {} : { ...a.look, ...change };
   if (look.sc === 1) delete look.sc;
+  if (look.spd === 1 || !SPEEDS.includes(look.spd)) delete look.spd;
+  a.spd = look.spd || 1;
   const def = moveOf(a.m, a.seriesName);
   if (look.mv === def.move) delete look.mv;
   for (const k of Object.keys(look)) if (look[k] === undefined) delete look[k];
@@ -1085,7 +1094,7 @@ export function setLook(fig, change) {
 }
 // from one movement to another without a jump: an easy glide from where it is to where the new one starts
 function switchMove(a, mv) {
-  const air = mv.move === 'fly' || mv.move === 'orbit';
+  const air = flying(mv.move) || mv.move === 'orbit';
   if (air !== a.air) a.blob.material = air ? blobMat.clone() : blobMat;
   a.move = mv;
   a.air = air;
@@ -1108,7 +1117,7 @@ function switchMove(a, mv) {
   }
   // over the grass, at the new movement's height
   const p = clampIn({ x: a.x, z: a.z }, a.r);
-  const y = mv.move === 'fly' ? mv.low + 1 : mv.move === 'float' ? mv.hover : 0;
+  const y = flying(mv.move) ? mv.low + 1 : mv.move === 'float' ? mv.hover : 0;
   a.settle = { x0: a.x, y0: a.y, z0: a.z, tilt0: a.tilt || 0, roll0: a.roll || 0, x1: p.x, y1: y, z1: p.z, t: 0,
     dur: Math.min(1.6, 0.6 + Math.hypot(p.x - a.x, a.y - y, p.z - a.z) / 12) };
 }
@@ -1122,7 +1131,7 @@ function settleStep(a, dt) {
   a.tilt = g.tilt0 * (1 - e);
   a.roll = g.roll0 * (1 - e);
   a.squash = 0;
-  if (g.t >= 1) { a.settle = null; a.calm = 0; if (a.move.move !== 'fly') { a.tilt = 0; a.roll = 0; } report(a); }
+  if (g.t >= 1) { a.settle = null; a.calm = 0; if (!flying(a.move.move)) { a.tilt = 0; a.roll = 0; } report(a); }
   return true;
 }
 // the lobby's free space changed (the capsule tray folding or unfolding): frame the island again
@@ -1278,7 +1287,9 @@ function frame(now) {
   let moving = false;
   for (const a of actors.values()) {
     if (carry && carry.fig === a.fig) continue;
-    if (step(a, dt, sleepy)) moving = true;
+    // a copy's own speed: its time runs faster or slower; fast ones in small steps, so steering stays smooth
+    const run = dt * (a.spd || 1), n = Math.max(1, Math.ceil(run / 0.035));
+    for (let k = 0; k < n; k++) if (step(a, run / n, sleepy)) moving = true;
   }
   for (const a of actors.values()) {
     if (a.sT !== undefined && a.sT < 1) { // (a new size eases in and out over SIZE_S)
@@ -1298,7 +1309,7 @@ function frame(now) {
     ring.scale.setScalar(f.foot * 1.25);
     ring.visible = !f.air || (f.y >= 0 && overIsland(f.x, f.z)); // (its ring on the grass: not out in the sky or under the island)
     if (!carry) {
-      const k = 1 - Math.exp(-dt * (f.move.move === 'fly' ? FOLLOW_EASE_AIR : FOLLOW_EASE));
+      const k = 1 - Math.exp(-dt * (flying(f.move.move) ? FOLLOW_EASE_AIR : FOLLOW_EASE));
       const dx = f.x - cam.tx, dz = f.z - cam.tz;
       const dy = (f.air ? f.y - (f.hop || 0) * 0.8 : 0) - (cam.ty || 0); // (up or down with one in the sky; only a little of a flyer's flap bounce)
       if (Math.abs(dx) + Math.abs(dz) + Math.abs(dy) > 0.01) { cam.tx += dx * k; cam.tz += dz * k; cam.ty = (cam.ty || 0) + dy * k; moving = true; }

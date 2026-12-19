@@ -101,7 +101,8 @@ export function homeScreen(ctx) {
 
 const SIZE_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="10" height="10" rx="1.5"/><path d="M14 3h7v7M21 3l-8 8"/></svg>';
 const MOVE_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/></svg>';
-const MOVE_NAMES = { slide: 'Slide', bounce: 'Bounce', float: 'Float', fly: 'Fly', orbit: 'Orbit', stay: 'Stay' };
+const MOVE_NAMES = { slide: 'Slide', bounce: 'Bounce', float: 'Float', fly: 'Fly', glide: 'Glide', orbit: 'Orbit', stay: 'Stay' };
+const SPEED_NAMES = { 0.5: 'Slow', 1: 'Normal', 1.75: 'Fast', 2.5: 'Faster' };
 const navCard = (icon, title, sub, onClick) =>
   h('button.card.nav-card', { onClick }, h('span.nav-ico', { html: icon }), h('div.nav-title', title), h('div.nav-sub', sub));
 
@@ -296,7 +297,9 @@ function lobbyScreen(ctx) {
     const chips = which === 'size'
       ? island.SIZES.map((k) => chip(k === 0.5 ? '½×' : `${k}×`, L.mult === k, !L.fits.includes(k), () => set({ sc: k })))
       : [...island.PICK_MOVES, ...(L.defMove === 'stay' ? ['stay'] : [])].map((mv) => chip(MOVE_NAMES[mv], L.move === mv, false, () => set({ mv })))
-        .concat(chip('Spin', L.spin, !L.spinOk, () => set({ sp: !L.spin }), '.toggle'));
+        .concat(chip('Spin', L.spin, !L.spinOk, () => set({ sp: !L.spin }), '.toggle'),
+          h('i.look-break'), // Ben: "i want to adjust speed too": the speeds on a line of their own
+          island.SPEEDS.map((k) => chip(SPEED_NAMES[k], L.spd === k, false, () => set({ spd: k }), '.speed')));
     strip.replaceChildren(
       h('button.strip-back', { 'aria-label': 'Back', html: icons.back, onClick: () => showStrip(fig) }),
       h(`div.look-chips.${which}`, { 'aria-label': which === 'size' ? 'Size' : 'Move' }, chips),

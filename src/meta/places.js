@@ -132,16 +132,16 @@ export function sendToIsland(fig) {
 export function setSpot(fig, x, z, a, extra) {
   const st = load();
   if (!st.island[fig]) return;
-  const { f, sc, mv, sp } = st.island[fig];
+  const { f, sc, mv, sp, spd } = st.island[fig];
   const r2 = (v) => Math.round(v * 100) / 100;
-  st.island[fig] = { x: r2(x), z: r2(z), a: r2(a), ...(f !== undefined && { f }), ...(extra && { t: r2(extra.t), ax: r2(extra.ax) }), ...(sc && { sc }), ...(mv && { mv }), ...(sp !== undefined && { sp }) };
+  st.island[fig] = { x: r2(x), z: r2(z), a: r2(a), ...(f !== undefined && { f }), ...(extra && { t: r2(extra.t), ax: r2(extra.ax) }), ...(sc && { sc }), ...(mv && { mv }), ...(sp !== undefined && { sp }), ...(spd && { spd }) };
 }
 // a copy's own size (sc) and movement (mv, sp spin), kept with its spot; {} = its group's
 export function setLook(fig, look) {
   const st = load();
   const spot = st.island[fig];
   if (!spot) return;
-  delete spot.sc; delete spot.mv; delete spot.sp;
+  delete spot.sc; delete spot.mv; delete spot.sp; delete spot.spd;
   Object.assign(spot, look);
   save();
 }
