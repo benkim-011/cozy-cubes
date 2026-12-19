@@ -43,40 +43,50 @@ const rnd = (i, seed) => {
 };
 
 // focus: a series id, or a machine id ("series:n") to come back to the exact machine.
-// One coin flying from the coin counter into the coin slot. onLeave runs as it leaves the counter; the promise
-// resolves when it drops into the slot (where its clink sounds). Ben: "i want it to flow and slow down in the
-// middle and speed up again going into the slot ... so two coins come out slow down for a brief moment and then
-// get sucked in." Three beats: it pops out (quick ease-out, fanning out from the others, growing a little),
-// hangs there a moment (a tiny bob), then gets sucked into the slot (hard ease-in, shrinking as it goes in).
-// Coin k of n starts COIN.stagger after the one before, so they go in one after another.
-const COIN = { pop: 230, hang: 200, suck: 260, stagger: 70, fan: 46 };
-function flyCoin(fromEl, toEl, k, n, onLeave) {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      const a = fromEl.querySelector('.coin-ico')?.getBoundingClientRect() || fromEl.getBoundingClientRect();
-      const b = toEl.getBoundingClientRect();
-      const sx = a.left + a.width / 2, sy = a.top + a.height / 2;
-      const ex = b.left + b.width / 2, ey = b.top + b.height / 2 - 6;
-      // where it hangs: a third of the way toward the slot, fanned out side by side
-      const dx = ex - sx, dy = ey - sy, len = Math.hypot(dx, dy) || 1;
-      const side = (k - (n - 1) / 2) * COIN.fan;
-      const hx = sx + dx * 0.32 + (-dy / len) * side, hy = sy + dy * 0.32 + (dx / len) * side;
-      const coin = h('div.fly-coin', { html: icons.coin });
-      document.body.append(coin);
-      onLeave && onLeave();
-      const T = COIN.pop + COIN.hang + COIN.suck, at = (x, y, sc, spin) => `translate(${x - 17}px, ${y - 17}px) scale(${sc}) rotateY(${spin}deg)`;
-      const frames = [
-        { offset: 0, transform: at(sx, sy, 0.6, 0), easing: 'cubic-bezier(0.15, 0.85, 0.35, 1)' }, // pop out
-        { offset: COIN.pop / T, transform: at(hx, hy, 1.3, 300), easing: 'ease-in-out' }, // hang, bobbing
-        { offset: (COIN.pop + COIN.hang / 2) / T, transform: at(hx, hy - 4, 1.32, 340), easing: 'ease-in-out' },
-        { offset: (COIN.pop + COIN.hang) / T, transform: at(hx, hy, 1.3, 360), easing: 'cubic-bezier(0.7, 0, 0.9, 0.3)' }, // sucked in
-        { offset: 1, transform: at(ex, ey, 0.55, 900), opacity: 0.7 },
-      ];
-      const anim = coin.animate(frames, { duration: T, fill: 'forwards' });
-      anim.onfinish = () => { coin.remove(); resolve(); };
-    }, k * COIN.stagger);
-  });
+// The coins going in. Ben: "yes thats what i mean. but it should match the amount of coins needed ... the coin
+// quantity should match the price". As many coins as the price (up to COIN.max; past that the counter covers the
+// rest). They burst out of the coin counter together into a loose cloud (random angle and distance, a little
+// bounce, growing, spinning), drift there a moment, then stream into the slot one after another, each along its
+// own curve, speeding up and shrinking as it goes in. onArrive(k, n) runs as coin k of n drops in.
+const COIN = { max: 12, burst: 280, settle: 200, gap: 65, fly: 280 };
+function flyCoins(fromEl, toEl, price, onArrive) {
+  const n = Math.max(1, Math.min(price, COIN.max));
+  const a = fromEl.querySelector('.coin-ico')?.getBoundingClientRect() || fromEl.getBoundingClientRect();
+  const b = toEl.getBoundingClientRect();
+  const sx = a.left + a.width / 2, sy = a.top + a.height / 2;
+  const ex = b.left + b.width / 2, ey = b.top + b.height / 2 - 6;
+  const pos = (x, y, sc, spin) => `translate(${x - 17}px, ${y - 17}px) scale(${sc}) rotateY(${spin}deg)`;
+  // kept on screen: a coin that would go past an edge bounces back off it (so they don't line up along the edge)
+  const off = (v, lo, hi) => (v < lo ? Math.min(hi, lo + (lo - v)) : v > hi ? Math.max(lo, hi - (v - hi)) : v);
+  const keep = (x, y) => [off(x, 28, innerWidth - 28), off(y, 80, innerHeight - 40)];
+  return Promise.all(Array.from({ length: n }, (_, k) => new Promise((resolve) => {
+    const ang = rand(0.04, 0.96) * Math.PI, dist = rand(45, 115); // out to the sides and below (the counter is at the top)
+    const [cx, cy] = keep(sx + Math.cos(ang) * dist, sy + Math.sin(ang) * dist * 0.9 + 20); // where it lands in the cloud
+    const [dx, dy] = keep(cx + rand(-8, 8), cy + rand(-6, 6)); // where it has drifted to when its turn comes
+    const gap = Math.min(COIN.gap, 600 / Math.max(1, n - 1)); // a long stream goes a little quicker
+    const leave = COIN.burst + COIN.settle + k * gap, T = leave + COIN.fly;
+    const spin0 = rand(-200, 200), spin1 = spin0 + rand(260, 420);
+    const frames = [
+      { offset: 0, transform: pos(sx, sy, 0.5, 0), easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }, // burst out
+      { offset: (COIN.burst * 0.75) / T, transform: pos(sx + (cx - sx) * 1.08, sy + (cy - sy) * 1.08, 1.25, spin0 * 0.8), easing: 'ease-out' }, // a little past, then back
+      { offset: COIN.burst / T, transform: pos(cx, cy, 1.15, spin0), easing: 'ease-in-out' }, // settle and drift
+      { offset: leave / T, transform: pos(dx, dy, 1.15, spin0 + 40) },
+    ];
+    // stream: along a curve with a random bend, sampled so it speeds up all the way in (ease-in)
+    const len = Math.hypot(ex - dx, ey - dy) || 1, bend = rand(-0.45, 0.45) * len;
+    const qx = (dx + ex) / 2 + (-(ey - dy) / len) * bend, qy = (dy + ey) / 2 + ((ex - dx) / len) * bend;
+    for (let i = 1; i <= 8; i++) {
+      const u = (i / 8) ** 2.2, v = 1 - u;
+      const x = v * v * dx + 2 * v * u * qx + u * u * ex, y = v * v * dy + 2 * v * u * qy + u * u * ey;
+      frames.push({ offset: (leave + (COIN.fly * i) / 8) / T, transform: pos(x, y, 1.15 - 0.6 * u, spin0 + 40 + (spin1 - spin0) * u), opacity: i === 8 ? 0.7 : 1 });
+    }
+    const coin = h('div.fly-coin', { html: icons.coin });
+    document.body.append(coin);
+    const anim = coin.animate(frames, { duration: T, fill: 'forwards' });
+    anim.onfinish = () => { coin.remove(); onArrive && onArrive(k, n); resolve(); };
+  })));
 }
+const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 
 // Ben: "i plan to have many capsule machines. so i want to see many machines like a wall that i scroll down
 // through. when i click on the machine i want, then it shows [the machine]. ... in the machine wall view, all
@@ -213,18 +223,16 @@ export function capsulesScreen(ctx, focus) {
       const slot = machine.querySelector('.m-slot');
       if (!isFree && pill) {
         const have = eco.coins();
-        await Promise.all(Array.from({ length: price }, (_, k) => flyCoin(pill, slot, k, price, () => {
-          num.textContent = (have - k - 1).toLocaleString();
-          pill.classList.remove('bump');
-          void pill.offsetWidth;
-          pill.classList.add('bump');
-        }).then(() => {
-          slot.classList.remove('hit');
-          void slot.offsetWidth;
-          slot.classList.add('hit');
+        pill.classList.remove('bump');
+        void pill.offsetWidth;
+        pill.classList.add('bump');
+        // the counter ticks down as each coin drops in (past COIN.max coins, each one counts for a few)
+        await flyCoins(pill, slot, price, (k, n) => {
+          num.textContent = (have - Math.round((price * (k + 1)) / n)).toLocaleString();
+          for (const el of [pill, slot]) { el.classList.remove(el === pill ? 'bump' : 'hit'); void el.offsetWidth; el.classList.add(el === pill ? 'bump' : 'hit'); }
           fx.coin();
           fx.buzz(8);
-        })));
+        });
       } else {
         const coin = h('div.m-coin', { html: icons.coin });
         machine.append(coin);
@@ -376,3 +384,5 @@ export function capsulesScreen(ctx, focus) {
   });
   return screen;
 }
+
+if (import.meta.env.DEV) window.__coins = flyCoins; // for tests
