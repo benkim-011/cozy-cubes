@@ -188,6 +188,34 @@ export function peekCapsule(capId) {
   return { cap, model, repeat: !!st.owned[model.id] };
 }
 
+// Ben: "if i got cars 6, opened it and stopped midway, then get another capsule with cars 6 and click build now, it
+// takes me to the build that was midway. it should start from the beginning." A model can have more than one copy
+// in progress: the one being built (progress[id]) and others set aside (parked[id], each its placed cubes). A new
+// copy from a capsule sets the half-built one aside and starts from the first cube.
+function freshCopy(modelId) {
+  const st = s();
+  const keys = st.progress[modelId] || [];
+  if (keys.length) {
+    st.parked = st.parked || {};
+    (st.parked[modelId] = st.parked[modelId] || []).push(keys);
+  }
+  delete st.progress[modelId];
+  if (st.paid) delete st.paid[modelId];
+}
+export const parkedOf = (id) => (s().parked || {})[id] || [];
+// carry on with a copy that was set aside (the one being built, if started, is set aside in its place)
+export function resumeParked(modelId, i) {
+  const st = s();
+  const list = parkedOf(modelId);
+  if (!list[i]) return;
+  const [keys] = list.splice(i, 1);
+  const cur = st.progress[modelId] || [];
+  if (cur.length) list.push(cur);
+  st.progress[modelId] = keys;
+  if (!list.length && st.parked) delete st.parked[modelId];
+  save();
+}
+
 export function openStored(capId) {
   const st = s();
   const got = peekCapsule(capId);
@@ -195,6 +223,7 @@ export function openStored(capId) {
   const { model, repeat } = got;
   if (!repeat) {
     takeCapsule(capId);
+    freshCopy(model.id);
     st.owned[model.id] = true;
     st.copies[model.id] = (st.copies[model.id] || 0) + 1;
     save();
@@ -205,6 +234,7 @@ export function openStored(capId) {
 export function keepRepeat(capId) {
   const cap = takeCapsule(capId);
   if (!cap) return false;
+  freshCopy(cap.modelId);
   s().copies[cap.modelId] = (s().copies[cap.modelId] || 0) + 1;
   save();
   return true;
@@ -237,6 +267,12 @@ export function finishModel(modelId) {
   }
   st.built[modelId] = true;
   delete st.progress[modelId];
+  // a copy set aside half-built becomes the one you carry on with
+  const parked = parkedOf(modelId);
+  if (parked.length) {
+    st.progress[modelId] = parked.shift();
+    if (!parked.length) delete st.parked[modelId];
+  }
   if (st.paid) delete st.paid[modelId];
   const out = { bonus: 0, setComplete: null, xp: 0, levelUp: 0, unlocked: [] };
   if (paid) {

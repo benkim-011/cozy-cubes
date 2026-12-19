@@ -293,7 +293,9 @@ export function syncShelves() {
   const working = liveModels().filter((m) => (st.copies[m.id] || 0) > 0).sort((a, b) => (order.get(a.series) ?? 99) - (order.get(b.series) ?? 99) || a.number - b.number);
   // every finished copy is its own figure: the first is "<id>", more copies are "<id>#2", "<id>#3" …
   const copyIds = (m) => Array.from({ length: eco.finishedCopies(m.id) }, (_, k) => (k ? `${m.id}#${k + 1}` : m.id));
-  const valid = new Set([...models.flatMap(copyIds), ...working.map((m) => `w:${m.id}`), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
+  // a copy set aside half-built (a newer copy from a capsule started fresh) is "w:<id>~<n>"
+  const parkedIds = (m) => eco.parkedOf(m.id).map((_, k) => `w:${m.id}~${k + 1}`);
+  const valid = new Set([...models.flatMap(copyIds), ...working.flatMap((m) => [`w:${m.id}`, ...parkedIds(m)]), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
   const seen = new Set();
   const onShelf = new Set(st.shelves.flatMap((q) => q.items).filter(Boolean));
   for (const sh of st.shelves) {
@@ -311,10 +313,11 @@ export function syncShelves() {
   const place = (id, tag, name) => {
     // another copy of a model (finished, or a kept repeat being built) goes right next to one already
     // standing there, when that spot is free
-    const base = id.startsWith('w:') ? id.slice(2) : id.split('#')[0];
-    if (base !== id && (id.includes('#') || eco.hasBuilt(base))) {
+    const baseOf = (x) => x.replace(/^w:/, '').split(/[#~]/)[0];
+    const base = baseOf(id);
+    if (base !== id && (id.includes('#') || id.includes('~') || eco.hasBuilt(base))) {
       for (const q of st.shelves) {
-        const i = q.items.findIndex((x) => x && x.split('#')[0] === base);
+        const i = q.items.findIndex((x) => x && x !== id && baseOf(x) === base);
         const k = i < 0 ? -1 : [i + 1, i - 1].find((j) => j >= 0 && j < q.items.length && q.items[j] === null) ?? -1;
         if (k >= 0) { q.items[k] = id; seen.add(id); return; }
       }
@@ -330,7 +333,7 @@ export function syncShelves() {
     seen.add(id);
   };
   for (const m of models) for (const c of copyIds(m)) if (!seen.has(c)) place(c, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
-  for (const m of working) if (!seen.has(`w:${m.id}`)) place(`w:${m.id}`, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
+  for (const m of working) for (const w of [`w:${m.id}`, ...parkedIds(m)]) if (!seen.has(w)) place(w, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
   for (const p of st.projects) if (p.onShelf && !seen.has(`p:${p.id}`)) place(`p:${p.id}`, 'builds', 'My builds');
   // the starting shelf (made while there was nothing to show) goes once its cabinet has real shelves
   const isStarter = (q) => q.tag === 'default' || (q.tag === '' && q.name === 'My shelf');
@@ -365,19 +368,21 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
 
   const itemFigure = (id) => {
     if (id.startsWith('w:')) {
-      const m = liveModels().find((x) => x.id === id.slice(2));
+      const [mid, n] = id.slice(2).split('~'); // n: a copy set aside half-built
+      const m = liveModels().find((x) => x.id === mid);
       if (!m) return null;
-      const keys = st.progress[m.id] || [];
+      const keys = n ? eco.parkedOf(mid)[n - 1] || [] : st.progress[m.id] || [];
+      const open = n ? () => { eco.resumeParked(mid, n - 1); ctx.openModel(m); } : () => ctx.openModel(m);
       const name = eco.hasBuilt(m.id) ? m.name : m.secretName;
       if (!keys.length) {
         // just opened: the capsule with its lid tipped back, the model's colors piled inside
         const cap = capsuleEl(eco.capsuleColor(m).c, '.opened', m);
-        return { el: cap, name, sub: 'New', open: () => ctx.openModel(m), working: 0 };
+        return { el: cap, name, sub: 'New', open, working: 0 };
       }
       // part built: exactly the cubes placed so far
       const board = new PuzzleBoard(m.cubes, keys);
       const sofar = new Map([...board.placed].map((k) => [k, m.cubes.get(k)]));
-      return { el: h('img.figure', { src: thumb(sofar, id), alt: name, draggable: 'false' }), name, open: () => ctx.openModel(m), working: board.placed.size / m.pieces };
+      return { el: h('img.figure', { src: thumb(sofar, id), alt: name, draggable: 'false' }), name, open, working: board.placed.size / m.pieces };
     }
     if (id.startsWith('p:')) {
       const p = st.projects.find((x) => `p:${x.id}` === id);
