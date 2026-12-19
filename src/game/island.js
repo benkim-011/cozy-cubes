@@ -21,12 +21,12 @@ import { cubesHash } from './thumbs.js';
 
 // ---------- sizes and speeds (tune these) ----------
 export const ISLAND = {
-  R: 16, // half the island's width in island units (32 x 32 of grass: room for about 20 models to wander)
+  R: 22, // half the island's width in island units (44 x 44 of grass, Ben: "make the island bigger too")
   BLOCK: 2, // the island's cubes are 2 units, chunky
   FPS: 30, // the most frames a second it draws
   SLEEP_AFTER: 60000, // ms without a touch before the models settle down and the island stops drawing
   // a model stands this many units across: bigger models a bit bigger, with a cap (like the shelf)
-  MODEL_MIN: 2.4, MODEL_MAX: 4.4, MODEL_K: 1.1, // across = K * sqrt(size in cubes), between MIN and MAX
+  MODEL_MIN: 2.6, MODEL_MAX: 4.8, MODEL_K: 1.2, // across = K * sqrt(size in cubes), between MIN and MAX
   ZOOM_MIN: 0.8, ZOOM_MAX: 3,
 };
 
@@ -100,6 +100,7 @@ function islandGeometry() {
   const grassA = new THREE.Color(0x9fd36a), grassB = new THREE.Color(0x97cc63);
   const soils = [0xc8955f, 0xb5814f, 0x9c6c42, 0x86593a].map((c) => new THREE.Color(c));
   const blocks = [];
+  const LAYERS = Math.round((4 * ISLAND.R) / 16); // soil layers: deeper on a bigger island, in proportion
   // inside the rounded square of half-width w (in blocks)
   const inside = (i, j, w) => {
     const ai = Math.abs(i), aj = Math.abs(j), c = w - 1.6;
@@ -108,24 +109,27 @@ function islandGeometry() {
   for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
     if (!inside(i, j, n - 0.5)) continue;
     blocks.push([i, -0.5, j, (i + j) & 1 ? grassA : grassB]); // top layer: its top face is at y = 0
-    for (let d = 1; d <= 4; d++) {
+    for (let d = 1; d <= LAYERS; d++) {
       // each layer down steps in a little, unevenly
-      const w = n - 0.5 - (d - 1) * 1.1 - r() * 0.9;
-      if (inside(i, j, w)) blocks.push([i, -0.5 - d, j, soils[Math.min(d - 1, 3)]]);
+      const w = n - 0.5 - (d - 1) * 0.55 - r() * 0.7; // each layer down steps in a little: a chunky cliff
+      if (inside(i, j, w)) blocks.push([i, -0.5 - d, j, soils[Math.min(Math.floor(((d - 1) * 4) / LAYERS), 3)]]);
     }
   }
   // a few cubes hanging under the island
-  for (let k = 0; k < 7; k++) {
-    const i = Math.round((r() - 0.5) * n), j = Math.round((r() - 0.5) * n);
-    const len = 1 + Math.floor(r() * 2);
-    for (let d = 0; d < len; d++) blocks.push([i, -5.5 - d, j, soils[3]]);
+  for (let k = 0; k < Math.round(n); k++) { // a few cubes hanging below, as many as the island is wide
+    // near the bottom layer's edge, so they peek out from under the island
+    const edge = n - 1 - LAYERS * 0.55, side = Math.floor(r() * 4), along = Math.round((r() - 0.5) * 2 * (edge - 1));
+    const i = side < 2 ? (side ? edge : -edge) : along, j = side < 2 ? along : (side === 2 ? edge : -edge);
+    const len = 1 + Math.floor(r() * 3);
+    for (let d = 0; d < len; d++) blocks.push([i, -1.5 - LAYERS - d, j, soils[3]]);
   }
   const g = blocksGeometry(blocks, ISLAND.BLOCK);
   // soft clouds (flat clusters of white cubes) floating around and below the island
   const white = new THREE.Color(0xffffff), shade = new THREE.Color(0xeef6fb);
   const cloud = [];
   const puffs = [[-24, -9, 10], [22, -14, -6], [-14, -18, -22], [26, -4, 20], [-30, 2, -14]];
-  for (const [cx, cy, cz] of puffs) {
+  for (const [px, cy, pz] of puffs) {
+    const cx = Math.round((px * ISLAND.R) / 16), cz = Math.round((pz * ISLAND.R) / 16); // around the island, whatever its size
     const len = 3 + Math.floor(r() * 3);
     for (let a = 0; a < len; a++) for (let b = 0; b < 2; b++) {
       cloud.push([cx + a, cy, cz + b, white]);
@@ -156,7 +160,13 @@ function modelGeometry(m) {
 // ---------- the island view (one for the whole game) ----------
 let renderer, scene, camera, islandMesh, mat, blobTex, blobGeo, blobMat;
 const actors = new Map(); // figure -> actor
-const cam = { yaw: Math.PI / 4, pitch: 0.62, tx: 0, tz: 0, zoom: 1 };
+// Ben: "the island looks a little warped in some angles." A true isometric look: orthographic camera, the pitch
+// fixed (about 35 degrees down), and a drag only turns the island around; when you let go it eases round to the
+// nearest diamond view (45 degrees plus quarter turns), so at rest parallel edges always read as the classic iso.
+const PITCH = 0.615; // atan(1 / sqrt(2)): the classic isometric angle, 35.3 degrees
+const cam = { yaw: Math.PI / 4, pitch: PITCH, tx: 0, tz: 0, zoom: 1 };
+let yawTo = null; // the diamond view the island is easing round to
+const snapYaw = (y) => Math.PI / 4 + Math.round((y - Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2);
 let running = false, raf = 0, lastFrame = 0, lastT = 0, lastInput = performance.now(), needDraw = true;
 let hooks = {}; // { onTap(fig), onCarry(fig|null), onMoved(fig, x, z, a) }
 let carry = null; // { fig, by: 'hold' | 'button' }
@@ -387,16 +397,19 @@ function separate() {
 }
 
 // ---------- camera ----------
+const fitted = { w: 0, h: 0 };
 function fitCamera() {
   const el = renderer.domElement;
   const w = el.clientWidth || innerWidth, hgt = el.clientHeight || innerHeight;
+  fitted.w = el.clientWidth;
+  fitted.h = el.clientHeight;
   renderer.setSize(w, hgt, false);
   const aspect = w / hgt;
   // the whole island fits across (its diagonal is about 1.42 R each side) and, in the space the lobby leaves
   // free between its top bar and tray and its bottom buttons, from top to bottom (grass seen at a slant + soil)
   const free = hooks.freeArea ? hooks.freeArea() : { top: 0, bottom: 0 };
   const freeH = Math.max(120, hgt - free.top - free.bottom);
-  const tall = ISLAND.R * 2.84 * Math.sin(cam.pitch) + 10 * Math.cos(cam.pitch);
+  const tall = ISLAND.R * 2.84 * Math.sin(cam.pitch) + ISLAND.R * 0.75 * Math.cos(cam.pitch); // grass + soil (in proportion)
   const halfH = Math.max((ISLAND.R * 1.5) / aspect, ((tall / 2) * 1.08 * hgt) / freeH);
   const halfW = halfH * aspect;
   // centre it (a little below its grass, for the soil) in that free space
@@ -416,7 +429,7 @@ function aimCamera() {
 }
 const clampCam = (following = false) => {
   cam.zoom = Math.max(ISLAND.ZOOM_MIN, Math.min(ISLAND.ZOOM_MAX, cam.zoom));
-  cam.pitch = Math.max(0.42, Math.min(1.05, cam.pitch));
+  cam.pitch = PITCH;
   const L = ISLAND.R * (following || follow ? 1 : 0.8);
   cam.tx = Math.max(-L, Math.min(L, cam.tx));
   cam.tz = Math.max(-L, Math.min(L, cam.tz));
@@ -497,7 +510,7 @@ function bindInput(el) {
     // one finger: turn the island (and tilt a little); with the right mouse button or shift: pan
     const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
     if (e.shiftKey || e.buttons === 2) { if (follow) select(null); pan(dx * unitsPerPx(), dy * unitsPerPx()); }
-    else { cam.yaw -= dx * 0.008; cam.pitch += dy * 0.004; }
+    else { cam.yaw -= dx * 0.008; yawTo = null; }
     clampCam();
     aimCamera();
   });
@@ -508,6 +521,7 @@ function bindInput(el) {
     const g = gesture;
     if (pts.size === 0) gesture = null;
     else if (pts.size === 1 && g && g.kind === 'two') { const [p] = [...pts.values()]; gesture = { kind: 'one', x: p.x, y: p.y, moved: true }; }
+    if (g && g.kind === 'one' && g.moved && !carry && !e.shiftKey) { yawTo = snapYaw(cam.yaw); wake(); }
     if (!g || g.kind !== 'one') return;
     if (carry) {
       // a held model drops where you let go; one picked up with the button drops where you tap or let go
@@ -641,6 +655,12 @@ function frame(now) {
       if (Math.abs(dx) + Math.abs(dz) > 0.01) { cam.tx += dx * k; cam.tz += dz * k; moving = true; }
     }
   }
+  if (yawTo !== null) {
+    cam.yaw += (yawTo - cam.yaw) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(yawTo - cam.yaw) < 0.002) { cam.yaw = yawTo; yawTo = null; }
+    moving = true;
+    aimCamera();
+  }
   if (zoomTo) {
     const k = 1 - Math.exp(-dt * 5);
     cam.zoom += (zoomTo - cam.zoom) * k;
@@ -648,7 +668,7 @@ function frame(now) {
     moving = true;
   }
   if (f || zoomTo !== null) { clampCam(true); aimCamera(); }
-  if (el.clientWidth !== el.width / renderer.getPixelRatio()) fitCamera();
+  if (el.clientWidth !== fitted.w || el.clientHeight !== fitted.h) fitCamera(); // a resize or turn of the phone
   if (moving || needDraw) {
     renderer.render(scene, camera);
     needDraw = false;
@@ -706,7 +726,7 @@ function screenOf(fig) {
   const v = new THREE.Vector3(a.x, a.y + 0.8, a.z).project(camera);
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 }
-export const debug = { cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND };
+export const debug = { cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
 if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures, select, selected };
 // Dev test: n frames of movement + drawing back to back, waiting for the GPU each time (gl.finish), so the time
 // includes the graphics work. Returns ms per frame.
