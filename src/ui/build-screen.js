@@ -117,13 +117,27 @@ export class BuildScreen {
     this.refresh();
     this.say(savedKeys.length ? 'Welcome back: carry on building' : 'Tap a color, then tap matching squares', 2600);
     coach.next('build');
-    const first = [...this.slots.values()][0];
-    setTimeout(() => {
-      if (coach.is('color') && first) coach.show('color', first.el, 'Pick a color');
-      else if (coach.is('place')) coach.show('place', null, 'Now tap a square of the same color on the model');
-      else if (coach.is('turn')) coach.show('turn', null, 'Drag to turn the model and find more squares');
-    }, 500);
+    setTimeout(() => this.showCoach(), 500);
     if (this.board.isDone()) setTimeout(() => this.view.celebrate(), 300);
+  }
+
+  // The walkthrough's pointer for this screen (also brought back after a one-time tip).
+  showCoach() {
+    const first = [...this.slots.values()][0];
+    if (coach.is('color') && first) coach.show('color', first.el, 'Pick a color');
+    else if (coach.is('place')) coach.show('place', null, 'Now tap a square of the same color on the model');
+    else if (coach.is('turn')) coach.show('turn', null, 'Drag to turn the model and find more squares');
+  }
+  // One-time tips the first time a wrong cube or a covered hole shows (coach.tip saves that it was seen).
+  // Ben: "If there is an X cube or a missing space indicator. when it shows the first time, the tutorial
+  // should guide on what to do."
+  firstTimeTip(kind, k) {
+    const erase = this.toolBtns && this.toolBtns.erase;
+    const spot = () => this.view.cubeRect(k);
+    const steps = kind === 'wrong'
+      ? [{ at: spot, text: 'Oops! The red X means wrong color' }, { at: erase, text: 'Tap Erase, tap the X cube to take it off, then add the right color' }]
+      : [{ at: spot, text: 'This dashed spot got covered up' }, { at: erase, text: 'Erase the cubes in front of it, then fill the spot' }];
+    return coach.tip(kind, steps.filter((s) => s.at), () => this.showCoach());
   }
 
   // ---------- free build ----------
@@ -330,6 +344,7 @@ export class BuildScreen {
       if (holes > (this.holesSeen || 0)) {
         this.holesSeen = holes;
         fx.buzz && fx.buzz([20, 60, 20]);
+        if (this.firstTimeTip('hole', this.board.holes()[0])) return this.say('');
         this.say(holes === 1 ? 'A hole is covered. Erase down to it' : `${holes} holes are covered. Erase down to them`, 3600);
         return;
       }
@@ -342,6 +357,7 @@ export class BuildScreen {
       }
       this.trappedSeen = trapped;
       if (e.wrong) {
+        if (this.firstTimeTip('wrong', e.key)) return this.say('');
         this.say(`That's not the right color. Erase it and try again`, 2200);
         return;
       }

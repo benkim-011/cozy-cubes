@@ -1099,6 +1099,14 @@ export class BuildView {
     return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
   }
 
+  // Screen box around one cube of the model (for the tutorial ring), at least finger-sized.
+  cubeRect(k) {
+    const [x, y, z] = unkey(k);
+    const c = this.toScreen(new THREE.Vector3(x, y, z)), e = this.toScreen(new THREE.Vector3(x + 1, y, z));
+    const size = Math.max(52, Math.hypot(e.x - c.x, e.y - c.y) * 1.6);
+    return { left: c.x - size / 2, top: c.y - size / 2, width: size, height: size, right: c.x + size / 2, bottom: c.y + size / 2 };
+  }
+
   // ---------- frame loop (original render) ----------
 
   setInsets() {

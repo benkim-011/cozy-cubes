@@ -16,6 +16,7 @@ const fresh = () => ({
   coinScale: 2, // 2 = few coins per capsule (Ben, 2026-12-18)
   tut: 0, // first-time tutorial step (ui/coach.js)
   brushes: {}, // shape brush id -> true (from the brush machine)
+  tips: {}, // one-time tips already shown (ui/coach.js tip): 'wrong', 'hole'
 });
 
 let data = null;
