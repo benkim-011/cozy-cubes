@@ -361,6 +361,32 @@ function pancakes() {
   return v;
 }
 
+// Ben: "why don't we keep it simple and do chocolate chip cookie" (2026-12-19). A round cookie standing on
+// its edge so the round face shows on the shelf, three cubes thick, with a bite out of the top corner. Golden
+// edge, single-cube chocolate chips on both faces (never touching), softer pale dough in the middle with
+// hidden chips, and the bite shows the soft inside.
+function cookie() {
+  const v = new Voxels();
+  const R = 5.6;
+  // the bite: two round tooth marks side by side, so its edge is scalloped, not a straight cut
+  const bites = [[2.6, 5.3, 2.0], [5.3, 2.6, 2.0]];
+  const inBite = (x, y, grow = 0) => bites.some(([bx, by, br]) => Math.hypot(x - bx, y - by) < br + grow);
+  for (let x = -6; x <= 6; x++)
+    for (let y = -6; y <= 6; y++) {
+      const r = Math.hypot(x, y);
+      if (r > R || inBite(x, y)) continue;
+      for (let z = -1; z <= 1; z++) v.set(x, y, z, r > R - 1.1 ? 'brown' : z === 0 ? 'cream' : 'tan');
+    }
+  // the bite shows the soft inside
+  v.paint((x, y, z) => inBite(x, y, 1.1) && Math.hypot(x, y) <= R - 1.1, 'cream');
+  // chips: single cubes on both faces, none touching another; a few hidden in the middle
+  const chip = (x, y, z) => [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 0], [-1, -1, 0], [1, -1, 0], [-1, 1, 0]].some(([a, b]) => v.get(x + a, y + b, z) === 'choco');
+  v.each((x, y, z, c) => {
+    if ((c === 'tan' || (c === 'cream' && z === 0)) && spot(x, y, z, 13) > (z === 0 ? 0.8 : 0.62) && !chip(x, y, z)) v.set(x, y, z, 'choco');
+  });
+  return v;
+}
+
 // ---------- Space series (Ben: "I want to do a solar system series") ----------
 // Planets are solid blocky balls. Ben: "If it was a human i think they would just go layer by layer" and
 // "have the insides be a different color like expressing the core of it". The surface patterns are painted
@@ -1040,6 +1066,7 @@ const ALL_SERIES = [
       { id: 'shortcake', name: 'Strawberry Shortcake', build: shortcake },
       { id: 'tiramisu', name: 'Tiramisu', build: tiramisu },
       { id: 'pancakes', name: 'Pancake Stack', build: pancakes },
+      { id: 'cookie', name: 'Chocolate Chip Cookie', build: cookie },
     ],
   },
   {
