@@ -472,7 +472,13 @@ function bindInput(el) {
     clearTimeout(holdT);
     if (pts.size === 2) { gesture = { kind: 'two', ...pinchInfo(), zoom: cam.zoom }; return; }
     if (pts.size > 2) return;
-    gesture = { kind: 'one', x: e.clientX, y: e.clientY, t: performance.now(), moved: false, fig: carry ? null : hitFigure(e) };
+    // Ben: "the pc controls are switched. the right and left mouse buttons do opposite things from when you are
+    // building the model". As in the build view (view.js): left mouse drag pans, right mouse drag turns, the wheel
+    // zooms. A finger turns (two fingers pinch and pan), as before. Only a left click or a tap selects a model.
+    const mouse = e.pointerType === 'mouse';
+    if (mouse && e.button !== 0 && e.button !== 2) return; // the middle button does nothing (as in the build view)
+    const mode = mouse && e.button === 0 ? 'pan' : 'turn';
+    gesture = { kind: 'one', mode, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, fig: carry || (mouse && e.button === 2) ? null : hitFigure(e) };
     if (carry) { moveCarried(e); return; }
     // press and hold on a model to pick it up
     if (gesture.fig) holdT = setTimeout(() => { if (gesture && !gesture.moved && gesture.kind === 'one') { pickUp(gesture.fig, 'hold'); gesture.holding = true; } }, 450);
@@ -507,9 +513,9 @@ function bindInput(el) {
     if (gesture.kind !== 'one') return;
     if (!gesture.moved && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8) { gesture.moved = true; clearTimeout(holdT); }
     if (!gesture.moved) return;
-    // one finger: turn the island (and tilt a little); with the right mouse button or shift: pan
+    // a finger or the right mouse button turns the island; the left mouse button pans (letting go of a followed model)
     const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
-    if (e.shiftKey || e.buttons === 2) { if (follow) select(null); pan(dx * unitsPerPx(), dy * unitsPerPx()); }
+    if (gesture.mode === 'pan') { if (follow) select(null); pan(dx * unitsPerPx(), dy * unitsPerPx()); }
     else { cam.yaw -= dx * 0.008; yawTo = null; }
     clampCam();
     aimCamera();
@@ -521,14 +527,14 @@ function bindInput(el) {
     const g = gesture;
     if (pts.size === 0) gesture = null;
     else if (pts.size === 1 && g && g.kind === 'two') { const [p] = [...pts.values()]; gesture = { kind: 'one', x: p.x, y: p.y, moved: true }; }
-    if (g && g.kind === 'one' && g.moved && !carry && !e.shiftKey) { yawTo = snapYaw(cam.yaw); wake(); }
+    if (g && g.kind === 'one' && g.moved && !carry && g.mode === 'turn') { yawTo = snapYaw(cam.yaw); wake(); }
     if (!g || g.kind !== 'one') return;
     if (carry) {
       // a held model drops where you let go; one picked up with the button drops where you tap or let go
       if (carry.by === 'hold' || g.moved || e.type === 'pointerup') { moveCarried(e); drop(); }
       return;
     }
-    if (e.type !== 'pointerup' || g.moved || performance.now() - g.t >= 450) return;
+    if (e.type !== 'pointerup' || g.moved || performance.now() - g.t >= 450 || (e.pointerType === 'mouse' && e.button === 2)) return; // a right click selects nothing
     const now = performance.now();
     if (g.fig && lastTap.fig === g.fig && now - lastTap.at < 320) { zoomTo = Math.max(cam.zoom, CLOSE_ZOOM); lastTap.fig = null; }
     else lastTap = { fig: g.fig, at: now };
