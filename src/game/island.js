@@ -261,13 +261,15 @@ function freeSpot(r) {
 export function setFigures(list) {
   setup();
   const want = new Set(list.map((f) => f.fig));
-  for (const [fig, a] of actors) if (!want.has(fig)) { scene.remove(a.mesh, a.blob); actors.delete(fig); }
+  const count = new Map(list.map((f) => [f.fig, (f.cubes || f.m.cubes).size]));
+  for (const [fig, a] of actors) if (!want.has(fig) || a.n !== count.get(fig)) { scene.remove(a.mesh, a.blob); actors.delete(fig); }
   if (follow && !actors.has(follow)) select(null);
   if (!ring.parent) scene.add(ring);
   for (const f of list) {
     if (actors.has(f.fig)) continue;
-    const geo = modelGeometry(f.m);
-    const size = modelSize(f.m.cubes);
+    const cubes = f.cubes || f.m.cubes; // a copy being built: only the cubes placed so far, one rigid piece
+    const geo = modelGeometry({ ...f.m, cubes });
+    const size = modelSize(cubes);
     const across = Math.min(ISLAND.MODEL_MAX, Math.max(ISLAND.MODEL_MIN, ISLAND.MODEL_K * Math.sqrt(size)));
     const s = across / size;
     const mesh = new THREE.Mesh(geo.g, mat);
@@ -280,7 +282,7 @@ export function setFigures(list) {
     const r = (Math.hypot(geo.w, geo.d) * s) / 2 * 0.8;
     const has = f.spot && Number.isFinite(f.spot.x);
     const p = has ? clampIn({ x: f.spot.x, z: f.spot.z }, r) : freeSpot(r);
-    const a = { fig: f.fig, mesh, blob, s, r, foot, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
+    const a = { fig: f.fig, n: cubes.size, mesh, blob, s, r, foot, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
       move: moveOf(f.m, f.seriesName), phase: 'pause', t: rand(0, 2), squash: 0, tilt: 0, spin: 0, v: 0, bobT: rand(0, 6) };
     if (!has) hooks.onMoved && hooks.onMoved(a.fig, a.x, a.z, a.a);
     actors.set(f.fig, a);

@@ -256,9 +256,12 @@ function lobbyScreen(ctx) {
     if (!info) return strip.replaceChildren();
     strip.replaceChildren(
       h('button.strip-name', { onClick: () => figureSheet(ctx, fig, 'island') },
-        h('b', info.name, info.copy ? ` #${info.copy}` : ''), h('span', [info.series, `${info.pieces} pieces`].filter(Boolean).join(' · '))),
+        h('b', info.name, info.copy ? ` #${info.copy}` : ''),
+        h('span', info.working ? [h('i.strip-pct', h('i', { style: { width: `${info.pct}%` } })), ` ${info.pct}% built`] : [info.series, `${info.pieces} pieces`].filter(Boolean).join(' · '))),
       h('button.strip-btn', { 'aria-label': 'Send to cabinet', onClick: () => sendToCabinetFrom(ctx, fig) }, h('span.ico', { html: icons.shelf }), h('span', 'Cabinet')),
-      h('button.strip-btn.main', { 'aria-label': 'Pick up', onClick: () => island.pickUp(fig, 'button') }, h('span.ico', { html: icons.move }), h('span', 'Pick up')),
+      info.working
+        ? h('button.strip-btn.main', { 'aria-label': 'Build', onClick: leave(() => buildFigure(ctx, fig)) }, h('span.ico', { html: icons.build || icons.cube }), h('span', 'Build'))
+        : h('button.strip-btn.main', { 'aria-label': 'Pick up', onClick: () => island.pickUp(fig, 'button') }, h('span.ico', { html: icons.move }), h('span', 'Pick up')),
       h('button.strip-x', { 'aria-label': 'Stop following', html: icons.close, onClick: () => island.select(null) }));
   };
   island.mount(islandHost, {
@@ -275,7 +278,8 @@ function lobbyScreen(ctx) {
   });
   island.setFigures(Object.entries(st.island).map(([fig, spot]) => {
     const m = places.modelOf(fig);
-    return m && { fig, m, spot, seriesName: getSeries(m.series)?.name || '' };
+    const cubes = places.isWorking(fig) ? places.workingCubes(fig) : null;
+    return m && (!cubes || cubes.size) && { fig, m, cubes, spot, seriesName: getSeries(m.series)?.name || '' };
   }).filter(Boolean));
   const onIsle = Object.keys(st.island).length;
   const inCab = st.shelves.reduce((n, q) => n + q.items.filter(Boolean).length, 0);
@@ -345,16 +349,19 @@ function figureSheet(ctx, fig, where) {
   const rows = [
     ['Group', info.series],
     info.built && ['Built', info.built],
-    ['Pieces', `${info.pieces}`],
+    ['Pieces', info.working ? `${info.cubes.size} of ${info.pieces} (${info.pct}%)` : `${info.pieces}`],
   ].filter(Boolean);
-  const buttons = where === 'island'
+  const build = info.working && h('button.btn-main', { onClick: () => { close(); buildFigure(ctx, fig); } }, h('span.ico', { html: icons.build || icons.cube }), 'Build');
+  const buttons = where === 'island' && build
+    ? [h('button.btn-soft', { onClick: () => { close(); sendToCabinetFrom(ctx, fig); } }, h('span.ico', { html: icons.shelf }), 'Send to cabinet'), build]
+    : where === 'island'
     ? [
         h('button.btn-soft', { onClick: () => { close(); sendToCabinetFrom(ctx, fig); } }, h('span.ico', { html: icons.shelf }), 'Send to cabinet'),
         h('button.btn-main', { onClick: () => { close(); island.pickUp(fig, 'button'); } }, h('span.ico', { html: icons.move }), 'Pick up'),
       ]
     : [
-        h('button.btn-soft', { onClick: () => { close(); ctx.viewModel(info.m, { back: 'shelf' }); } }, h('span.ico', { html: icons.search || icons.cube }), 'Look'),
-        h('button.btn-main', { onClick: () => {
+        build || h('button.btn-soft', { onClick: () => { close(); ctx.viewModel(info.m, { back: 'shelf' }); } }, h('span.ico', { html: icons.search || icons.cube }), 'Look'),
+        h(build ? 'button.btn-soft' : 'button.btn-main', { onClick: () => {
           if (!places.sendToIsland(fig)) {
             close();
             return choiceSheet('The island is full', `About ${places.ISLAND_MAX} models fit on the island. Send one from the island to the cabinet first to make room.`, [{ label: 'OK', main: true }]);
@@ -365,11 +372,20 @@ function figureSheet(ctx, fig, where) {
         } }, h('span.ico', { html: icons.home }), 'Send to island'),
       ];
   o.append(h(`div.card.sheet.figure-sheet${where === 'island' ? '.on-island' : ''}`,
-    h('img.figure-pic', { src: thumb(info.m.cubes, info.m.id), alt: info.name, draggable: 'false' }),
+    h('img.figure-pic', { src: thumb(info.cubes, info.working ? fig : info.m.id), alt: info.name, draggable: 'false' }),
     h('h2', info.name, info.copy ? h('span.copy-no', ` #${info.copy}`) : null),
     h('dl.figure-facts', rows.flatMap(([k, v]) => [h('dt', k), h('dd', v)])),
     h('div.row', buttons),
     h('button.sheet-x', { 'aria-label': 'Close', html: icons.close || '&times;', onClick: close })));
+}
+
+// Carry on building a copy (a copy set aside half-built becomes the one being built first).
+function buildFigure(ctx, fig) {
+  const m = places.modelOf(fig);
+  if (!m) return;
+  const n = fig.split('~')[1];
+  if (n) eco.resumeParked(m.id, n - 1);
+  ctx.openModel(m);
 }
 
 // From the island to a cabinet (which one, when there's more than one).
@@ -419,8 +435,9 @@ export function syncShelves() {
   // every finished copy is its own figure: the first is "<id>", more copies are "<id>#2", "<id>#3" …
   const copyIds = (m) => Array.from({ length: eco.finishedCopies(m.id) }, (_, k) => (k ? `${m.id}#${k + 1}` : m.id)).filter((c) => !isl[c]);
   // a copy set aside half-built (a newer copy from a capsule started fresh) is "w:<id>~<n>"
-  const parkedIds = (m) => eco.parkedOf(m.id).map((_, k) => `w:${m.id}~${k + 1}`);
-  const valid = new Set([...models.flatMap(copyIds), ...working.flatMap((m) => [`w:${m.id}`, ...parkedIds(m)]), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
+  const parkedIds = (m) => eco.parkedOf(m.id).map((_, k) => `w:${m.id}~${k + 1}`).filter((c) => !isl[c]);
+  const workIds = (m) => [`w:${m.id}`, ...parkedIds(m)].filter((c) => !isl[c]); // (some may be on the island)
+  const valid = new Set([...models.flatMap(copyIds), ...working.flatMap(workIds), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
   const seen = new Set();
   const onShelf = new Set(st.shelves.flatMap((q) => q.items).filter(Boolean));
   for (const sh of st.shelves) {
@@ -458,7 +475,7 @@ export function syncShelves() {
     seen.add(id);
   };
   for (const m of models) for (const c of copyIds(m)) if (!seen.has(c)) place(c, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
-  for (const m of working) for (const w of [`w:${m.id}`, ...parkedIds(m)]) if (!seen.has(w)) place(w, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
+  for (const m of working) for (const w of workIds(m)) if (!seen.has(w)) place(w, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
   for (const p of st.projects) if (p.onShelf && !seen.has(`p:${p.id}`)) place(`p:${p.id}`, 'builds', 'My builds');
   // the starting shelf (made while there was nothing to show) goes once its cabinet has real shelves
   const isStarter = (q) => q.tag === 'default' || (q.tag === '' && q.name === 'My shelf');
@@ -497,7 +514,8 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
       const m = liveModels().find((x) => x.id === mid);
       if (!m) return null;
       const keys = n ? eco.parkedOf(mid)[n - 1] || [] : st.progress[m.id] || [];
-      const open = n ? () => { eco.resumeParked(mid, n - 1); ctx.openModel(m); } : () => ctx.openModel(m);
+      const build = n ? () => { eco.resumeParked(mid, n - 1); ctx.openModel(m); } : () => ctx.openModel(m);
+      const open = PLAY && keys.length ? () => figureSheet(ctx, id, 'cabinet') : build;
       const name = eco.hasBuilt(m.id) ? m.name : m.secretName;
       if (!keys.length) {
         // just opened: the capsule with its lid tipped back, the model's colors piled inside

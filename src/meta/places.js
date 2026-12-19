@@ -9,6 +9,7 @@
 import { load, save } from './save.js';
 import * as eco from './economy.js';
 import { liveModels, getSeries } from '../models/catalog.js';
+import { PuzzleBoard } from '../game/board.js';
 
 export const ISLAND_MAX = 20; // Ben: "make it big enough for about 20 models to move around"
 const PER_SHELF = 5; // as in screens.js
@@ -25,7 +26,27 @@ export function figures() {
   }
   return out.reverse();
 }
-export const modelOf = (fig) => liveModels().find((m) => m.id === fig.split('#')[0]);
+// Ben: "i want incomplete models to be able to be sent to the island as well." A copy being built is "w:<id>"
+// (a copy set aside half-built "w:<id>~<n>"), as on the shelves. On the island it shows the cubes placed so far.
+export const baseId = (fig) => fig.replace(/^w:/, '').split(/[#~]/)[0];
+export const isWorking = (fig) => fig.startsWith('w:');
+export const modelOf = (fig) => liveModels().find((m) => m.id === baseId(fig));
+// the cubes placed so far of a copy being built (empty if it isn't one, or nothing is placed yet)
+export function workingCubes(fig) {
+  const m = isWorking(fig) && modelOf(fig);
+  if (!m) return new Map();
+  const n = fig.split('~')[1];
+  const keys = n ? eco.parkedOf(m.id)[n - 1] || [] : load().progress[m.id] || [];
+  if (!keys.length) return new Map();
+  const board = new PuzzleBoard(m.cubes, keys);
+  return new Map([...board.placed].map((k) => [k, m.cubes.get(k)]));
+}
+const workingValid = (fig) => {
+  const m = modelOf(fig);
+  if (!m) return false;
+  const n = fig.split('~')[1];
+  return n ? !!eco.parkedOf(m.id)[n - 1] : (load().copies[m.id] || 0) > 0;
+};
 export const onIsland = (fig) => !!(load().island || {})[fig];
 export const islandCount = () => Object.keys(load().island || {}).length;
 export const islandFull = () => islandCount() >= ISLAND_MAX;
@@ -51,7 +72,18 @@ export function syncIsland() {
     }
     st.islandSeen = [...valid];
   }
-  for (const fig of Object.keys(st.island)) if (!valid.has(fig)) delete st.island[fig];
+  // a copy being built that was finished since: its finished figure takes its spot (no extra room needed)
+  const seenBefore = new Set(st.islandSeen || []);
+  for (const fig of Object.keys(st.island).filter(isWorking)) {
+    const spot = st.island[fig], id = baseId(fig);
+    if (eco.finishedCopies(id) > (spot.f || 0)) {
+      const fresh = all.find((x) => x.m.id === id && !seenBefore.has(x.fig) && !st.island[x.fig] && !onAShelf(st, x.fig));
+      delete st.island[fig];
+      if (fresh) { const { f: _, ...keep } = spot; st.island[fresh.fig] = keep; seenBefore.add(fresh.fig); }
+    } else if (!workingValid(fig) || !workingCubes(fig).size) delete st.island[fig];
+  }
+  st.islandSeen = [...seenBefore];
+  for (const fig of Object.keys(st.island)) if (!valid.has(fig) && !isWorking(fig)) delete st.island[fig];
   // a figure we haven't seen before was just finished: to the island if there's room (oldest first)
   const seen = new Set(st.islandSeen || []);
   for (const f of [...all].reverse()) {
@@ -89,7 +121,8 @@ export function sendToIsland(fig) {
   const st = load();
   if (islandFull()) return false;
   offShelves(st, fig);
-  st.island[fig] = {};
+  // a copy being built remembers how many were finished, so finishing it later swaps in the finished figure
+  st.island[fig] = isWorking(fig) ? { f: eco.finishedCopies(baseId(fig)) } : {};
   save();
   return true;
 }
@@ -98,7 +131,8 @@ export function sendToIsland(fig) {
 export function setSpot(fig, x, z, a) {
   const st = load();
   if (!st.island[fig]) return;
-  st.island[fig] = { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, a: Math.round(a * 100) / 100 };
+  const f = st.island[fig].f;
+  st.island[fig] = { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, a: Math.round(a * 100) / 100, ...(f !== undefined && { f }) };
 }
 export const saveSpots = () => save();
 
@@ -108,12 +142,17 @@ export function figureInfo(fig) {
   if (!m) return null;
   const at = (load().finishedAt || {})[fig];
   const k = +(fig.split('#')[1] || 1);
+  const working = isWorking(fig);
+  const cubes = working ? workingCubes(fig) : m.cubes;
   return {
     m,
-    name: m.name,
+    cubes,
+    working,
+    pct: working ? Math.floor((100 * cubes.size) / m.pieces) : 100,
+    name: working && !eco.hasBuilt(m.id) ? m.secretName : m.name,
     series: getSeries(m.series)?.name || '',
     built: at ? new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '',
     pieces: m.pieces,
-    copy: k > 1 ? k : 0,
+    copy: !working && k > 1 ? k : 0,
   };
 }
