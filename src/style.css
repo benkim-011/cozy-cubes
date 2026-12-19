@@ -1001,3 +1001,13 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .strip-x svg { width: 100%; height: 100%; }
 /* the Cabinet button moves up out of the strip's way while something is selected */
 .island-lobby:has(.island-strip:not([hidden])) .island-side { bottom: calc(env(safe-area-inset-bottom, 0px) + 186px); }
+
+/* difficulty: five little blocks, the word, and what it's based on */
+.difficulty { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px 8px; font-weight: 800; color: var(--ink); }
+.diff-blocks { display: inline-flex; gap: 3px; }
+.diff-blocks i { width: 11px; height: 11px; border-radius: 3px; background: #e3e7ef; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.08); }
+.diff-blocks i.on { background: var(--diff, #36c46b); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18); }
+.difficulty.lv1 { --diff: #36c46b; } .difficulty.lv2 { --diff: #8bcf3a; } .difficulty.lv3 { --diff: #ffb52e; } .difficulty.lv4 { --diff: #ff7a3d; } .difficulty.lv5 { --diff: #f0476a; }
+.diff-facts { flex-basis: 100%; text-align: center; font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+.inspect-info .difficulty { margin-top: 8px; }
+.figure-facts .difficulty { justify-content: flex-start; flex-wrap: nowrap; }

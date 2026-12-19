@@ -3,7 +3,7 @@
 import { h, iconBtn } from './dom.js';
 import { figureScale } from './shelf-size.js';
 import { icons } from './icons.js';
-import { coinPill, topBar, modelCard, swatches, capsuleArt } from './common.js';
+import { coinPill, topBar, modelCard, swatches, capsuleArt, difficultyEl } from './common.js';
 import { confirmSheet, renameSheet, choiceSheet, overlay } from './overlays.js';
 import { capsuleEl } from './capsule3d.js';
 import { openCapsuleFlow } from './capsule-open.js';
@@ -349,6 +349,7 @@ function figureSheet(ctx, fig, where) {
   const rows = [
     ['Group', info.series],
     info.built && ['Built', info.built],
+    ['Difficulty', difficultyEl(info.m, true)],
     ['Pieces', info.working ? `${info.cubes.size} of ${info.pieces} (${info.pct}%)` : `${info.pieces}`],
   ].filter(Boolean);
   const build = info.working && h('button.btn-main', { onClick: () => { close(); buildFigure(ctx, fig); } }, h('span.ico', { html: icons.build || icons.cube }), 'Build');

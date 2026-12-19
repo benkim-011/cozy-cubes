@@ -3,12 +3,11 @@
 // keep it for later, discard it for some coins (repeats only), or build it, which rattles it open (the lid
 // pops, the cubes burst out) and goes straight to building.
 import { h, toast } from './dom.js';
-import { coinTag } from './common.js';
+import { coinTag, difficultyEl } from './common.js';
 import { overlay } from './overlays.js';
 import { openingStage } from './capsule3d.js';
 import { hexCss } from '../colors.js';
 import * as eco from '../meta/economy.js';
-import { SIZES } from '../models/catalog.js';
 import * as fx from '../game/fx.js';
 import * as coach from './coach.js';
 
@@ -72,9 +71,8 @@ export function openCapsuleFlow(ctx, capId, back) {
     h('div.inspect-info',
       h('div.kicker', repeat ? 'A repeat!' : 'New capsule!'), // Ben: "just 'new capsule'"
       h('h2', built ? m.name : m.secretName),
-      h('p', repeat
-        ? `You have this one. Build it again to earn ${earn} coin${earn === 1 ? '' : 's'}.`
-        : `${m.pieces} pieces · ${SIZES[m.size].name}`)),
+      repeat && h('p', `You have this one. Build it again to earn ${earn} coin${earn === 1 ? '' : 's'}.`),
+      difficultyEl(m)), // Ben: "some difficulty information when you tap on the capsule"
     h('div.inspect-actions',
       h('button.btn-soft', { onClick: () => { if (!busy) close(); } }, 'Later'),
       repeat ? discard : null, // only a repeat can be thrown away

@@ -4,6 +4,7 @@ import { icons } from './icons.js';
 import * as eco from '../meta/economy.js';
 import { thumb } from '../game/thumbs.js';
 import { hexCss } from '../colors.js';
+import { modelDifficulty } from '../meta/difficulty.js';
 
 export const coinPill = (n = eco.coins()) => h('div.pill', { title: 'Coins' }, h('span.ico.coin-ico', { html: icons.coin }), h('span.num', n.toLocaleString()));
 
@@ -40,4 +41,14 @@ export function capsuleArt(size, big = false) {
     h('div.cap-top', { style: { background: `linear-gradient(160deg, ${a}, ${b})` } }),
     h('div.cap-bottom'),
     h('div.cap-band'));
+}
+
+// A model's difficulty: five little blocks (as many filled as its level), the word, and what it's based on.
+// short: the blocks and the word only (for a row on a card that already shows the pieces)
+export function difficultyEl(m, short = false) {
+  const d = modelDifficulty(m);
+  return h(`div.difficulty.lv${d.level}`, { title: `Difficulty ${d.level} of 5` },
+    h('span.diff-blocks', Array.from({ length: 5 }, (_, i) => h(i < d.level ? 'i.on' : 'i'))),
+    h('b', d.word),
+    !short && h('span.diff-facts', `${d.pieces} pieces · ${d.colours} color${d.colours === 1 ? '' : 's'}`));
 }
