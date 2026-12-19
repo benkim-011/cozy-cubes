@@ -30,28 +30,30 @@ export const ISLAND = {
   ZOOM_MIN: 0.8, ZOOM_MAX: 3,
 };
 
-// One movement per group, coded once (step() below). Ben's list: animals and dinos bounce around, food and
-// desserts bounce, cars slide, planets slide while slowly spinning; anything else bobs gently.
-//   hop: little jumps toward a spot, facing where it goes, then a pause
-//   wobble: like hop but small bouncy jumps that squash a little on landing
-//   slide: drives in smooth curves, speeding up and slowing down, then stops a while
-//   drift: glides slowly while spinning (never stops)
-//   bob: floats up and down, now and then moving a little
+// One movement per group, coded once (step() below). Ben: "use the animation for the cars on the shapes series
+// too. but have it float a little bit like it is currently doing. i just want it to move around and spin like the
+// cars sometimes. use this animation on the desserts too. floating sliding occasionally turning."
+//   bounce: little jumps toward a spot, facing where it goes, then a pause (animals, dinos)
+//   slide: drives in smooth curves, speeding up and slowing down, now and then stopping (cars)
+//   float: slides like a car, hovering a little off the ground with a gentle bob (shapes, desserts, planets)
 //   stay: stands still (buildings)
+// plus an optional spin (turns slowly round as it goes: planets) and per-group tweaks of the numbers.
 export const MOVES = {
-  hop: { hopLen: 1.1, hopTime: 0.42, height: 0.9, pause: [0.6, 2.4], range: [3, 7] },
-  wobble: { hopLen: 0.6, hopTime: 0.3, height: 0.45, squash: 0.2, pause: [0.4, 2], range: [2, 5] },
+  bounce: { hopLen: 1.1, hopTime: 0.42, height: 0.9, pause: [0.6, 2.4], range: [3, 7] },
   slide: { speed: 3.4, accel: 3, turn: 2.4, pause: [1, 3.5], range: [6, 12] },
-  drift: { speed: 0.45, spin: 0.35, bob: 0.25, range: [4, 9] },
-  bob: { speed: 0.5, bob: 0.3, pause: [2, 6], range: [1.5, 4] },
+  float: { speed: 1.5, accel: 1.4, turn: 1.6, pause: [1.5, 4], range: [4, 9], hover: 0.5, bob: 0.3 },
   stay: {},
 };
-const GROUP_MOVE = { critter: 'hop', farm: 'hop', dinos: 'hop', sweet: 'wobble', cars: 'slide', space: 'drift', shapes: 'bob' };
+const PLANET = { move: 'float', spin: 0.35, speed: 0.5, accel: 0.6, pause: [0.3, 1.2], hover: 0.15, bob: 0.25 }; // as they were: slow, spinning, hardly stopping
+const GROUP_MOVE = { critter: 'bounce', farm: 'bounce', dinos: 'bounce', littledinos: 'bounce', sweet: 'float', cars: 'slide', space: PLANET, shapes: 'float' };
 const MODEL_MOVE = { windmill: 'stay', barn: 'stay' };
-// groups made in the Studio: going by their name
-const NAME_MOVE = [[/dino|animal|critter|pet|farm|zoo|wild|bird|bug|sea|ocean|fish/i, 'hop'], [/dessert|sweet|food|cake|candy|snack|fruit|bak/i, 'wobble'], [/car|vehicle|truck|race/i, 'slide'], [/space|planet|star/i, 'drift']];
+// groups made in the Studio: going by their name (anything else floats)
+const NAME_MOVE = [[/dino|animal|critter|pet|farm|zoo|wild|bird|bug|sea|ocean|fish/i, 'bounce'], [/car|vehicle|truck|race/i, 'slide'], [/space|planet|star/i, PLANET]];
+// the movement of a model: its numbers, with .move = 'bounce' | 'slide' | 'float' | 'stay' and .spin (0 = none)
 export function moveOf(m, seriesName = '') {
-  return MODEL_MOVE[m.id] || GROUP_MOVE[m.series] || NAME_MOVE.find(([re]) => re.test(seriesName))?.[1] || 'bob';
+  const pick = MODEL_MOVE[m.id] || GROUP_MOVE[m.series] || NAME_MOVE.find(([re]) => re.test(seriesName))?.[1] || 'float';
+  const o = typeof pick === 'string' ? { move: pick } : pick;
+  return { ...MOVES[o.move], spin: 0, ...o };
 }
 
 // ---------- cube geometry: one mesh from many cubes ----------
@@ -352,41 +354,28 @@ const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(
 
 // One step of a model's movement (dt in seconds). Returns true while it is visibly moving.
 function step(a, dt, sleepy) {
-  const M = MOVES[a.move];
-  if (a.move === 'stay') return false;
-  // drift (planets) and bob: always a little motion, settling down when the island is going to sleep
-  if (a.move === 'drift' || a.move === 'bob') {
+  const M = a.move;
+  if (M.move === 'stay') return false;
+  // float: hovering with a gentle bob (and a spin), settling down when the island is going to sleep
+  let floating = false;
+  if (M.move === 'float') {
     const calm = sleepy ? Math.max(0, (a.calm ?? 1) - dt) : Math.min(1, (a.calm ?? 1) + dt);
     a.calm = calm;
     a.bobT += dt;
-    a.y = (Math.sin(a.bobT * 1.6) * 0.5 + 0.5) * M.bob * calm;
-    if (a.move === 'drift') a.spin += M.spin * dt * calm;
-    if (a.gx === undefined || Math.hypot(a.gx - a.x, a.gz - a.z) < 0.3) {
-      if (a.move === 'bob' && a.phase !== 'pause') { a.phase = 'pause'; a.t = rand(M.pause[0], M.pause[1]); }
-      if (a.phase === 'pause' && (a.t -= dt) > 0 && a.gx !== undefined) return calm > 0;
-      a.phase = 'go';
-      newTarget(a, M);
-    }
-    if (!sleepy || calm > 0) {
-      const d = Math.hypot(a.gx - a.x, a.gz - a.z);
-      const k = Math.min(1, (M.speed * dt * calm) / Math.max(d, 1e-6));
-      const nx = a.x + (a.gx - a.x) * k, nz = a.z + (a.gz - a.z) * k;
-      const b = bumps(a, nx, nz);
-      if (b) newTarget(a, M, b);
-      else { a.x = nx; a.z = nz; if (!sleepy) checkStuck(a, M, dt); }
-    }
-    return calm > 0;
+    a.y = M.hover + (Math.sin(a.bobT * 1.6) * 0.5 + 0.5) * M.bob * calm;
+    if (M.spin) a.spin += M.spin * dt * calm;
+    floating = calm > 0;
   }
   if (a.phase === 'pause') {
     if (a.squash > 0) { a.squash = Math.max(0, a.squash - dt * 2.5); a.tilt *= 0.8; return true; }
-    if (sleepy) return false;
-    if ((a.t -= dt) > 0) return false;
+    if (sleepy) return floating;
+    if ((a.t -= dt) > 0) return floating;
     a.phase = 'go';
     newTarget(a, M);
     a.hopK = 1; // start a new hop straight away
     a.v = 0;
   }
-  if (a.move === 'slide') {
+  if (M.move === 'slide' || M.move === 'float') {
     // about to bump into another model, or getting nowhere: turn away / pick a clear way
     const look = Math.max(a.v, 1) * 0.35;
     const b = bumps(a, a.x + Math.sin(a.a) * look, a.z + Math.cos(a.a) * look);
