@@ -16,6 +16,9 @@ import * as coach from './coach.js';
 import { PuzzleBoard } from '../game/board.js';
 import { PLAY } from '../game/look.js';
 import { spinButton, shopSheet } from './wheel.js';
+import * as island from '../game/island.js';
+import * as places from '../meta/places.js';
+import { getSeries } from '../models/catalog.js';
 
 // ---------- Home ----------
 export function homeScreen(ctx) {
@@ -237,7 +240,32 @@ function lobbyScreen(ctx) {
         eco.wheelOn() && !coach.current() && spinButton(() => ctx.go('home')),
       ].filter(Boolean))));
 
-  const cabinet = h('div.lobby-cabinet', shelvesBody(ctx, { caps: false, back: () => ctx.go('home') }));
+  // Ben: "this should be the main lobby view with an optional cabinet view." The island fills the screen behind
+  // the top bar, the capsule tray and the bottom bar; the cabinet is a button away.
+  places.syncIsland();
+  syncShelves();
+  const islandHost = h('div.island-host');
+  const hint = h('div.island-hint', { hidden: true }, 'Drag it where you like, then let go');
+  island.mount(islandHost, {
+    onTap: (fig) => figureSheet(ctx, fig, 'island'),
+    onCarry: (fig) => { hint.hidden = !fig; },
+    onMoved: (fig, x, z, a) => places.setSpot(fig, x, z, a),
+    onSave: () => places.saveSpots(),
+    // the island sits in the space between the tray and the bottom buttons
+    freeArea: () => {
+      const top = tray.getBoundingClientRect().bottom, bottom = nav.getBoundingClientRect().top;
+      return top && bottom ? { top, bottom: innerHeight - bottom } : { top: 0, bottom: 0 };
+    },
+  });
+  island.setFigures(Object.entries(st.island).map(([fig, spot]) => {
+    const m = places.modelOf(fig);
+    return m && { fig, m, spot, seriesName: getSeries(m.series)?.name || '' };
+  }).filter(Boolean));
+  const onIsle = Object.keys(st.island).length;
+  const inCab = st.shelves.reduce((n, q) => n + q.items.filter(Boolean).length, 0);
+  const cabinetBtn = h('button.island-cab-btn', { onClick: leave(() => ctx.go('shelf')) },
+    h('span.ico', { html: icons.shelf }), h('span', 'Cabinet'), inCab > 0 && h('b', `${inCab}`));
+  const emptyNote = onIsle === 0 && h('div.island-empty', 'Models you finish come to live here.');
 
   // Ben: "i like that capsules is in the middle. but now there are two capsule buttons." The big round
   // middle button is always the capsule machines; Build (left) carries on the current model, with a ring
@@ -284,7 +312,54 @@ function lobbyScreen(ctx) {
     if (['color', 'place', 'turn', 'finish'].includes(step)) return coach.show(step, buildBtn, 'Carry on building your model');
     if (step) coach.show(step, play, 'Spend your coins on a new capsule');
   }, 350);
-  return h('div.screen.scroll-screen.lobby', h('div.wrap', head, tray, cabinet), nav);
+  return h('div.screen.lobby.island-lobby', islandHost, h('div.lobby-top', h('div.wrap', head, tray)), h('div.island-side', cabinetBtn), emptyNote, hint, nav);
+}
+
+// ---------- A figure's info card (island and cabinet) ----------
+// Ben: "you can click on the model you made to see info like maybe name, when it was made, what series etc.
+// you can also pick it up and place it somewhere". From the island: send it to a cabinet (pick which when
+// there's more than one) or pick it up; from the cabinet: send it to the island (if there's room).
+function figureSheet(ctx, fig, where) {
+  document.querySelectorAll('.island-sheet').forEach((x) => x.remove()); // one card at a time
+  const info = places.figureInfo(fig);
+  if (!info) return;
+  const o = overlay(where === 'island' ? '.clear.island-sheet' : '');
+  const close = () => o.remove();
+  o.addEventListener('click', (e) => { if (e.target === o) close(); });
+  const rows = [
+    ['Group', info.series],
+    info.built && ['Built', info.built],
+    ['Pieces', `${info.pieces}`],
+  ].filter(Boolean);
+  const toCabinet = (cab) => { places.sendToCabinet(fig, cab.id); fx.place(); close(); ctx.go('home'); };
+  const buttons = where === 'island'
+    ? [
+        h('button.btn-soft', { onClick: () => {
+          const cabs = places.cabinets();
+          if (cabs.length === 1) return toCabinet(cabs[0]);
+          close();
+          choiceSheet('Send to which cabinet?', '', [...cabs.map((c) => ({ label: c.name, onClick: () => toCabinet(c) })), { label: 'Cancel', main: true }]);
+        } }, h('span.ico', { html: icons.shelf }), 'Send to cabinet'),
+        h('button.btn-main', { onClick: () => { close(); island.pickUp(fig, 'button'); } }, h('span.ico', { html: icons.move }), 'Pick up'),
+      ]
+    : [
+        h('button.btn-soft', { onClick: () => { close(); ctx.viewModel(info.m, { back: 'shelf' }); } }, h('span.ico', { html: icons.search || icons.cube }), 'Look'),
+        h('button.btn-main', { onClick: () => {
+          if (!places.sendToIsland(fig)) {
+            close();
+            return choiceSheet('The island is full', `About ${places.ISLAND_MAX} models fit on the island. Send one from the island to the cabinet first to make room.`, [{ label: 'OK', main: true }]);
+          }
+          fx.place();
+          close();
+          ctx.go('shelf');
+        } }, h('span.ico', { html: icons.home }), 'Send to island'),
+      ];
+  o.append(h(`div.card.sheet.figure-sheet${where === 'island' ? '.on-island' : ''}`,
+    h('img.figure-pic', { src: thumb(info.m.cubes, info.m.id), alt: info.name, draggable: 'false' }),
+    h('h2', info.name, info.copy ? h('span.copy-no', ` #${info.copy}`) : null),
+    h('dl.figure-facts', rows.flatMap(([k, v]) => [h('dt', k), h('dd', v)])),
+    h('div.row', buttons),
+    h('button.sheet-x', { 'aria-label': 'Close', html: icons.close || '&times;', onClick: close })));
 }
 
 // ---------- Capsules ----------
@@ -311,6 +386,8 @@ const newShelf = (name, tag = '', cabinet = '') => ({ id: rid(), name, tag, cabi
 // anything the player has moved stays where they put it.
 export function syncShelves() {
   const st = load();
+  if (PLAY) places.syncIsland(); // the island takes new figures first (meta/places.js)
+  const isl = PLAY ? st.island || {} : {}; // the old version (index.html) has no island: everything on its shelves
   st.shelves = st.shelves || [];
   st.cabinets = st.cabinets && st.cabinets.length ? st.cabinets : [{ id: 'main', name: 'My cabinet' }];
   const cabIds = new Set(st.cabinets.map((c) => c.id));
@@ -322,7 +399,7 @@ export function syncShelves() {
   // build so far.
   const working = liveModels().filter((m) => (st.copies[m.id] || 0) > 0).sort((a, b) => (order.get(a.series) ?? 99) - (order.get(b.series) ?? 99) || a.number - b.number);
   // every finished copy is its own figure: the first is "<id>", more copies are "<id>#2", "<id>#3" …
-  const copyIds = (m) => Array.from({ length: eco.finishedCopies(m.id) }, (_, k) => (k ? `${m.id}#${k + 1}` : m.id));
+  const copyIds = (m) => Array.from({ length: eco.finishedCopies(m.id) }, (_, k) => (k ? `${m.id}#${k + 1}` : m.id)).filter((c) => !isl[c]);
   // a copy set aside half-built (a newer copy from a capsule started fresh) is "w:<id>~<n>"
   const parkedIds = (m) => eco.parkedOf(m.id).map((_, k) => `w:${m.id}~${k + 1}`);
   const valid = new Set([...models.flatMap(copyIds), ...working.flatMap((m) => [`w:${m.id}`, ...parkedIds(m)]), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
@@ -377,7 +454,7 @@ export function syncShelves() {
 // Ben removed the Collection tab ("i don't know if the collection tab is necessary"): the machine labels
 // show what's missing, and the set reward moved there too.
 export function shelfScreen(ctx) {
-  return h('div.screen.scroll-screen.shelf-screen', h('div.wrap', topBar('Shelf', () => { arranging = false; ctx.go('home'); }, coinPill()), shelvesBody(ctx)));
+  return h(`div.screen.scroll-screen.shelf-screen${PLAY ? '.cabinet-screen' : ''}`, h('div.wrap', topBar(PLAY ? 'Cabinet' : 'Shelf', () => { arranging = false; ctx.go('home'); }, coinPill()), shelvesBody(ctx, { caps: !PLAY })));
 }
 
 function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') } = {}) {
@@ -420,7 +497,8 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
       return p && { el: h('img.figure', { src: thumb(cubes, id), alt: p.name, draggable: 'false', style: { '--fs': figureScale(cubes) } }), name: p.name, open: () => ctx.openProject(p) };
     }
     const m = liveModels().find((x) => x.id === id.split('#')[0]); // "<id>#2" = a second finished copy
-    return m && { el: h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name, draggable: 'false', style: { '--fs': figureScale(m.cubes) } }), name: m.name, open: () => ctx.viewModel(m) };
+    return m && { el: h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name, draggable: 'false', style: { '--fs': figureScale(m.cubes) } }), name: m.name,
+      open: () => (PLAY ? figureSheet(ctx, id, 'cabinet') : ctx.viewModel(m)) };
   };
 
   const move = (a, b) => {
@@ -490,7 +568,8 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
       const mine = shelves.map((q, k) => k).filter((k) => shelves[k].cabinet === sh.cabinet);
       const pos = mine.indexOf(si);
       const swap = (k) => { [shelves[si], shelves[k]] = [shelves[k], shelves[si]]; save(); render(); };
-      const head = h('div.shelf-head',
+      // the playable version's cabinet: just the figures (shelf names only while arranging)
+      const head = PLAY && !arranging ? '' : h('div.shelf-head',
         arranging
           ? h('button.shelf-name.edit', { onClick: () => renameSheet(sh.name, (v) => { sh.name = v; save(); render(); }, 'Name this shelf') }, sh.name, h('span.ico', { html: icons.edit }))
           : h('div.shelf-name', sh.name),
@@ -516,7 +595,7 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
             render();
           } },
           h('div.stand', f.el, h('i.contact')),
-          h('div.tag', h('b', f.name), f.working !== undefined && (f.working ? h('div.mini-progress', h('i', { style: { width: `${Math.round(f.working * 100)}%` } })) : h('span', f.sub))));
+          h('div.tag', !PLAY || arranging || f.working !== undefined ? h('b', f.name) : null, f.working !== undefined && (f.working ? h('div.mini-progress', h('i', { style: { width: `${Math.round(f.working * 100)}%` } })) : h('span', f.sub))));
         if (arranging) {
           slot.addEventListener('pointerdown', (e) => { startDrag(e, { s: si, i }, f.el); slot.setPointerCapture(e.pointerId); });
           slot.addEventListener('pointermove', onMove);

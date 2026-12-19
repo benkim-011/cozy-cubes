@@ -57,7 +57,7 @@ const SCREENS = { home: homeScreen, capsules: capsulesScreen, shelf: shelfScreen
 const ctx = {
   go(name, arg) {
     if (PLAY && name === 'studio') name = 'home'; // the playable version has no Design Studio
-    if (PLAY && name === 'shelf') name = 'home'; // ...and its shelf is the lobby
+    // (its shelf is the cabinet, a button away from the island lobby)
     show(SCREENS[name](ctx, arg));
   },
   openModel,
@@ -120,7 +120,7 @@ function openModel(m, { fromShelf = false } = {}) {
       fx.done();
       setTimeout(() => {
         const sheet = revealSheet(m, earned, {
-          onShelf: () => ctx.go('shelf'),
+          onShelf: () => ctx.go(PLAY ? 'home' : 'shelf'), // the playable version: new models go to the island
           onHome: () => ctx.go('home'),
           onNext: () => {
             const next = eco.nextModel();
@@ -142,7 +142,7 @@ function openModel(m, { fromShelf = false } = {}) {
 
 // Look at a finished model on the shelf. No rebuilding (see openModel); a repeat copy you kept from a
 // capsule can be built from here.
-function viewModel(m) {
+function viewModel(m, { back = 'shelf' } = {}) {
   show(build);
   setCoins(false);
   build.openPuzzle(m, [...m.cubes.keys()], {
@@ -153,12 +153,12 @@ function viewModel(m) {
         h('h2', m.name),
         h('p', `${m.pieces} cubes · drag to turn it`),
         h('div.row',
-          h(eco.copiesOf(m.id) ? 'button.btn-soft' : 'button.btn-main', { onClick: () => ctx.go('shelf') }, 'Back to shelf'),
+          h(eco.copiesOf(m.id) ? 'button.btn-soft' : 'button.btn-main', { onClick: () => ctx.go(back) }, PLAY ? 'Back' : 'Back to shelf'),
           eco.copiesOf(m.id) > 0 && h('button.btn-main', { onClick: () => openModel(m, { fromShelf: true }) },
             h('span.ico', { html: icons.play }), 'Build your copy'))));
       document.body.append(o);
     },
-    onExit: () => ctx.go('shelf'),
+    onExit: () => ctx.go(back),
   });
 }
 

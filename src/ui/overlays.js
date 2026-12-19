@@ -1,5 +1,6 @@
 // Pop-up sheets: capsule opening, the reveal, confirm and rename.
 import { h } from './dom.js';
+import { PLAY } from '../game/look.js';
 import { coinTag, swatches } from './common.js';
 import * as fx from '../game/fx.js';
 
@@ -56,7 +57,7 @@ export function revealSheet(model, earned, { onShelf, onHome, onNext }) {
         h('p', `You built every ${s.name} model. ${s.colorSet.name} are now yours to use in Free build.`),
         swatches(s.colorSet.colors),
         h('div.rewards', coinTag(earned.setBonus)),
-        h('div.row', h('button.btn-soft', { onClick: () => { o.remove(); onShelf(); } }, 'Shelf'), h('button.btn-main', { onClick: () => { o.remove(); onHome(); } }, 'Yay!'))));
+        h('div.row', h('button.btn-soft', { onClick: () => { o.remove(); onShelf(); } }, PLAY ? 'See it' : 'Shelf'), h('button.btn-main', { onClick: () => { o.remove(); onHome(); } }, 'Yay!'))));
     } else {
       o.remove();
     }
@@ -69,7 +70,7 @@ export function revealSheet(model, earned, { onShelf, onHome, onNext }) {
     earned.xp ? h('div.reveal-xp', h('span.xp-tag', `+${earned.xp} XP`), earned.levelUp ? h('b.level-up', `Level ${earned.levelUp}!`) : null) : null,
     earned.unlocked && earned.unlocked.length ? h('div.reveal-unlock', `New machine unlocked: ${earned.unlocked.join(', ')}`) : null,
     h('div.row',
-      h('button.btn-soft', { onClick: () => { if (earned.setComplete) step2(); else { o.remove(); onShelf(); } } }, 'Shelf'),
+      h('button.btn-soft', { onClick: () => { if (earned.setComplete) step2(); else { o.remove(); onShelf(); } } }, PLAY ? 'See it' : 'Shelf'),
       h('button.btn-main', { onClick: () => { if (earned.setComplete) step2(); else { o.remove(); onNext(); } } }, 'Next'))));
   return o;
 }
