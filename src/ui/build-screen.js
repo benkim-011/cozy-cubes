@@ -122,7 +122,7 @@ export class BuildScreen {
     setTimeout(() => {
       if (coach.is('color') && first) coach.show('color', first.el, 'Pick a color');
       else if (coach.is('place')) coach.show('place', null, 'Now tap a square of the same color on the model');
-      else if (coach.is('turn')) coach.show('turn', null, 'Drag to turn the Duckling and find more squares');
+      else if (coach.is('turn')) coach.show('turn', null, 'Drag to turn the model and find more squares');
     }, 500);
     if (this.board.isDone()) setTimeout(() => this.view.celebrate(), 300);
   }
@@ -303,7 +303,7 @@ export class BuildScreen {
       const n = this.board.placed.size;
       if (coach.is('place') && n >= coach.TOTAL_PLACE) {
         coach.next('place');
-        coach.show('turn', null, 'Drag to turn the Duckling and find more squares');
+        coach.show('turn', null, 'Drag to turn the model and find more squares');
       } else if (coach.is('turn') && n >= coach.TOTAL_TURN) coach.next('turn');
       this.hooks.onPlaced && this.hooks.onPlaced(e.count || 1);
       // Ben: "the holes marked will be obvious enough that you dont complete the model before having to

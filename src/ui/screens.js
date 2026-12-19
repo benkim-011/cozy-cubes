@@ -177,7 +177,7 @@ function lobbyScreen(ctx) {
     const cap = tray.querySelector('.tray-cap');
     if (step === 'open') return cap ? coach.show(step, cap, 'Your first capsule! Tap it to open') : coach.next(step);
     if (step === 'build') return coach.show(step, buildBtn, 'Tap Build to make your model');
-    if (['color', 'place', 'turn', 'finish'].includes(step)) return coach.show(step, buildBtn, 'Carry on building your Duckling');
+    if (['color', 'place', 'turn', 'finish'].includes(step)) return coach.show(step, buildBtn, 'Carry on building your model');
     if (step) coach.show(step, play, 'Spend your coins on a new capsule');
   }, 350);
   return h('div.screen.scroll-screen.lobby', h('div.wrap', head, tray, cabinet), nav);
