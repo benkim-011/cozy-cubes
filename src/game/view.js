@@ -247,6 +247,7 @@ export class BuildView {
     this.fades = [];
     this.ended = false;
     this.showing = null;
+    this.showFrame = null;
     this.spinVel = null;
     this.startedAt = performance.now();
     this.measureFit();
@@ -337,6 +338,37 @@ export class BuildView {
     this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX * (this.fit || 1), z));
     this.placeCamera();
   }
+  // Ben: "when the model is completed the card that comes out covers the model a bit ... i can see the whole
+  // model without having to shrink or move it up." The finished model is framed in the screen space between
+  // `top` and `bottom` (the top bar and the reveal card): far enough back that it fits there whichever way it
+  // turns, and moved up so its middle sits in the middle of that space. Pass nothing to go back to normal.
+  frameAbove(top, bottom) {
+    this.showFrame = null;
+    if (!(bottom - top > 80)) return;
+    const pts = [...this.board.cubes.keys()].map(unkey);
+    const span = (i) => Math.max(...pts.map((p) => p[i])) - Math.min(...pts.map((p) => p[i])) + 1;
+    // it turns round the upright axis, tilted a little: how far it can reach sideways and up/down
+    const side = 0.5 * Math.hypot(span(0), span(2));
+    const tall = 0.5 * span(1) * Math.cos(SHOW_TILT) + side * Math.sin(SHOW_TILT);
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)); // up/down; sideways is half * aspect
+    const share = (bottom - top) / innerHeight; // the part of the screen height it may fill
+    const dist = 1.1 * Math.max(side / (half * this.camera.aspect * 0.9), tall / (half * share)); // a little margin for perspective
+    const zoom = Math.min(ZOOM_MAX * (this.fit || 1), Math.max(ZOOM_MIN, dist / CAM_POS.length()));
+    // where the middle of the model lands at that zoom with no pan, then the pan that moves it to the middle of the space
+    const saved = { zoom: this.zoom, pan: this.pan.clone() };
+    this.zoom = zoom;
+    this.pan.set(0, 0, 0);
+    this.placeCamera();
+    this.camera.updateMatrixWorld();
+    const y0 = ((1 - new THREE.Vector3().project(this.camera).y) / 2) * innerHeight;
+    const perPx = (2 * this.camera.position.length() * half) / innerHeight;
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    this.showFrame = { zoom, pan: up.multiplyScalar(((top + bottom) / 2 - y0) * perPx) };
+    this.zoom = saved.zoom;
+    this.pan.copy(saved.pan);
+    this.placeCamera();
+  }
+
   // The Centre button (original "Centre"): before the end it resets the view, after the end it restarts the display turn.
   recentreView() {
     if (this.ended) this.showing = { angle: SHOW_ANGLE, settled: false };
@@ -954,16 +986,18 @@ export class BuildView {
     if (this.showing) {
       const o = this.showing;
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(SHOW_TILT, o.angle, 0, 'XYZ'));
+      const k = 1 - Math.exp(-n * SHOW_LERP);
       if (o.settled) {
         o.angle += n * SHOW_SPIN;
         this.pivot.quaternion.copy(q);
       } else {
-        const k = 1 - Math.exp(-n * SHOW_LERP);
         this.pivot.quaternion.slerp(q, k);
-        this.pan.multiplyScalar(1 - k);
-        this.setZoom(this.zoom + (this.fit - this.zoom) * k);
         if (this.pivot.quaternion.angleTo(q) < 0.01) o.settled = true;
       }
+      // glide to the display framing (the space above the reveal card, once it's up)
+      const f = this.showFrame;
+      this.pan.lerp(f ? f.pan : new THREE.Vector3(), k);
+      this.setZoom(this.zoom + ((f ? f.zoom : this.fit) - this.zoom) * k);
     }
 
     if (this.spinVel && !this.spinVel.live) {

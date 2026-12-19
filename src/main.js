@@ -115,7 +115,7 @@ function openModel(m, { rebuild = false } = {}) {
       fx.confetti();
       fx.done();
       setTimeout(() => {
-        revealSheet(m, earned, {
+        const sheet = revealSheet(m, earned, {
           onShelf: () => ctx.go('shelf'),
           onHome: () => ctx.go('home'),
           onNext: () => {
@@ -124,6 +124,12 @@ function openModel(m, { rebuild = false } = {}) {
             else ctx.go('capsules', m.series);
           },
         });
+        // frame the finished model in the space between the top bar and the card (once the card has popped in)
+        setTimeout(() => {
+          const card = sheet.querySelector('.sheet');
+          const bar = build.top && build.top.querySelector('.build-title');
+          if (card && card.isConnected) build.view.frameAbove(bar ? bar.getBoundingClientRect().bottom + 8 : 70, card.getBoundingClientRect().top - 8);
+        }, 380);
       }, 700);
     },
     onExit: () => ctx.go(rebuild ? 'shelf' : 'home'),
