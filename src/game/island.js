@@ -199,7 +199,7 @@ let badMat = null, ringFlash = 0; // a planet tinted red while it can't go where
 // All rings share the island's middle, so two of them always pass through a common direction (any two planes through
 // one point share a line): the closest the two paths ever get is just the difference of their radii, whatever their
 // tilts. So a ring is clear when its radius is far enough from every other planet's: both planets' sizes plus GAP.
-// (Tilts are kept off the island by ringOffIsland.) Earlier, Ben: "for planets make sure theyre not dropped in the same place."
+// (A tilted ring may go through the island, as long as ringOk: the planet is out most of the time.) Earlier, Ben: "for planets make sure theyre not dropped in the same place."
 const ORBIT_GAP = 0.6;
 const ringR = (R) => (R < MOVES.orbit.still ? 0 : R);
 function ringClear(a, R, among = actors.values()) {
@@ -319,6 +319,7 @@ function tidyOrbits() {
   for (const a of actors.values()) {
     if (a.move.move !== 'orbit') continue;
     if (!ringClear(a, a.R, done)) { a.R = clearRadius(a, a.R, done); report(a); moved = true; }
+    if (!ringOk(a, a.R, a.oAxis, a.oTilt)) { a.oTilt = nearestOkTilt(a); report(a); moved = true; } // (mostly buried: tipped back out)
     done.push(a);
   }
   if (moved && hooks.onSave) hooks.onSave();
@@ -602,14 +603,77 @@ function ringOffIsland(a, R, axis, tilt) {
   }
   return true;
 }
+// Then Ben: "i think its ok if a planet orbits through the island actually. you can make things pop in and out of
+// the ground… but i want it to block accidentally making the orbit too small and inside the island and you cant take
+// it out." So a ring may go through the island (the planet sinks into the ground and pops out with a puff of grass),
+// as long as the planet is out where it can be seen and tapped most of the time: at most half its lap buried, and
+// never buried for more than BURIED_RUN of a lap at a stretch. Buried: its middle inside the island's block or soil.
+const BURIED_MAX = 0.5, BURIED_RUN = 0.4, RING_SAMPLES = 64;
+const buriedAt = (x, y, z) => Math.abs(x) < ISLAND.R + 1 && Math.abs(z) < ISLAND.R + 1 && y < 0 && y > -DEPTH;
+function ringOk(a, R, axis, tilt) {
+  if (R < MOVES.orbit.still) return true;
+  const under = [];
+  for (let i = 0; i < RING_SAMPLES; i++) {
+    const p = ringPoint(R, (i / RING_SAMPLES) * Math.PI * 2, axis, tilt);
+    under.push(buriedAt(p.x, p.y + MOVES.orbit.hover, p.z));
+  }
+  const n = under.filter(Boolean).length;
+  if (n > RING_SAMPLES * BURIED_MAX) return false;
+  if (n === 0) return true;
+  // the longest buried stretch (going round past the start)
+  let run = 0, best = 0;
+  for (let i = 0; i < RING_SAMPLES * 2; i++) { run = under[i % RING_SAMPLES] ? run + 1 : 0; best = Math.max(best, run); }
+  return best <= RING_SAMPLES * BURIED_RUN;
+}
+// the nearest allowed ring for one that isn't (old saves): the same ring, tipped back toward level (level always is)
+function nearestOkTilt(a) {
+  const s = Math.sign(a.oTilt || 0);
+  for (let tl = Math.abs(a.oTilt || 0); tl > 0; tl -= 0.02) if (ringOk(a, a.R, a.oAxis, s * tl)) return s * tl;
+  return 0;
+}
 const MAX_TILT = Math.PI / 2, AUTO_TILT = (35 * Math.PI) / 180;
 // a gentle tilt for a planet just put down (steep ones are the player's choice, with the handle): a few random tries
-// that keep off the island; level if none does
+// that keep off the island altogether; level if none does
 function autoTilt(a) {
   for (let i = 0; i < 8; i++) { const tl = rand(0, AUTO_TILT); if (ringOffIsland(a, a.R, a.oAxis, tl)) return tl; }
   return 0;
 }
 const inSky = (p) => { const d = Math.hypot(p.x, p.z); if (d > SKY.R) { p.x *= SKY.R / d; p.z *= SKY.R / d; } return p; };
+// a few small grass cubes thrown up and falling back (a pool, reused; no physics beyond a fall)
+const PUFF_N = 6, PUFFS = 4;
+let puffs = null, puffAt = 0;
+function puff(x, z) {
+  if (!puffs) {
+    const g = new THREE.BoxGeometry(0.45, 0.45, 0.45), m = new THREE.MeshLambertMaterial({ color: 0x7ccf5a });
+    puffs = Array.from({ length: PUFFS * PUFF_N }, () => { const c = new THREE.Mesh(g, m); c.visible = false; c.v = new THREE.Vector3(); c.life = 0; scene.add(c); return c; });
+  }
+  const set = puffs.slice((puffAt % PUFFS) * PUFF_N, (puffAt % PUFFS + 1) * PUFF_N);
+  puffAt++;
+  set.forEach((c, i) => {
+    const ang = (i / PUFF_N) * Math.PI * 2 + rand(-0.4, 0.4), sp = rand(1.5, 3);
+    c.position.set(x, 0.3, z);
+    c.v.set(Math.cos(ang) * sp, rand(3, 5), Math.sin(ang) * sp);
+    c.rotation.set(rand(0, 3), rand(0, 3), 0);
+    c.scale.setScalar(1);
+    c.life = 0.7;
+    c.visible = true;
+  });
+}
+function stepPuffs(dt) {
+  if (!puffs) return false;
+  let any = false;
+  for (const c of puffs) {
+    if (!c.visible) continue;
+    c.life -= dt;
+    if (c.life <= 0) { c.visible = false; continue; }
+    c.v.y -= 14 * dt;
+    c.position.addScaledVector(c.v, dt);
+    c.rotation.x += 6 * dt;
+    c.scale.setScalar(Math.min(1, c.life / 0.3));
+    any = true;
+  }
+  return any;
+}
 function orbit(a, M, dt, sleepy) {
   const calm = sleepy ? Math.max(0, (a.calm ?? 1) - dt) : Math.min(1, (a.calm ?? 1) + dt);
   a.calm = calm;
@@ -637,6 +701,10 @@ function orbit(a, M, dt, sleepy) {
   a.z = p.z;
   const want = M.hover + p.y + (Math.sin(a.bobT * 1.3) * 0.5 + 0.5) * M.bob * calm;
   a.y += (want - a.y) * Math.min(1, dt * 6);
+  // going into the grass or coming out of it: a little puff of grass cubes where it went through
+  const under = buriedAt(a.x, a.y, a.z);
+  if (a.under !== undefined && under !== a.under && !a.glide && Math.abs(a.y) < 1.5 && overIsland(a.x, a.z)) puff(a.x, a.z);
+  a.under = under;
   if (a.glide) {
     const g = a.glide;
     g.t = Math.min(1, g.t + dt / 0.7);
@@ -785,7 +853,7 @@ function bindInput(el) {
       // the ring follows the finger; where it would go into the island it shows red and the planet stays on its last
       // good ring (letting go there snaps the ring back). A planet whose ring jumps (past a red stretch, to a loop
       // over the top and under the island) glides across to it.
-      if (ringOffIsland(a, a.R, a.oAxis, wantTilt)) {
+      if (ringOk(a, a.R, a.oAxis, wantTilt)) {
         if (Math.abs(wantTilt - a.oTilt) > 0.05) a.glide = { x: a.x, y: a.y, z: a.z, t: 0, soft: true };
         a.oTilt = wantTilt;
         gesture.bad = false;
@@ -1050,6 +1118,7 @@ function frame(now) {
     if (step(a, dt, sleepy)) moving = true;
   }
   if (moving) separate();
+  if (stepPuffs(dt)) moving = true;
   for (const a of actors.values()) place(a);
   // follow the selected model: the camera's aim eases toward it (and a double-tap's zoom eases in)
   const f = follow && actors.get(follow);
@@ -1161,7 +1230,7 @@ function screenOf(fig) {
   const v = new THREE.Vector3(a.x, a.y + 0.8, a.z).project(camera);
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 }
-export const debug = { ringClear, clearRadius, carryState: () => carry, SKY, ringOffIsland, autoTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
+export const debug = { ringOk, nearestOkTilt, puffs: () => puffs, ringClear, clearRadius, carryState: () => carry, SKY, ringOffIsland, autoTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
 if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures, select, selected };
 // Dev test: n frames of movement + drawing back to back, waiting for the GPU each time (gl.finish), so the time
 // includes the graphics work. Returns ms per frame.
