@@ -935,5 +935,13 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 
 /* Ben: "i see the spin button is a bit bigger than the other icons. can you make it slightly smaller?" Drawn the
    size of a capsule on its stand (54 wide) inside its usual 62px slot, so the row's spacing doesn't change. */
-.tray-caps > .spin-get { width: 54px; height: 56px; margin: 0 4px 2px; border-radius: 14px; font-size: 11px; line-height: 1.05; text-align: center; }
+.tray-caps > .spin-get { width: 54px; border-radius: 14px; font-size: 11px; line-height: 1.05; text-align: center; }
 .tray-caps > .spin-get .spin-ico { width: 21px; height: 21px; }
+
+/* Ben: "why does it look off center?" Every item in the capsule row now fills the same 62px band: capsules on
+   their stands, the More/Free box (62 tall) and Spin (58 + its 4px darker edge), all ending on the stands' line.
+   The row is centred in the card, so the room left of the first item matches the room right of the last. */
+.tray-caps { margin-left: auto; margin-right: auto; }
+.tray-caps > .tray-get { height: 62px; }
+.tray-caps > .tray-get.free { height: 58px; margin-bottom: 4px; } /* pink ones: 58 + their 4px darker edge */
+.tray-caps > .spin-get { margin-left: 4px; margin-right: 4px; }
