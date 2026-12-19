@@ -14,6 +14,7 @@ import { cubesHash } from './game/thumbs.js';
 import { h } from './ui/dom.js';
 import { icons } from './ui/icons.js';
 import * as save from './meta/save.js';
+import { startUpdates } from './meta/update.js';
 import * as eco from './meta/economy.js';
 import * as fx from './game/fx.js';
 import * as coach from './ui/coach.js';
@@ -208,6 +209,9 @@ function openProject(p) {
 // ---------- Design Studio ----------
 
 Object.assign(ctx, studioActions({ ctx, build, show })); // ctx.testDesign, ctx.editDesign
+
+// a newer version on the server loads by itself (not while a build is open: then it offers a button)
+startUpdates({ busy: () => current === build, saveNow: () => save.save() });
 
 if (import.meta.env.DEV) window.__cc = { view, build, state, ctx, eco, checkShelf };
 ctx.go(!PLAY && new URLSearchParams(location.search).get('studio') === '1' ? 'studio' : 'home');

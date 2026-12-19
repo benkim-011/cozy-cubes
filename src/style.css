@@ -925,3 +925,8 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .shelf-slot .figure, .shelf-ghost.figure { scale: var(--fs, 1); transform-origin: 50% 100%; }
 /* a wide model may spill a little into the gap beside its spot, so wide big models (Saturn) don't look small */
 .shelf-slot .figure, .shelf.five .shelf-slot .figure { max-width: 125%; flex: none; }
+
+/* Self-update offer during a build (src/meta/update.js) */
+.update-toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); /* just under the top bar */ transform: translateX(-50%); z-index: 9999;
+  border: 0; border-radius: 999px; padding: 9px 16px; font-family: inherit; font-weight: 800; font-size: 14px; line-height: 1; color: #fff;
+  background: linear-gradient(180deg, #ff9a6b, #ff5c8a); box-shadow: 0 4px 0 #d8406c, 0 8px 18px rgba(20, 30, 70, 0.25); cursor: pointer; }
