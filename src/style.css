@@ -1011,3 +1011,33 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .diff-facts { flex-basis: 100%; text-align: center; font-size: 13px; font-weight: 700; color: var(--ink-soft); }
 .inspect-info .difficulty { margin-top: 8px; }
 .figure-facts .difficulty { justify-content: flex-start; flex-wrap: nowrap; }
+
+/* Ben: "i want to be able to minimize the capsule window": the tray folds to a slim bar (chevron, or swipe up) */
+.lobby-tray { touch-action: pan-x; transition: padding 0.2s ease; }
+.tray-head .tray-ico { display: none; width: 20px; height: 20px; color: #ff5c8a; }
+.tray-head .tray-ico svg { width: 100%; height: 100%; }
+.tray-toggle { margin-left: auto; width: 30px; height: 30px; border: 0; border-radius: 50%; background: #e6eefa; color: var(--ink-soft); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.tray-toggle svg { width: 18px; height: 18px; transform: rotate(90deg); transition: transform 0.2s ease; }
+.tray-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.2s ease, opacity 0.2s ease; }
+.tray-body > .tray-row { min-height: 0; }
+.tray-body > .tray-row { transition: padding 0.2s ease, margin 0.2s ease; }
+.lobby-tray.moving .tray-body > .tray-row, .lobby-tray.folded .tray-body > .tray-row { overflow: hidden; }
+.lobby-tray.folded .tray-body > .tray-row { padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; }
+.lobby-tray.folded { padding-top: 6px; padding-bottom: 6px; cursor: pointer; }
+.lobby-tray.folded .tray-head { margin-bottom: 0; }
+.lobby-tray.folded .tray-head .tray-ico { display: block; }
+.lobby-tray.folded .tray-toggle svg { transform: rotate(-90deg); }
+.lobby-tray.folded .tray-body { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+.lobby-tray.folded.fresh .tray-count { animation: tray-fresh 1.1s ease-in-out infinite; }
+@keyframes tray-fresh { 50% { transform: scale(1.25); box-shadow: 0 0 0 6px rgba(255, 92, 138, 0.25); } }
+
+/* Ben: "when i click on a capsule, i want to move between that bigger view as well" */
+.inspect-pager { position: relative; width: 100%; display: flex; align-items: center; justify-content: center; }
+.inspect-slide { display: flex; flex-direction: column; align-items: center; width: 100%; touch-action: pan-y; }
+.inspect-nav { position: absolute; top: 105px; z-index: 2; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--ink);
+  box-shadow: 0 3px 0 rgba(0, 40, 80, 0.15); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.inspect-nav svg { width: 22px; height: 22px; }
+.inspect-nav.prev { left: -4px; }
+.inspect-nav.next { right: -4px; }
+.inspect-nav.next svg { transform: rotate(180deg); }
+.inspect-count { margin-top: 12px; font-weight: 900; font-size: 13px; color: var(--ink-soft); background: rgba(255, 255, 255, 0.85); padding: 3px 10px; border-radius: 10px; }

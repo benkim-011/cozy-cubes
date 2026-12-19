@@ -225,20 +225,65 @@ function lobbyScreen(ctx) {
   // capsules waiting to be opened, sitting in cups on a tray
   const caps = eco.unopened().map((c) => ({ c, m: live.find((m) => m.id === c.modelId) })).filter((x) => x.m);
   const daily = eco.dailyReady() && eco.dailyMachine();
-  const tray = h('div.lobby-tray',
+  // Ben: "i want to be able to minimize the capsule window. and when i click on a capsule, i want to move between
+  // that bigger view as well." The tray folds down to a slim bar (the chevron, or a swipe up; a swipe down or a tap
+  // opens it again), remembered between visits; new capsules while it's folded make the count pulse.
+  const capIds = caps.map(({ c }) => c.id);
+  const showCap = (id) => { const el = tray.querySelector(`.tray-cap[data-cap="${id}"]`); if (el) el.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }); };
+  const openCap = (id) => { coach.next('open'); openCapsuleFlow(ctx, id, () => ctx.go('home'), { list: capIds, onShow: showCap }); };
+  const fresh = !!st.trayFolded && caps.length > (st.traySeen || 0); // new capsules since it was folded
+  if (!st.trayFolded || caps.length < (st.traySeen || 0)) { st.traySeen = caps.length; save(); }
+  const toggle = h('button.tray-toggle', { 'aria-label': 'Fold the capsule tray', html: icons.back, onClick: (e) => { e.stopPropagation(); fold(!tray.classList.contains('folded')); } });
+  const tray = h(`div.lobby-tray${st.trayFolded ? '.folded' : ''}${fresh ? '.fresh' : ''}`,
     h('div.tray-head',
+      h('span.tray-ico', { html: icons.capsule }),
       h('b', caps.length ? 'Capsules to open' : 'Capsules'),
-      caps.length > 0 && h('span.tray-count', `${caps.length}`)),
-    h('div.tray-row',
+      caps.length > 0 && h('span.tray-count', `${caps.length}`),
+      toggle),
+    h('div.tray-body', h('div.tray-row',
       capsulePager([
-        ...caps.map(({ c, m }, k) => h('button.tray-cap', { 'aria-label': 'Open capsule', style: { '--k': k }, onClick: () => { coach.next('open'); openCapsuleFlow(ctx, c.id, () => ctx.go('home')); } },
+        ...caps.map(({ c, m }, k) => h('button.tray-cap', { 'aria-label': 'Open capsule', 'data-cap': c.id, style: { '--k': k }, onClick: () => openCap(c.id) },
           capsuleEl(eco.capsuleColor(m).c, '', m), h('i.tray-cup'))),
         h(`button.tray-get${daily ? '.free' : ''}`, { onClick: leave(() => ctx.go('capsules', daily ? daily.id : undefined)) },
           h('span.ico', { html: daily ? icons.gift : icons.plus }),
           h('span', daily ? 'Free!' : caps.length ? 'More' : 'Get one')),
         // economy test: the free spin (when meta/economy.js has the wheel on)
         eco.wheelOn() && !coach.current() && spinButton(() => ctx.go('home')),
-      ].filter(Boolean))));
+      ].filter(Boolean)))));
+  // fold or unfold (about 200 ms); the island's framing follows the tray's edge all the way
+  function fold(on) {
+    if (on === tray.classList.contains('folded')) return;
+    tray.classList.add('moving');
+    tray.classList.toggle('folded', on);
+    tray.classList.remove('fresh');
+    st.trayFolded = on;
+    st.traySeen = caps.length;
+    save();
+    fx.tap();
+    const t0 = performance.now();
+    const follow = () => { island.refit(); if (performance.now() - t0 < 260) requestAnimationFrame(follow); else tray.classList.remove('moving'); };
+    requestAnimationFrame(follow);
+  }
+  // a swipe up on the tray folds it, a swipe down (or a tap on the folded bar) opens it
+  let swipe = null;
+  tray.addEventListener('pointerdown', (e) => { swipe = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  tray.addEventListener('pointermove', (e) => {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx) * 1.5) {
+      fold(dy < 0);
+      swipe = null;
+      tray.dataset.swiped = '1'; // the click that ends it doesn't open a capsule
+      setTimeout(() => delete tray.dataset.swiped, 300);
+    }
+  });
+  const swipeEnd = () => { swipe = null; };
+  tray.addEventListener('pointerup', swipeEnd);
+  tray.addEventListener('pointercancel', swipeEnd);
+  tray.addEventListener('click', (e) => {
+    if (tray.dataset.swiped) { e.stopPropagation(); e.preventDefault(); return; }
+    if (tray.classList.contains('folded')) { e.stopPropagation(); fold(false); } // tapping the slim bar opens it
+  }, true);
 
   // Ben: "this should be the main lobby view with an optional cabinet view." The island fills the screen behind
   // the top bar, the capsule tray and the bottom bar; the cabinet is a button away.
@@ -304,7 +349,7 @@ function lobbyScreen(ctx) {
     onClick: leave(() => {
       coach.next('build');
       if (next) return ctx.openModel(next);
-      if (caps.length) return openCapsuleFlow(ctx, caps[0].c.id, () => ctx.go('home'));
+      if (caps.length) return openCap(caps[0].c.id);
       choiceSheet('Nothing to build yet', 'Every model you have is built. Get a capsule for a new one, or make anything you like in Free build.', [
         { label: 'Free build', onClick: () => ctx.go('free') },
         { label: 'Get a capsule', main: true, onClick: () => ctx.go('capsules') },
@@ -505,7 +550,7 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
     h('div.section-title', h('span', 'Capsules to open', h('span.count', ` ${caps.length}`))),
     shelfRows(caps.map(({ c, m }) => {
       const q = eco.machineOf(m.id);
-      return h('button.shelf-slot.capsule-slot', { onClick: () => openCapsuleFlow(ctx, c.id, back), title: 'Open' },
+      return h('button.shelf-slot.capsule-slot', { onClick: () => openCapsuleFlow(ctx, c.id, back, { list: caps.map((x) => x.c.id) }), title: 'Open' },
         h('div.stand', capsuleEl(eco.capsuleColor(m).c, '', m)),
         h('div.tag', h('b', 'Open'), h('span', q ? q.series.name : '')));
     }), PER_SHELF));

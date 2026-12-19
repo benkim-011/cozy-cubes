@@ -894,6 +894,8 @@ export function select(fig) {
   wake();
 }
 export const selected = () => follow;
+// the lobby's free space changed (the capsule tray folding or unfolding): frame the island again
+export function refit() { if (renderer && renderer.domElement.isConnected) { fitCamera(); needDraw = true; wake(); } }
 
 // Ben: "i also need a 'center' button for the island to snap the default camera view". Lets go of a followed
 // model and eases back to the default: centred, the whole island fitting (zoom 1), the first diamond view
