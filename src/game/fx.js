@@ -16,71 +16,50 @@ export let lastSound = null; // what would have played last (name, time) - for c
 export const setMuted = (m) => (muted = m);
 export const isMuted = () => muted || SILENT;
 
-// Ben: "sometimes on my iphone i cant hear sounds on my airpods". On iPhone, Web Audio stops when the sound
-// route changes (AirPods connecting or dropping), on a call, when the screen locks or the app goes to the
-// background: the context goes 'suspended' or 'interrupted', and sometimes says 'running' but its clock has
-// stopped and nothing comes out. Safari only lets it start again from inside a tap. So on every tap we wake it
-// (resume, plus a silent sound, which is what really restarts output on iOS), and if it is closed, won't
-// wake, or its clock is stuck, we throw it away and make a new one (the click sound is decoded again).
-let rawClick = null; // the click file's bytes, kept to decode again for a new context
-let clockCheck = null; // { at: performance.now(), t: ctx.currentTime } to spot a stuck clock
+// resume() returns a promise in today's browsers, nothing in old webkitAudioContext
+function resume() {
+  try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch {}
+}
 
-function make() {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return null;
-  try { if (ctx && ctx.state !== 'closed') ctx.close(); } catch {}
-  ctx = new AC();
-  clockCheck = null;
-  if (rawClick) decodeClick();
-  return ctx;
-}
-function decodeClick() {
-  const a = ctx;
-  a.decodeAudioData(rawClick.slice(0)).then((buf) => { if (a === ctx) click = buf; }, () => {});
-}
 function audio() {
   if (SILENT) return null;
-  if (!ctx || ctx.state === 'closed') make();
-  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+  }
+  if (ctx.state !== 'running') resume(); // 'suspended', or 'interrupted' (iOS: AirPods, a call)
   return ctx;
 }
-// inside a tap: start the sound output again if it stopped
+
+// Ben: "sometimes on my iphone i cant hear sounds on my airpods". iPhone stops Web Audio when the sound route
+// changes (AirPods), on a call or when the app goes to the background, and only lets it start again from inside
+// a tap. So a tap that ends (touchend / pointerup / click / a key) resumes it and plays a one-sample silent
+// sound, which is what turns the output back on in iOS Safari. Nothing is ever thrown away or remade outside a
+// tap: an earlier try did that (a new context after 400 ms, a 'stuck clock' check) and broke sound on his phone.
 function wake() {
-  if (SILENT || muted) return;
-  let a = audio();
-  if (!a) return;
-  const now = performance.now();
-  const stuck = a.state === 'running' && clockCheck && now - clockCheck.at > 1500 && a.currentTime === clockCheck.t;
-  if (stuck || a.state === 'interrupted') a = make();
-  if (!a) return;
-  if (a.state !== 'running') {
-    const was = a;
-    a.resume().catch(() => {});
-    // still not going a moment later (iOS sometimes ignores resume after a route change): start over
-    setTimeout(() => { if (was === ctx && was.state !== 'running' && document.visibilityState === 'visible') make(); }, 400);
-  }
-  // a silent sound, started from the tap, is what really turns the output back on in iOS Safari
+  if (SILENT || muted || !ctx) return;
+  if (ctx.state === 'running') return; // already playing: nothing to do
+  resume();
   try {
-    const src = a.createBufferSource();
-    src.buffer = a.createBuffer(1, 1, a.sampleRate);
-    src.connect(a.destination);
+    const src = ctx.createBufferSource();
+    src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    src.connect(ctx.destination);
     src.start(0);
   } catch {}
-  clockCheck = { at: now, t: a.currentTime };
 }
-
 let listening = false;
+
 export function preloadSounds() {
   if (!listening && !SILENT) {
     listening = true;
-    // every tap wakes the sound (a cheap check when it is already playing fine)
-    for (const ev of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(ev, wake, { capture: true, passive: true });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ctx && !muted) ctx.resume().catch(() => {}); });
+    for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(ev, wake, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ctx && !muted && ctx.state !== 'running') resume(); });
   }
   const a = audio();
   if (!a || click) return;
   click = true; // loading
-  fetch(clickUrl).then((r) => r.arrayBuffer()).then((b) => { rawClick = b.slice(0); return ctx.decodeAudioData(b); })
+  fetch(clickUrl).then((r) => r.arrayBuffer()).then((b) => a.decodeAudioData(b))
     .then((buf) => (click = buf), () => { click = null; console.warn('click sound failed to load'); });
   // any button tap that didn't make its own sound gets a soft tick
   document.addEventListener('click', (e) => {
