@@ -14,7 +14,7 @@ export function confirmSheet(title, text, okLabel, onOk) {
   const o = overlay();
   o.append(h('div.card.sheet',
     h('h2', title),
-    h('p', text),
+    text && h('p', text), // (a question alone needs no text under it)
     h('div.row',
       h('button.btn-soft', { onClick: () => o.remove() }, 'Cancel'),
       h('button.btn-main', { onClick: () => { o.remove(); onOk(); } }, okLabel))));

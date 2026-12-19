@@ -319,7 +319,7 @@ function lobbyScreen(ctx) {
     // Ben: "the reset button looks like a back button or a previous button. when i click it i want another window
     // that asks reset?" The word, a round arrow, on the right (not where back sits), and a question first.
     const resetBtn = h('button.look-reset', { 'aria-label': 'Reset', title: 'Back to its usual', disabled: !L.changed || null,
-      onClick: () => confirmSheet('Reset?', "Reset this model's size and movement?", 'Reset', () => set({ reset: true })) },
+      onClick: () => confirmSheet('Restore default?', '', 'Restore', () => set({ reset: true })) }, // Ben: "the question should be restore default? keep it simple."
       h('span.ico', { html: RESET_ICO }), h('span', 'Reset'));
     const chip = (label, on, disabled, onClick, extra = '') => h(`button.look-chip${on ? '.on' : ''}${extra}`, { disabled: disabled || null, onClick }, label);
     const chips = which === 'size'
