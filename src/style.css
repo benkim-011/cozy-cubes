@@ -906,17 +906,14 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .pick-model span { font-size: 12.5px; font-weight: 800; color: var(--ink); line-height: 1.15; }
 .pick-model:active { transform: scale(0.96); }
 
-/* Capsules to open: pages of whole capsules that snap into place (Ben: "lock in place like a magnet") */
-.tray-pager { flex: 1; min-width: 0; display: flex; flex-direction: column; align-self: stretch; justify-content: flex-end; }
-.tray-caps { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
-  padding-top: 10px; margin-top: -10px; cursor: grab; }
+/* Capsules to open: one evenly spaced row that snaps one capsule at a time (Ben: "lock one capsule at a time").
+   screens.js sets the row's width to a whole number of capsules, so none is ever cut off. */
+.tray-pager { flex: 1; min-width: 0; display: flex; justify-content: flex-start; align-self: stretch; align-items: flex-end; }
+.tray-caps { display: flex; gap: 10px; align-items: flex-end; max-width: 100%; box-sizing: border-box; padding: 10px 4px 0; margin-top: -10px;
+  overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-inline: 4px; scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; }
 .tray-caps::-webkit-scrollbar { display: none; }
+.tray-caps > * { flex: none; scroll-snap-align: start; }
 .tray-caps.dragging { scroll-snap-type: none; cursor: grabbing; }
-.tray-page { flex: 0 0 100%; box-sizing: border-box; padding: 0 5px; display: flex; gap: 10px; align-items: flex-end; scroll-snap-align: start; scroll-snap-stop: always; }
-.tray-dots { display: flex; justify-content: center; gap: 6px; height: 8px; margin-top: 6px; }
-.tray-dots:empty { display: none; }
-.tray-dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: #c7d3e6; cursor: pointer; transition: width 0.2s, background 0.2s; }
-.tray-dot.on { width: 18px; border-radius: 4px; background: #ff5c8a; }
 
 /* Shelf figures sized by the model's real size (src/ui/shelf-size.js sets --fs), standing on their base */
 .shelf-slot .figure, .shelf-ghost.figure { scale: var(--fs, 1); transform-origin: 50% 100%; }

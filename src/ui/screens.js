@@ -100,46 +100,36 @@ const navCard = (icon, title, sub, onClick) =>
   h('button.card.nav-card', { onClick }, h('span.nav-ico', { html: icon }), h('div.nav-title', title), h('div.nav-sub', sub));
 
 // Ben: "i want to be able to navigate/slide through all the unopened capsules. and have it lock in place like a
-// magnet so that no model is cut off". The capsules are put in pages exactly as wide as the space, each holding
-// as many whole capsules as fit, and the row snaps a page at a time (swipe, trackpad, mouse wheel or drag), so
-// no capsule is ever half shown once it settles. Dots under it show the pages and can be tapped.
-const CAP_W = 62, CAP_GAP = 10;
+// magnet so that no model is cut off", then: "its magnetizing too many at a time. and there is a space between
+// the capsules in between the pages. i want just one string of capsules and to lock one capsule at a time ...
+// i dont need an indication of pages." One row, evenly spaced, that snaps one capsule at a time (CSS scroll
+// snap). The row is made exactly as wide as a whole number of capsules, so wherever it settles, the end
+// included, no capsule is cut off. Swipe, trackpad, mouse wheel (one capsule a flick) or mouse drag.
+const CAP_W = 62, CAP_GAP = 10, CAP_PAD = 4; // CAP_PAD: room for a pulsing button at the edges
 function capsulePager(items) {
-  const view = h('div.tray-caps');
-  const dots = h('div.tray-dots');
-  const box = h('div.tray-pager', view, dots);
-  let per = 0, pages = 0;
-  const page = () => (view.clientWidth ? Math.round(view.scrollLeft / view.clientWidth) : 0);
-  const go = (i, smooth = true) => view.scrollTo({ left: Math.max(0, Math.min(pages - 1, i)) * view.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
-  const markDots = () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === page()));
-  function layout() {
-    const w = view.clientWidth;
-    if (!w) return;
-    const fit = Math.max(1, Math.floor((w - 10 + CAP_GAP) / (CAP_W + CAP_GAP))); // 5px each side: a pulsing button never pokes into the next page
-    if (fit === per && view.children.length) return go(page(), false);
-    const at = per ? Math.floor((page() * per) / fit) : 0; // keep the same capsules in view
-    per = fit;
-    pages = Math.ceil(items.length / per);
-    view.replaceChildren(...Array.from({ length: pages }, (_, p) => h('div.tray-page', items.slice(p * per, p * per + per))));
-    dots.replaceChildren(...(pages > 1 ? Array.from({ length: pages }, (_, i) => h('button.tray-dot', { 'aria-label': `Capsules page ${i + 1}`, onClick: () => go(i) })) : []));
-    go(at, false);
-    markDots();
-  }
-  new ResizeObserver(layout).observe(view);
-  view.addEventListener('scroll', markDots, { passive: true });
-  // a mouse wheel (up/down) turns the pages too, one page per flick
+  const view = h('div.tray-caps', items);
+  const box = h('div.tray-pager', view);
+  const step = CAP_W + CAP_GAP;
+  new ResizeObserver(() => {
+    const room = box.clientWidth;
+    if (!room) return;
+    const fit = Math.max(1, Math.floor((room - 2 * CAP_PAD + CAP_GAP) / step));
+    view.style.width = `${fit * step - CAP_GAP + 2 * CAP_PAD}px`;
+  }).observe(box);
+  const go = (dir) => view.scrollBy({ left: dir * step, behavior: 'smooth' });
+  // a mouse wheel (up/down) moves one capsule per flick; sideways trackpad swipes scroll natively
   let wheelAt = 0;
   view.addEventListener('wheel', (e) => {
-    if (pages < 2 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // sideways trackpad swipes scroll natively
+    if (view.scrollWidth <= view.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     e.preventDefault();
-    if (performance.now() - wheelAt < 350) return;
+    if (performance.now() - wheelAt < 250) return;
     wheelAt = performance.now();
-    go(page() + Math.sign(e.deltaY));
+    go(Math.sign(e.deltaY));
   }, { passive: false });
-  // dragging with a mouse (touch already swipes)
+  // dragging with a mouse (touch already swipes); it settles on the nearest capsule
   let drag = null;
   view.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'mouse' || pages < 2) return;
+    if (e.pointerType !== 'mouse' || view.scrollWidth <= view.clientWidth) return;
     drag = { x: e.clientX, left: view.scrollLeft, moved: false, id: e.pointerId };
   });
   view.addEventListener('pointermove', (e) => {
@@ -153,9 +143,10 @@ function capsulePager(items) {
     const d = drag;
     drag = null;
     if (!d.moved) return;
+    const left = view.scrollLeft;
     view.classList.remove('dragging');
-    const moved = (view.scrollLeft - d.left) / view.clientWidth;
-    go(Math.round(d.left / view.clientWidth) + (Math.abs(moved) > 0.15 ? Math.sign(moved) : 0));
+    view.scrollLeft = left; // dropping the snap pause must not jump; then glide to the nearest capsule
+    view.scrollTo({ left: Math.round(left / step) * step, behavior: 'smooth' });
     view.dataset.dragged = '1'; // the click that ends a drag doesn't open a capsule
     setTimeout(() => delete view.dataset.dragged, 0);
   };
