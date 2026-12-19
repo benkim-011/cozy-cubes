@@ -910,11 +910,15 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 
 /* Capsules to open: one evenly spaced row that eases onto a whole capsule once it comes to rest (Ben: "snap more smoothly").
    screens.js sets the row's width to a whole number of capsules, so none is ever cut off. */
-.tray-pager { flex: 1; min-width: 0; display: flex; justify-content: flex-start; align-self: stretch; align-items: flex-end; }
+.tray-pager { flex: 1; min-width: 0; display: flex; justify-content: flex-start; align-self: stretch; align-items: flex-end; container-type: inline-size; }
 .tray-caps { display: flex; gap: 10px; align-items: flex-end; max-width: 100%; box-sizing: border-box; padding: 10px 4px 0; margin-top: -10px;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; }
 .tray-caps::-webkit-scrollbar { display: none; }
-.tray-caps > * { flex: none; }
+.tray-caps > * { flex: none; width: 62px; } /* every item one slot wide: capsules, More/Free, Spin */
+/* whole slots only: 62px items, 10px gaps, 4px padding each side (CAP_W, CAP_GAP, CAP_PAD in screens.js) */
+@supports (width: round(down, 100px, 7px)) {
+  .tray-caps { width: max(70px, calc(round(down, 100cqw + 2px, 72px) - 2px)); }
+}
 .tray-caps.dragging { cursor: grabbing; }
 
 /* Shelf figures sized by the model's real size (src/ui/shelf-size.js sets --fs), standing on their base */

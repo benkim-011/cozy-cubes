@@ -114,12 +114,17 @@ function capsulePager(items) {
   const view = h('div.tray-caps', items);
   const box = h('div.tray-pager', view);
   const step = CAP_W + CAP_GAP;
-  new ResizeObserver(() => {
-    const room = box.clientWidth;
-    if (!room) return;
-    const fit = Math.max(1, Math.floor((room - 2 * CAP_PAD + CAP_GAP) / step));
-    view.style.width = `${fit * step - CAP_GAP + 2 * CAP_PAD}px`;
-  }).observe(box);
+  // Ben: "The wheel spin icon is getting cut off. make sure nothing gets cut off on this bar". The row's width
+  // is a whole number of slots: worked out by CSS (style.css, round() on the box's width), so it is right on
+  // every layout. Only browsers without CSS round() fall back to measuring here.
+  if (!(window.CSS && CSS.supports('width', 'round(down, 100px, 7px)'))) {
+    new ResizeObserver(() => {
+      const room = box.clientWidth;
+      if (!room) return;
+      const fit = Math.max(1, Math.floor((room - 2 * CAP_PAD + CAP_GAP) / step));
+      view.style.width = `${fit * step - CAP_GAP + 2 * CAP_PAD}px`;
+    }).observe(box);
+  }
   // a soft ease-out glide to a spot (stops the moment a finger or the mouse takes the row)
   let anim = 0;
   const stopEase = () => { cancelAnimationFrame(anim); anim = 0; };
