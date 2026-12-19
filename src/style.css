@@ -911,7 +911,9 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 /* Capsules to open: one evenly spaced row that eases onto a whole capsule once it comes to rest (Ben: "snap more smoothly").
    screens.js sets the row's width to a whole number of capsules, so none is ever cut off. */
 .tray-pager { flex: 1; min-width: 0; display: flex; justify-content: flex-start; align-self: stretch; align-items: flex-end; container-type: inline-size; }
-.tray-caps { display: flex; gap: 10px; align-items: flex-end; max-width: 100%; box-sizing: border-box; padding: 10px 4px 0; margin-top: -10px;
+/* padding: room inside the scroller (which clips) for the bob on top, and below for the pink buttons' shadow and pulse
+   (Ben: "the spin button is not fixed yet", its bottom was cut off); the negative margins keep the layout where it was */
+.tray-caps { display: flex; gap: 10px; align-items: flex-end; max-width: 100%; box-sizing: border-box; padding: 10px 4px 8px; margin: -10px 0 -8px;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; }
 .tray-caps::-webkit-scrollbar { display: none; }
 .tray-caps > * { flex: none; width: 62px; } /* every item one slot wide: capsules, More/Free, Spin */
