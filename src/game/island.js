@@ -1,0 +1,668 @@
+// The island lobby: a floating island made of cubes where your finished models wander about.
+// Ben: "this is very nice. make it big enough for about 20 models to move around, and be careful with compute
+// and over heating do this in a very easily coded way." And earlier: "army men toy style movements of bouncing
+// around … sliding for the cars, bouncing around for any animal or dino, bouncing around for any food and
+// desserts, sliding while spinning slowly for the planets. user should be able to zoom in and out".
+//
+// Kept cheap on purpose:
+// - the island (and its clouds) is ONE mesh, built once; each model is ONE mesh (its cubes merged, inside
+//   faces left out, colors in the vertices), so the whole scene is about 40 draw calls
+// - flat light (ambient + one sun), no real-time shadows: a soft round blob under each model
+// - at most 30 frames a second, pixel ratio at most 1.5 on phones (2 elsewhere)
+// - nothing is drawn while the page is hidden, while another screen covers the island, or when nothing moves;
+//   after a while with no touches the models settle down and the island stops drawing until the next touch
+// - models move as one rigid piece: one simple movement per group (MOVES / moveOf below), no physics
+import * as THREE from 'three';
+import { COLORS } from '../colors.js';
+import { unkey } from '../models/voxel.js';
+import { BLOCKY_LOOK, brighter } from './look.js';
+import { modelSize } from '../ui/shelf-size.js';
+import { cubesHash } from './thumbs.js';
+
+// ---------- sizes and speeds (tune these) ----------
+export const ISLAND = {
+  R: 16, // half the island's width in island units (32 x 32 of grass: room for about 20 models to wander)
+  BLOCK: 2, // the island's cubes are 2 units, chunky
+  FPS: 30, // the most frames a second it draws
+  SLEEP_AFTER: 60000, // ms without a touch before the models settle down and the island stops drawing
+  // a model stands this many units across: bigger models a bit bigger, with a cap (like the shelf)
+  MODEL_MIN: 2.4, MODEL_MAX: 4.4, MODEL_K: 1.1, // across = K * sqrt(size in cubes), between MIN and MAX
+  ZOOM_MIN: 0.8, ZOOM_MAX: 3,
+};
+
+// One movement per group, coded once (step() below). Ben's list: animals and dinos bounce around, food and
+// desserts bounce, cars slide, planets slide while slowly spinning; anything else bobs gently.
+//   hop: little jumps toward a spot, facing where it goes, then a pause
+//   wobble: like hop but small bouncy jumps that squash a little on landing
+//   slide: drives in smooth curves, speeding up and slowing down, then stops a while
+//   drift: glides slowly while spinning (never stops)
+//   bob: floats up and down, now and then moving a little
+//   stay: stands still (buildings)
+export const MOVES = {
+  hop: { hopLen: 1.1, hopTime: 0.42, height: 0.9, pause: [0.6, 2.4], range: [3, 7] },
+  wobble: { hopLen: 0.6, hopTime: 0.3, height: 0.45, squash: 0.2, pause: [0.4, 2], range: [2, 5] },
+  slide: { speed: 3.4, accel: 3, turn: 2.4, pause: [1, 3.5], range: [6, 12] },
+  drift: { speed: 0.45, spin: 0.35, bob: 0.25, range: [4, 9] },
+  bob: { speed: 0.5, bob: 0.3, pause: [2, 6], range: [1.5, 4] },
+  stay: {},
+};
+const GROUP_MOVE = { critter: 'hop', farm: 'hop', dinos: 'hop', sweet: 'wobble', cars: 'slide', space: 'drift', shapes: 'bob' };
+const MODEL_MOVE = { windmill: 'stay', barn: 'stay' };
+// groups made in the Studio: going by their name
+const NAME_MOVE = [[/dino|animal|critter|pet|farm|zoo|wild|bird|bug|sea|ocean|fish/i, 'hop'], [/dessert|sweet|food|cake|candy|snack|fruit|bak/i, 'wobble'], [/car|vehicle|truck|race/i, 'slide'], [/space|planet|star/i, 'drift']];
+export function moveOf(m, seriesName = '') {
+  return MODEL_MOVE[m.id] || GROUP_MOVE[m.series] || NAME_MOVE.find(([re]) => re.test(seriesName))?.[1] || 'bob';
+}
+
+// ---------- cube geometry: one mesh from many cubes ----------
+const FACES = [
+  [[1, 0, 0], [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]],
+  [[-1, 0, 0], [[-1, -1, 1], [-1, 1, 1], [-1, 1, -1], [-1, -1, -1]]],
+  [[0, 1, 0], [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]]],
+  [[0, -1, 0], [[-1, -1, 1], [-1, -1, -1], [1, -1, -1], [1, -1, 1]]],
+  [[0, 0, 1], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]],
+  [[0, 0, -1], [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]]],
+];
+// blocks: [[x, y, z, THREE.Color], ...] on a grid of `size`; faces between two blocks are left out
+function blocksGeometry(blocks, size = 1) {
+  const solid = new Set(blocks.map(([x, y, z]) => `${x},${y},${z}`));
+  const pos = [], nor = [], col = [], idx = [];
+  for (const [x, y, z, c] of blocks) {
+    for (const [n, corners] of FACES) {
+      if (solid.has(`${x + n[0]},${y + n[1]},${z + n[2]}`)) continue;
+      const base = pos.length / 3;
+      for (const k of corners) {
+        pos.push((x + k[0] * 0.5) * size, (y + k[1] * 0.5) * size, (z + k[2] * 0.5) * size);
+        nor.push(...n);
+        col.push(c.r, c.g, c.b);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+// A seeded random, so the island looks the same every time.
+function rng(seed) {
+  return () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822507) + 0x9e3779b9 >>> 0) / 4294967296);
+}
+
+// The island: grass top with a faint checker of cubes, layered soil sides stepping in, a few cubes hanging
+// below, and a few soft clouds around it. Built once.
+function islandGeometry() {
+  const n = ISLAND.R / ISLAND.BLOCK; // blocks from the middle to the edge
+  const r = rng(7);
+  const grassA = new THREE.Color(0x9fd36a), grassB = new THREE.Color(0x97cc63);
+  const soils = [0xc8955f, 0xb5814f, 0x9c6c42, 0x86593a].map((c) => new THREE.Color(c));
+  const blocks = [];
+  // inside the rounded square of half-width w (in blocks)
+  const inside = (i, j, w) => {
+    const ai = Math.abs(i), aj = Math.abs(j), c = w - 1.6;
+    return ai <= w && aj <= w && (ai <= c || aj <= c || (ai - c) ** 2 + (aj - c) ** 2 <= 1.6 ** 2 + 0.3);
+  };
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    if (!inside(i, j, n - 0.5)) continue;
+    blocks.push([i, -0.5, j, (i + j) & 1 ? grassA : grassB]); // top layer: its top face is at y = 0
+    for (let d = 1; d <= 4; d++) {
+      // each layer down steps in a little, unevenly
+      const w = n - 0.5 - (d - 1) * 1.1 - r() * 0.9;
+      if (inside(i, j, w)) blocks.push([i, -0.5 - d, j, soils[Math.min(d - 1, 3)]]);
+    }
+  }
+  // a few cubes hanging under the island
+  for (let k = 0; k < 7; k++) {
+    const i = Math.round((r() - 0.5) * n), j = Math.round((r() - 0.5) * n);
+    const len = 1 + Math.floor(r() * 2);
+    for (let d = 0; d < len; d++) blocks.push([i, -5.5 - d, j, soils[3]]);
+  }
+  const g = blocksGeometry(blocks, ISLAND.BLOCK);
+  // soft clouds (flat clusters of white cubes) floating around and below the island
+  const white = new THREE.Color(0xffffff), shade = new THREE.Color(0xeef6fb);
+  const cloud = [];
+  const puffs = [[-24, -9, 10], [22, -14, -6], [-14, -18, -22], [26, -4, 20], [-30, 2, -14]];
+  for (const [cx, cy, cz] of puffs) {
+    const len = 3 + Math.floor(r() * 3);
+    for (let a = 0; a < len; a++) for (let b = 0; b < 2; b++) {
+      cloud.push([cx + a, cy, cz + b, white]);
+      if (a > 0 && a < len - 1 && r() > 0.35) cloud.push([cx + a, cy + 1, cz + b, shade]);
+    }
+  }
+  return { island: g, clouds: blocksGeometry(cloud, 1.4) };
+}
+
+// A model's mesh geometry: its cubes merged, standing on y = 0, centred. Shared by copies of a model.
+const geoCache = new Map();
+function modelGeometry(m) {
+  const key = cubesHash(m.cubes);
+  if (geoCache.has(key)) return geoCache.get(key);
+  const pts = [...m.cubes].map(([k, c]) => [...unkey(k), c]);
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (const p of pts) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p[i]); mx[i] = Math.max(mx[i], p[i]); }
+  const colors = {};
+  const blocks = pts.map(([x, y, z, c]) => [x, y, z, (colors[c] = colors[c] || brighter(COLORS[c]?.hex ?? 0xcccccc))]);
+  const g = blocksGeometry(blocks, 1);
+  g.translate(-(mn[0] + mx[0]) / 2, -(mn[1] - 0.5), -(mn[2] + mx[2]) / 2);
+  g.computeBoundingSphere();
+  const out = { g, w: mx[0] - mn[0] + 1, d: mx[2] - mn[2] + 1, hgt: mx[1] - mn[1] + 1 };
+  geoCache.set(key, out);
+  return out;
+}
+
+// ---------- the island view (one for the whole game) ----------
+let renderer, scene, camera, islandMesh, mat, blobTex, blobGeo, blobMat;
+const actors = new Map(); // figure -> actor
+const cam = { yaw: Math.PI / 4, pitch: 0.62, tx: 0, tz: 0, zoom: 1 };
+let running = false, raf = 0, lastFrame = 0, lastT = 0, lastInput = performance.now(), needDraw = true;
+let hooks = {}; // { onTap(fig), onCarry(fig|null), onMoved(fig, x, z, a) }
+let carry = null; // { fig, by: 'hold' | 'button' }
+const stats = { frames: 0, ms: 0, worst: 0 };
+
+function setup() {
+  if (renderer) return;
+  const phone = matchMedia('(pointer: coarse)').matches;
+  const dpr = Math.min(devicePixelRatio || 1, phone ? 1.5 : 2);
+  renderer = new THREE.WebGLRenderer({ antialias: dpr < 2, alpha: true, powerPreference: 'low-power' });
+  renderer.setPixelRatio(dpr);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.setClearColor(0x000000, 0);
+  renderer.domElement.className = 'island-canvas';
+  scene = new THREE.Scene();
+  scene.add(new THREE.AmbientLight(0xffffff, BLOCKY_LOOK.ambient * Math.PI));
+  const sun = new THREE.DirectionalLight(0xffffff, BLOCKY_LOOK.sun * Math.PI);
+  sun.position.set(...BLOCKY_LOOK.sunFrom);
+  scene.add(sun);
+  mat = new THREE.MeshLambertMaterial({ vertexColors: true, toneMapped: false });
+  const { island, clouds } = islandGeometry();
+  islandMesh = new THREE.Mesh(island, mat);
+  scene.add(islandMesh, new THREE.Mesh(clouds, new THREE.MeshLambertMaterial({ vertexColors: true, toneMapped: false, emissive: 0xffffff, emissiveIntensity: 0.25 })));
+  scene.matrixAutoUpdate = true;
+  islandMesh.matrixAutoUpdate = false;
+  // the soft round shadow under each model
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(30,60,20,0.55)');
+  grad.addColorStop(0.6, 'rgba(30,60,20,0.25)');
+  grad.addColorStop(1, 'rgba(30,60,20,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  blobTex = new THREE.CanvasTexture(c);
+  blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
+  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
+  bindInput(renderer.domElement);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { saveAll(); stopLoop(); } else wake();
+  });
+  addEventListener('pointerdown', () => wake(), true);
+  addEventListener('pagehide', saveAll);
+}
+
+// ---------- figures on the island ----------
+const rand = (a, b) => a + Math.random() * (b - a);
+const LIMIT = () => ISLAND.R - 1.2; // how far from the middle a model's middle may go (before its own size)
+
+// keep a point on the grass (the rounded square), allowing for the model's own radius r
+function clampIn(p, r) {
+  const L = LIMIT() - r;
+  p.x = Math.max(-L, Math.min(L, p.x));
+  p.z = Math.max(-L, Math.min(L, p.z));
+  const c = L - 2.4; // the rounded corners
+  const ex = Math.abs(p.x) - c, ez = Math.abs(p.z) - c;
+  if (ex > 0 && ez > 0) {
+    const d = Math.hypot(ex, ez);
+    if (d > 2.4) { p.x = Math.sign(p.x) * (c + (ex * 2.4) / d); p.z = Math.sign(p.z) * (c + (ez * 2.4) / d); }
+  }
+  return p;
+}
+function freeSpot(r) {
+  let best = null, bestGap = -Infinity;
+  for (let t = 0; t < 40; t++) {
+    const p = clampIn({ x: rand(-ISLAND.R, ISLAND.R), z: rand(-ISLAND.R, ISLAND.R) }, r);
+    let gap = Infinity;
+    for (const a of actors.values()) gap = Math.min(gap, Math.hypot(a.x - p.x, a.z - p.z) - a.r - r);
+    if (gap > 1) return p;
+    if (gap > bestGap) { bestGap = gap; best = p; }
+  }
+  return best;
+}
+
+// list: [{ fig, m, seriesName, spot: { x, z, a } or {} }]
+export function setFigures(list) {
+  setup();
+  const want = new Set(list.map((f) => f.fig));
+  for (const [fig, a] of actors) if (!want.has(fig)) { scene.remove(a.mesh, a.blob); actors.delete(fig); }
+  for (const f of list) {
+    if (actors.has(f.fig)) continue;
+    const geo = modelGeometry(f.m);
+    const size = modelSize(f.m.cubes);
+    const across = Math.min(ISLAND.MODEL_MAX, Math.max(ISLAND.MODEL_MIN, ISLAND.MODEL_K * Math.sqrt(size)));
+    const s = across / size;
+    const mesh = new THREE.Mesh(geo.g, mat);
+    mesh.scale.setScalar(s);
+    mesh.userData.fig = f.fig;
+    const blob = new THREE.Mesh(blobGeo, blobMat);
+    const foot = Math.max(geo.w, geo.d) * s;
+    blob.scale.set(foot * 1.15, 1, foot * 1.15);
+    blob.position.y = 0.03;
+    const r = (Math.hypot(geo.w, geo.d) * s) / 2 * 0.8;
+    const has = f.spot && Number.isFinite(f.spot.x);
+    const p = has ? clampIn({ x: f.spot.x, z: f.spot.z }, r) : freeSpot(r);
+    const a = { fig: f.fig, mesh, blob, s, r, foot, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
+      move: moveOf(f.m, f.seriesName), phase: 'pause', t: rand(0, 2), squash: 0, tilt: 0, spin: 0, v: 0, bobT: rand(0, 6) };
+    if (!has) hooks.onMoved && hooks.onMoved(a.fig, a.x, a.z, a.a);
+    actors.set(f.fig, a);
+    scene.add(mesh, blob);
+    place(a);
+  }
+  needDraw = true;
+}
+
+function place(a) {
+  const sq = 1 - a.squash;
+  a.mesh.position.set(a.x, a.y, a.z);
+  a.mesh.rotation.set(a.tilt, a.a + a.spin, 0, 'YXZ');
+  a.mesh.scale.set(a.s * (1 + a.squash * 0.5), a.s * sq, a.s * (1 + a.squash * 0.5));
+  a.blob.position.x = a.x;
+  a.blob.position.z = a.z;
+  const lift = Math.max(0, 1 - a.y / 4);
+  a.blob.scale.set(a.foot * 1.15 * lift, 1, a.foot * 1.15 * lift);
+}
+
+// pick a new spot to head for, inside the island
+function newTarget(a, M) {
+  const d = rand(M.range[0], M.range[1]), ang = rand(0, Math.PI * 2);
+  const p = clampIn({ x: a.x + Math.cos(ang) * d, z: a.z + Math.sin(ang) * d }, a.r);
+  a.gx = p.x;
+  a.gz = p.z;
+}
+const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * Math.min(1, k);
+
+// One step of a model's movement (dt in seconds). Returns true while it is visibly moving.
+function step(a, dt, sleepy) {
+  const M = MOVES[a.move];
+  if (a.move === 'stay') return false;
+  // drift (planets) and bob: always a little motion, settling down when the island is going to sleep
+  if (a.move === 'drift' || a.move === 'bob') {
+    const calm = sleepy ? Math.max(0, (a.calm ?? 1) - dt) : Math.min(1, (a.calm ?? 1) + dt);
+    a.calm = calm;
+    a.bobT += dt;
+    a.y = (Math.sin(a.bobT * 1.6) * 0.5 + 0.5) * M.bob * calm;
+    if (a.move === 'drift') a.spin += M.spin * dt * calm;
+    if (a.gx === undefined || Math.hypot(a.gx - a.x, a.gz - a.z) < 0.3) {
+      if (a.move === 'bob' && a.phase !== 'pause') { a.phase = 'pause'; a.t = rand(M.pause[0], M.pause[1]); }
+      if (a.phase === 'pause' && (a.t -= dt) > 0 && a.gx !== undefined) return calm > 0;
+      a.phase = 'go';
+      newTarget(a, M);
+    }
+    if (!sleepy || calm > 0) {
+      const d = Math.hypot(a.gx - a.x, a.gz - a.z);
+      const k = Math.min(1, (M.speed * dt * calm) / Math.max(d, 1e-6));
+      a.x += (a.gx - a.x) * k;
+      a.z += (a.gz - a.z) * k;
+    }
+    return calm > 0;
+  }
+  if (a.phase === 'pause') {
+    if (a.squash > 0) { a.squash = Math.max(0, a.squash - dt * 2.5); a.tilt *= 0.8; return true; }
+    if (sleepy) return false;
+    if ((a.t -= dt) > 0) return false;
+    a.phase = 'go';
+    newTarget(a, M);
+    a.hopK = 1; // start a new hop straight away
+    a.v = 0;
+  }
+  if (a.move === 'slide') {
+    const dx = a.gx - a.x, dz = a.gz - a.z, d = Math.hypot(dx, dz);
+    const want = Math.atan2(dx, dz);
+    a.a = turnTo(a.a, want, M.turn * dt);
+    const ahead = Math.cos(Math.atan2(Math.sin(want - a.a), Math.cos(want - a.a)));
+    const top = sleepy ? 0 : Math.min(M.speed, d * 1.2) * Math.max(0.2, ahead); // slows down to turn, to stop, and to settle
+    a.v += Math.sign(top - a.v) * Math.min(Math.abs(top - a.v), M.accel * dt);
+    a.x += Math.sin(a.a) * a.v * dt;
+    a.z += Math.cos(a.a) * a.v * dt;
+    if (d < 0.35 || (sleepy && a.v < 0.3)) { a.phase = 'pause'; a.t = rand(M.pause[0], M.pause[1]); a.v = 0; }
+    return true;
+  }
+  // hop / wobble: hops of hopLen toward the target
+  a.hopK = (a.hopK ?? 1) + dt / M.hopTime;
+  if (a.hopK >= 1) {
+    // landed: squash a little (wobble), then the next hop or a pause
+    if (a.hx !== undefined) { a.x = a.hx; a.z = a.hz; a.y = 0; if (M.squash) { a.squash = M.squash; a.tilt = rand(-0.12, 0.12); } }
+    const dx = a.gx - a.x, dz = a.gz - a.z, d = Math.hypot(dx, dz);
+    if (d < 0.2 || sleepy) { a.phase = 'pause'; a.t = rand(M.pause[0], M.pause[1]); a.hx = undefined; return true; }
+    const len = Math.min(M.hopLen, d);
+    a.fx = a.x; a.fz = a.z;
+    a.hx = a.x + (dx / d) * len; a.hz = a.z + (dz / d) * len;
+    a.face = Math.atan2(dx, dz);
+    a.hopK = 0;
+  }
+  const k = a.hopK;
+  a.x = a.fx + (a.hx - a.fx) * k;
+  a.z = a.fz + (a.hz - a.fz) * k;
+  a.y = M.height * 4 * k * (1 - k);
+  a.a = turnTo(a.a, a.face, dt * 10);
+  if (a.squash > 0) { a.squash = Math.max(0, a.squash - dt * 3); a.tilt *= 0.85; }
+  return true;
+}
+
+// keep models from standing in each other (a gentle push apart) and on the grass
+function separate() {
+  const list = [...actors.values()];
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const a = list[i], b = list[j];
+    const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1e-3, min = a.r + b.r;
+    if (d >= min) continue;
+    const push = (min - d) / 2, ux = dx / d, uz = dz / d;
+    const aFixed = carry && carry.fig === a.fig, bFixed = carry && carry.fig === b.fig;
+    if (!aFixed) { a.x -= ux * push * (bFixed ? 2 : 1); a.z -= uz * push * (bFixed ? 2 : 1); }
+    if (!bFixed) { b.x += ux * push * (aFixed ? 2 : 1); b.z += uz * push * (aFixed ? 2 : 1); }
+    // a hop in progress lands where it was pushed to
+    if (a.hx !== undefined && !aFixed) { a.hx -= ux * push; a.hz -= uz * push; }
+    if (b.hx !== undefined && !bFixed) { b.hx += ux * push; b.hz += uz * push; }
+    needDraw = true;
+  }
+  for (const a of list) { clampIn(a, a.r); if (a.hx !== undefined) { const p = clampIn({ x: a.hx, z: a.hz }, a.r); a.hx = p.x; a.hz = p.z; } }
+}
+
+// ---------- camera ----------
+function fitCamera() {
+  const el = renderer.domElement;
+  const w = el.clientWidth || innerWidth, hgt = el.clientHeight || innerHeight;
+  renderer.setSize(w, hgt, false);
+  const aspect = w / hgt;
+  // the whole island fits across (its diagonal is about 1.42 R each side) and, in the space the lobby leaves
+  // free between its top bar and tray and its bottom buttons, from top to bottom (grass seen at a slant + soil)
+  const free = hooks.freeArea ? hooks.freeArea() : { top: 0, bottom: 0 };
+  const freeH = Math.max(120, hgt - free.top - free.bottom);
+  const tall = ISLAND.R * 2.84 * Math.sin(cam.pitch) + 10 * Math.cos(cam.pitch);
+  const halfH = Math.max((ISLAND.R * 1.5) / aspect, ((tall / 2) * 1.08 * hgt) / freeH);
+  const halfW = halfH * aspect;
+  // centre it (a little below its grass, for the soil) in that free space
+  const upp = (2 * halfH) / hgt;
+  const k = ((free.top - free.bottom) / 2) * upp - 2.5 * Math.cos(cam.pitch);
+  Object.assign(camera, { left: -halfW, right: halfW, top: halfH + k, bottom: -halfH + k });
+  aimCamera();
+}
+function aimCamera() {
+  const D = 120;
+  const t = new THREE.Vector3(cam.tx, 0, cam.tz);
+  camera.position.set(t.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * D, Math.sin(cam.pitch) * D, t.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * D);
+  camera.zoom = cam.zoom;
+  camera.lookAt(t);
+  camera.updateProjectionMatrix();
+  needDraw = true;
+}
+const clampCam = () => {
+  cam.zoom = Math.max(ISLAND.ZOOM_MIN, Math.min(ISLAND.ZOOM_MAX, cam.zoom));
+  cam.pitch = Math.max(0.42, Math.min(1.05, cam.pitch));
+  const L = ISLAND.R * 0.8;
+  cam.tx = Math.max(-L, Math.min(L, cam.tx));
+  cam.tz = Math.max(-L, Math.min(L, cam.tz));
+};
+
+// ---------- touches ----------
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function toNdc(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+}
+function hitFigure(e) {
+  toNdc(e);
+  const hits = ray.intersectObjects([...actors.values()].map((a) => a.mesh), false);
+  return hits.length ? hits[0].object.userData.fig : null;
+}
+function groundAt(e) {
+  toNdc(e);
+  const p = new THREE.Vector3();
+  return ray.ray.intersectPlane(ground, p) ? p : null;
+}
+// world distance per screen pixel (for panning)
+const unitsPerPx = () => (camera.right - camera.left) / camera.zoom / renderer.domElement.clientWidth;
+
+function bindInput(el) {
+  const pts = new Map();
+  let gesture = null; // { kind: 'one' | 'two', ... }
+  let holdT = 0;
+  const pinchInfo = () => {
+    const [a, b] = [...pts.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  el.addEventListener('pointerdown', (e) => {
+    wake();
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    clearTimeout(holdT);
+    if (pts.size === 2) { gesture = { kind: 'two', ...pinchInfo(), zoom: cam.zoom }; return; }
+    if (pts.size > 2) return;
+    gesture = { kind: 'one', x: e.clientX, y: e.clientY, t: performance.now(), moved: false, fig: carry ? null : hitFigure(e) };
+    if (carry) { moveCarried(e); return; }
+    // press and hold on a model to pick it up
+    if (gesture.fig) holdT = setTimeout(() => { if (gesture && !gesture.moved && gesture.kind === 'one') { pickUp(gesture.fig, 'hold'); gesture.holding = true; } }, 450);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (carry && (!pts.size || pts.has(e.pointerId)) && (!gesture || gesture.kind === 'one')) {
+      if (e.pointerType === 'mouse' || pts.size) moveCarried(e);
+      if (gesture) gesture.moved = gesture.moved || Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8;
+      return;
+    }
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!gesture) return;
+    lastInput = performance.now();
+    if (gesture.kind === 'two' && pts.size === 2) {
+      // pinch to zoom, move both fingers to pan
+      const now = pinchInfo();
+      cam.zoom = gesture.zoom * (now.d / Math.max(20, gesture.d));
+      const u = unitsPerPx();
+      pan((now.x - gesture.x) * u, (now.y - gesture.y) * u);
+      gesture.x = now.x;
+      gesture.y = now.y;
+      clampCam();
+      aimCamera();
+      return;
+    }
+    if (gesture.kind !== 'one') return;
+    if (!gesture.moved && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8) { gesture.moved = true; clearTimeout(holdT); }
+    if (!gesture.moved) return;
+    // one finger: turn the island (and tilt a little); with the right mouse button or shift: pan
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    if (e.shiftKey || e.buttons === 2) pan(dx * unitsPerPx(), dy * unitsPerPx());
+    else { cam.yaw -= dx * 0.008; cam.pitch += dy * 0.004; }
+    clampCam();
+    aimCamera();
+  });
+  const up = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    clearTimeout(holdT);
+    const g = gesture;
+    if (pts.size === 0) gesture = null;
+    else if (pts.size === 1 && g && g.kind === 'two') { const [p] = [...pts.values()]; gesture = { kind: 'one', x: p.x, y: p.y, moved: true }; }
+    if (!g || g.kind !== 'one') return;
+    if (carry) {
+      // a held model drops where you let go; one picked up with the button drops where you tap or let go
+      if (carry.by === 'hold' || g.moved || e.type === 'pointerup') { moveCarried(e); drop(); }
+      return;
+    }
+    if (e.type === 'pointerup' && !g.moved && g.fig && performance.now() - g.t < 450) hooks.onTap && hooks.onTap(g.fig);
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    wake();
+    // zoom toward the pointer
+    const before = groundAt(e);
+    cam.zoom *= Math.exp(-e.deltaY * 0.0015);
+    clampCam();
+    aimCamera();
+    const after = groundAt(e);
+    if (before && after) { cam.tx += before.x - after.x; cam.tz += before.z - after.z; clampCam(); aimCamera(); }
+  }, { passive: false });
+}
+// move the camera's aim by a screen drag (in world units across and up the screen)
+function pan(sx, sy) {
+  const rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw); // screen right on the ground
+  const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw); // screen up on the ground (away from the camera)
+  const k = 1 / Math.sin(cam.pitch); // a screen pixel up covers more ground when looking down at a slant
+  cam.tx -= rx * sx - fx * sy * k;
+  cam.tz -= rz * sx - fz * sy * k;
+}
+
+// ---------- pick up and drop ----------
+export function pickUp(fig, by = 'button') {
+  const a = actors.get(fig);
+  if (!a) return;
+  carry = { fig, by };
+  a.phase = 'pause';
+  a.t = 1;
+  a.hx = undefined;
+  a.y = 1.6;
+  a.squash = 0;
+  a.tilt = 0;
+  place(a);
+  needDraw = true;
+  if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
+  hooks.onCarry && hooks.onCarry(fig);
+}
+function moveCarried(e) {
+  const a = carry && actors.get(carry.fig);
+  const p = a && groundAt(e);
+  if (!p) return;
+  clampIn(p, a.r);
+  a.x = p.x;
+  a.z = p.z;
+  place(a);
+  needDraw = true;
+}
+export function drop() {
+  const a = carry && actors.get(carry.fig);
+  carry = null;
+  if (!a) return;
+  a.y = 0;
+  a.squash = 0.18;
+  a.phase = 'pause';
+  a.t = rand(1, 2);
+  separate();
+  place(a);
+  hooks.onMoved && hooks.onMoved(a.fig, a.x, a.z, a.a);
+  saveAll();
+  hooks.onCarry && hooks.onCarry(null);
+  needDraw = true;
+}
+export const carrying = () => (carry ? carry.fig : null);
+
+function saveAll() {
+  if (!hooks.onMoved) return;
+  for (const a of actors.values()) hooks.onMoved(a.fig, a.x, a.z, a.a);
+  hooks.onSave && hooks.onSave();
+}
+
+// ---------- the loop ----------
+function frame(now) {
+  raf = 0;
+  if (!running) return;
+  const el = renderer.domElement;
+  if (!el.isConnected) { saveAll(); running = false; return; } // the lobby was closed: stop for good
+  raf = requestAnimationFrame(frame);
+  if (now - lastFrame < 1000 / ISLAND.FPS - 2) return;
+  const dt = Math.min(0.1, (now - (lastT || now)) / 1000);
+  lastFrame = lastT = now;
+  // another screen or sheet covering the island (not our own info card): nothing to draw
+  if (document.querySelector('.overlay:not(.island-sheet)')) return;
+  const t0 = performance.now();
+  const sleepy = now - lastInput > ISLAND.SLEEP_AFTER && !carry;
+  let moving = false;
+  for (const a of actors.values()) {
+    if (carry && carry.fig === a.fig) continue;
+    if (step(a, dt, sleepy)) moving = true;
+  }
+  if (moving) separate();
+  for (const a of actors.values()) place(a);
+  if (el.clientWidth !== el.width / renderer.getPixelRatio()) fitCamera();
+  if (moving || needDraw) {
+    renderer.render(scene, camera);
+    needDraw = false;
+    const ms = performance.now() - t0;
+    stats.frames++;
+    stats.ms += ms;
+    stats.worst = Math.max(stats.worst, ms);
+  } else if (sleepy) {
+    // everything has settled and nobody is touching: stop until the next touch (wake)
+    running = false;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    saveAll();
+  }
+}
+function stopLoop() {
+  running = false;
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+function wake() {
+  lastInput = performance.now();
+  if (!renderer || running || document.hidden || !renderer.domElement.isConnected) return;
+  running = true;
+  lastT = 0;
+  needDraw = true;
+  raf = requestAnimationFrame(frame);
+}
+
+// Put the island into a screen element and start it. h = { onTap, onCarry, onMoved, onSave }
+export function mount(host, h) {
+  setup();
+  hooks = h || {};
+  carry = null;
+  host.append(renderer.domElement);
+  requestAnimationFrame(() => { fitCamera(); wake(); });
+  return renderer.domElement;
+}
+
+// For tests: frame cost (CPU ms for movement + drawing) and how much is drawn.
+export function frameStats(reset = false) {
+  const out = { frames: stats.frames, avgMs: stats.frames ? +(stats.ms / stats.frames).toFixed(2) : 0, worstMs: +stats.worst.toFixed(2),
+    drawCalls: renderer ? renderer.info.render.calls : 0, triangles: renderer ? renderer.info.render.triangles : 0, models: actors.size, running, pixelRatio: renderer ? renderer.getPixelRatio() : 0 };
+  if (reset) Object.assign(stats, { frames: 0, ms: 0, worst: 0 });
+  return out;
+}
+// where a figure is on screen (for tests)
+function screenOf(fig) {
+  const a = actors.get(fig);
+  if (!a) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  const v = new THREE.Vector3(a.x, a.y + 0.8, a.z).project(camera);
+  return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+}
+export const debug = { cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND };
+if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures };
+// Dev test: n frames of movement + drawing back to back, waiting for the GPU each time (gl.finish), so the time
+// includes the graphics work. Returns ms per frame.
+if (import.meta.env.DEV) window.__island.bench = (n = 120) => {
+  const gl = renderer.getContext();
+  const times = [];
+  for (let i = 0; i < n; i++) {
+    const t0 = performance.now();
+    for (const a of actors.values()) step(a, 1 / ISLAND.FPS, false);
+    separate();
+    for (const a of actors.values()) place(a);
+    renderer.render(scene, camera);
+    gl.finish();
+    times.push(performance.now() - t0);
+  }
+  times.sort((a, b) => a - b);
+  return { frames: n, avgMs: +(times.reduce((s, x) => s + x, 0) / n).toFixed(2), medianMs: +times[n >> 1].toFixed(2), p95Ms: +times[Math.floor(n * 0.95)].toFixed(2),
+    drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, models: actors.size, canvas: `${renderer.domElement.width}x${renderer.domElement.height}`, pixelRatio: renderer.getPixelRatio() };
+};

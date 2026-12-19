@@ -112,7 +112,7 @@ export function addLookLights(scene, { hud = false } = {}) {
 }
 
 // Blocky look: richer, slightly lighter version of a palette color (greys, black and white unchanged).
-function brighter(hex) {
+export function brighter(hex) {
   const c = new THREE.Color(hex);
   const hsl = {};
   c.getHSL(hsl);
