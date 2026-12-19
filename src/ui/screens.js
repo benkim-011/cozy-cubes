@@ -14,6 +14,7 @@ import * as fx from '../game/fx.js';
 import * as coach from './coach.js';
 import { PuzzleBoard } from '../game/board.js';
 import { PLAY } from '../game/look.js';
+import { spinButton, shopSheet } from './wheel.js';
 
 // ---------- Home ----------
 export function homeScreen(ctx) {
@@ -117,7 +118,8 @@ function lobbyScreen(ctx) {
         h('span.lv-star', { html: icons.star }),
         h('div.lv-bar', h('i', { style: { width: `${(100 * builtN) / Math.max(1, live.length)}%` } })),
         h('b', `${builtN}/${live.length}`))),
-    h('div.top-right', coinPill(), iconBtn(icons.gear, 'Options', () => options())));
+    // tap the coins for the (placeholder) coin shop
+    h('div.top-right', h('button.pill-btn', { 'aria-label': 'Coin shop', onClick: () => shopSheet() }, coinPill()), iconBtn(icons.gear, 'Options', () => options())));
 
   // capsules waiting to be opened, sitting in cups on a tray
   const caps = eco.unopened().map((c) => ({ c, m: live.find((m) => m.id === c.modelId) })).filter((x) => x.m);
@@ -131,7 +133,9 @@ function lobbyScreen(ctx) {
         capsuleEl(eco.capsuleColor(m).c, '', m), h('i.tray-cup'))),
       h(`button.tray-get${daily ? '.free' : ''}`, { onClick: leave(() => ctx.go('capsules', daily ? daily.id : undefined)) },
         h('span.ico', { html: daily ? icons.gift : icons.plus }),
-        h('span', daily ? 'Free!' : caps.length ? 'More' : 'Get one'))));
+        h('span', daily ? 'Free!' : caps.length ? 'More' : 'Get one')),
+      // economy test: the hourly free spin (when meta/economy.js has the wheel on)
+      eco.wheelOn() && !coach.current() && spinButton(() => ctx.go('home'))));
 
   const cabinet = h('div.lobby-cabinet', shelvesBody(ctx, { caps: false, back: () => ctx.go('home') }));
 

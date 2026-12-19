@@ -841,3 +841,39 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .sheet.reveal p { margin: 2px 0 8px; font-size: 14px; }
 .sheet.reveal .rewards { margin: 2px 0 10px; }
 .sheet.reveal .row button { height: 48px; font-size: 17px; }
+
+/* ---------- Economy test: hourly spin wheel, placeholder ad, placeholder coin shop ---------- */
+.pill-btn { background: none; border: 0; padding: 0; cursor: pointer; }
+.spin-get .spin-ico { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff;
+  background: conic-gradient(#ffd166 0 45deg, #ff8fab 0 90deg, #8ecae6 0 135deg, #b5e48c 0 180deg, #ffb36b 0 225deg, #cdb4db 0 270deg, #90e0c8 0 315deg, #ff6f91 0); }
+.spin-get.free .spin-ico { animation: spin-hint 2.4s ease-in-out infinite; }
+@keyframes spin-hint { 0%, 70% { transform: rotate(0); } 85% { transform: rotate(40deg); } 100% { transform: rotate(0); } }
+.spin-get span:last-child { font-variant-numeric: tabular-nums; }
+.wheel-sheet { padding-top: 18px; }
+.wheel { position: relative; width: min(64vw, 260px); aspect-ratio: 1; margin: 34px auto 12px; }
+.wheel-disc { position: absolute; inset: 0; border-radius: 50%; border: 6px solid #fff; box-shadow: 0 8px 24px rgba(40, 50, 90, 0.25), inset 0 0 0 2px rgba(0, 0, 0, 0.06);
+  transition: transform 3.2s cubic-bezier(0.15, 0.75, 0.2, 1); }
+.wheel-label { position: absolute; left: 50%; top: 0; width: 0; height: 50%; transform-origin: 50% 100%; display: flex; justify-content: center; }
+.wheel-label b { margin-top: 12%; font-size: 20px; font-weight: 900; color: #3a2f4a; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7); white-space: nowrap; }
+.wheel-pointer { position: absolute; left: 50%; top: -14px; z-index: 2; transform: translateX(-50%); width: 0; height: 0;
+  border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 26px solid #ff6f91; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25)); }
+.wheel-hub { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.wheel-result { min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 24px; font-weight: 900; color: var(--ink); }
+.wheel-result .ico { width: 26px; height: 26px; }
+.sheet p.wheel-note { margin: 0 0 12px; min-height: 1.2em; }
+.ad-btn { font-size: 16px; gap: 6px; }
+.ad-btn .ico { width: 18px; height: 18px; }
+.overlay.fake-ad { background: rgba(10, 12, 24, 0.92); z-index: 120; }
+.fake-ad-box { position: relative; width: min(86vw, 340px); aspect-ratio: 3 / 4; border-radius: 22px; background: repeating-linear-gradient(45deg, #2b2f45 0 18px, #33384f 18px 36px);
+  color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+.fake-ad-tag { position: absolute; top: 12px; left: 12px; background: #ffd166; color: #222; font-weight: 900; font-size: 12px; padding: 2px 8px; border-radius: 6px; }
+.fake-ad-title { font-size: 26px; font-weight: 900; }
+.fake-ad-box p { opacity: 0.8; font-weight: 600; }
+.fake-ad-count { position: absolute; top: 10px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; display: grid; place-items: center; font-size: 16px; }
+.shop-packs { display: flex; gap: 8px; margin: 14px 0 6px; }
+.shop-pack { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 16px 6px 10px; border-radius: 16px; background: #fff7e0; }
+.shop-pack .ico { width: 28px; height: 28px; }
+.shop-coins { font-size: 22px; font-weight: 900; }
+.shop-label { font-size: 13px; font-weight: 700; color: var(--ink-soft); margin-bottom: 6px; }
+.shop-tag { position: absolute; top: -9px; background: var(--accent-solid); color: #fff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 10px; white-space: nowrap; font-size: 10px; }
+.shop-buy { width: 100%; min-height: 36px; height: auto; padding: 4px 2px; font-size: 12px; line-height: 1.1; white-space: normal; opacity: 0.7; }

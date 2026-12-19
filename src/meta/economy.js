@@ -4,6 +4,37 @@ import { load, save, today } from './save.js';
 import { CAPSULE_PALETTE } from '../ui/capsule3d.js';
 import { BRUSHES } from '../models/brushes.js';
 
+// ---------- Economy test (friends' playtests, 2026-12-19): how coins come in ----------
+// The A/B switch. 'wheel': a free spin every hour pays the coins, and finishing a model pays nothing (a
+// finished set still pays SET_BONUS). 'build': no wheel, every finished model pays completionBonus (the
+// coins-per-build setup from before). 'both': wheel and finishing pay. A link can pick one for a tester with
+// ?earn=wheel / ?earn=build / ?earn=both; it sticks on that phone until another link changes it.
+export const EARN_MODE = 'wheel';
+// The hourly wheel. Aim: about 5 models' worth of coins an hour from the free spin alone. Capsules cost 1-3
+// coins (2.4 on average across the machines on 2026-12-19), so 5 models = about 12 coins. The slices below
+// average 11.8 coins a spin (sum of coins x weight / sum of weights).
+export const SPIN_EVERY_MIN = 60;
+export const WHEEL = [
+  { coins: 5, weight: 22 },
+  { coins: 8, weight: 20 },
+  { coins: 10, weight: 18 },
+  { coins: 12, weight: 14 },
+  { coins: 15, weight: 12 },
+  { coins: 20, weight: 8 },
+  { coins: 30, weight: 4 },
+  { coins: 50, weight: 2 },
+];
+// "Watch an ad to spin again": a placeholder only, a fake AD_SECONDS countdown, no ad SDK. Each free spin
+// allows this many extra spins after an "ad" (so up to about 24 coins an hour with it).
+export const AD_SPINS = 1;
+export const AD_SECONDS = 3;
+// The coin shop: placeholder packs only. Phase 1 sells nothing for real money; the buttons say "Coming soon".
+export const COIN_PACKS = [
+  { coins: 25, label: 'Handful', price: '$0.99' },
+  { coins: 150, label: 'Pouch', price: '$4.99', tag: 'Popular' },
+  { coins: 400, label: 'Chest', price: '$9.99', tag: 'Best value' },
+];
+
 // Starting numbers from the spec; easy to tune here.
 // Ben: "470 coins is too many and doesnt work with the concept of a gacha machine. it should only be a few
 // coins. just start with 1 to 3 coins for now. maybe later we can go up to 10 coins." Coins are few and
@@ -187,7 +218,7 @@ export function finishModel(modelId) {
   if (paid) {
     st.copies[modelId] -= 1;
     if (!st.copies[modelId]) delete st.copies[modelId];
-    out.bonus = completionBonus(m);
+    out.bonus = earnMode() === 'wheel' ? 0 : completionBonus(m);
     st.coins += out.bonus;
   }
   if (first) {
@@ -250,4 +281,41 @@ export function buyBrush() {
   st.brushes[brush.id] = true;
   save();
   return { brush, repeat };
+}
+
+// ---------- the hourly wheel (economy test) ----------
+const EARN_MODES = ['wheel', 'build', 'both'];
+export function earnMode() {
+  const st = s();
+  const asked = typeof location !== 'undefined' && new URLSearchParams(location.search).get('earn');
+  if (EARN_MODES.includes(asked) && st.earn !== asked) {
+    st.earn = asked;
+    save();
+  }
+  return EARN_MODES.includes(st.earn) ? st.earn : EARN_MODE;
+}
+export const wheelOn = () => earnMode() !== 'build';
+// When the next free spin is ready (ms timestamp; 0 = now) and how many ad spins are left from the last one.
+export const spinReadyAt = () => s().spinAt || 0;
+export const spinReady = () => wheelOn() && Date.now() >= spinReadyAt();
+export const adSpinsLeft = () => (wheelOn() ? s().adSpins || 0 : 0);
+// Spin: picks a slice by weight, pays it, starts the hour. ad = the extra spin after a (fake) ad.
+// Returns { index, coins } or null if no spin is allowed now.
+export function spinWheel(ad = false) {
+  const st = s();
+  if (!wheelOn()) return null;
+  if (ad) {
+    if (!(st.adSpins > 0)) return null;
+    st.adSpins -= 1;
+  } else {
+    if (!spinReady()) return null;
+    st.spinAt = Date.now() + SPIN_EVERY_MIN * 60 * 1000;
+    st.adSpins = AD_SPINS;
+  }
+  let r = Math.random() * WHEEL.reduce((n, w) => n + w.weight, 0);
+  let index = 0;
+  while (index < WHEEL.length - 1 && (r -= WHEEL[index].weight) >= 0) index++;
+  st.coins += WHEEL[index].coins;
+  save();
+  return { index, coins: WHEEL[index].coins };
 }
