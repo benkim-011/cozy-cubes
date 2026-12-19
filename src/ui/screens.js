@@ -102,10 +102,14 @@ const navCard = (icon, title, sub, onClick) =>
 // Ben: "i want to be able to navigate/slide through all the unopened capsules. and have it lock in place like a
 // magnet so that no model is cut off", then: "its magnetizing too many at a time. and there is a space between
 // the capsules in between the pages. i want just one string of capsules and to lock one capsule at a time ...
-// i dont need an indication of pages." One row, evenly spaced, that snaps one capsule at a time (CSS scroll
-// snap). The row is made exactly as wide as a whole number of capsules, so wherever it settles, the end
-// included, no capsule is cut off. Swipe, trackpad, mouse wheel (one capsule a flick) or mouse drag.
+// i dont need an indication of pages." One row, evenly spaced, that settles on a whole capsule. Then: "the way the
+// capsule bar snaps is too quick. its a bit confusing. can you make it snap more smoothly?" So no CSS snap (it
+// yanks, on iPhone most of all): the row scrolls freely, a flick glides on with its own momentum, and once it has
+// been still for SETTLE_MS (finger lifted) it eases the last bit to the nearest capsule. The row is exactly as
+// wide as a whole number of capsules, so at rest, the end included, none is cut off.
 const CAP_W = 62, CAP_GAP = 10, CAP_PAD = 4; // CAP_PAD: room for a pulsing button at the edges
+const SETTLE_MS = 140; // how long the row must be still before it eases onto a capsule
+const EASE_MS = 320; // how long that last ease takes (gentle, the same on every phone)
 function capsulePager(items) {
   const view = h('div.tray-caps', items);
   const box = h('div.tray-pager', view);
@@ -116,7 +120,37 @@ function capsulePager(items) {
     const fit = Math.max(1, Math.floor((room - 2 * CAP_PAD + CAP_GAP) / step));
     view.style.width = `${fit * step - CAP_GAP + 2 * CAP_PAD}px`;
   }).observe(box);
-  const go = (dir) => view.scrollBy({ left: dir * step, behavior: 'smooth' });
+  // a soft ease-out glide to a spot (stops the moment a finger or the mouse takes the row)
+  let anim = 0;
+  const stopEase = () => { cancelAnimationFrame(anim); anim = 0; };
+  const easeTo = (to) => {
+    stopEase();
+    const from = view.scrollLeft, t0 = performance.now();
+    const frame = (now) => {
+      const k = Math.min(1, (now - t0) / EASE_MS);
+      view.scrollLeft = from + (to - from) * (1 - (1 - k) ** 3);
+      anim = k < 1 ? requestAnimationFrame(frame) : 0;
+    };
+    anim = requestAnimationFrame(frame);
+  };
+  const nearest = (n) => Math.max(0, Math.min(view.scrollWidth - view.clientWidth, n * step));
+  const go = (dir) => easeTo(nearest(Math.round(view.scrollLeft / step) + dir));
+  // ease onto the nearest whole capsule once the row has come to rest (and no finger is on it)
+  let touching = false, settleT = 0;
+  const settle = () => {
+    clearTimeout(settleT);
+    if (anim) return; // our own glide is moving it
+    settleT = setTimeout(() => {
+      if (touching || drag || anim) return;
+      const to = nearest(Math.round(view.scrollLeft / step));
+      if (Math.abs(to - view.scrollLeft) > 0.5) easeTo(to);
+    }, SETTLE_MS);
+  };
+  view.addEventListener('scroll', settle, { passive: true });
+  view.addEventListener('touchstart', () => { touching = true; clearTimeout(settleT); stopEase(); }, { passive: true });
+  const lift = () => { touching = false; settle(); };
+  view.addEventListener('touchend', lift, { passive: true });
+  view.addEventListener('touchcancel', lift, { passive: true });
   // a mouse wheel (up/down) moves one capsule per flick; sideways trackpad swipes scroll natively
   let wheelAt = 0;
   view.addEventListener('wheel', (e) => {
@@ -130,6 +164,7 @@ function capsulePager(items) {
   let drag = null;
   view.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' || view.scrollWidth <= view.clientWidth) return;
+    stopEase();
     drag = { x: e.clientX, left: view.scrollLeft, moved: false, id: e.pointerId };
   });
   view.addEventListener('pointermove', (e) => {
@@ -143,10 +178,8 @@ function capsulePager(items) {
     const d = drag;
     drag = null;
     if (!d.moved) return;
-    const left = view.scrollLeft;
     view.classList.remove('dragging');
-    view.scrollLeft = left; // dropping the snap pause must not jump; then glide to the nearest capsule
-    view.scrollTo({ left: Math.round(left / step) * step, behavior: 'smooth' });
+    settle(); // eases onto the nearest capsule
     view.dataset.dragged = '1'; // the click that ends a drag doesn't open a capsule
     setTimeout(() => delete view.dataset.dragged, 0);
   };
