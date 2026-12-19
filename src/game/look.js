@@ -48,6 +48,7 @@ export const PLASTIC = {
 };
 export const ENV_STRENGTH = 0.5; // how much of the soft room light/reflection shows (scene.environmentIntensity)
 export const EXPOSURE = 1.0;
+const PALETTE_ENV = 0.12; // blocky look: the palette cubes' faint glossy reflection
 export const BEVEL = 0.05; // tiny rounded edge that catches a highlight line, like a moulded brick
 
 const envs = new WeakMap(); // renderer -> environment texture (each GL context needs its own)
@@ -77,18 +78,19 @@ export function applyLook(renderer, ...scenes) {
     // washed the colors out (whites went pure white with no shading).
     if (BLOCKY && !s.userData.hud) continue;
     s.environment = env;
-    s.environmentIntensity = ENV_STRENGTH;
+    // Blocky palette cubes: lit like the model (addLookLights), with only a faint reflection for the gloss
+    s.environmentIntensity = BLOCKY ? PALETTE_ENV : ENV_STRENGTH;
   }
 }
 
 // Lights to pair with the reflection: the original hemisphere + sun, toned down because the
 // room reflection now adds light too.
 export function addLookLights(scene, { hud = false } = {}) {
-  if (BLOCKY && !hud) {
+  if (BLOCKY) {
     scene.add(new THREE.AmbientLight(0xffffff, BLOCKY_LOOK.ambient * Math.PI));
     const sun = new THREE.DirectionalLight(0xffffff, BLOCKY_LOOK.sun * Math.PI) // three.js matte light is 1/pi of its strength;
     sun.position.set(...BLOCKY_LOOK.sunFrom);
-    if (BLOCKY_LOOK.shadowDark > 0) {
+    if (BLOCKY_LOOK.shadowDark > 0 && !hud) {
       sun.castShadow = true;
       sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.intensity = BLOCKY_LOOK.shadowDark;
@@ -127,6 +129,15 @@ export function plastic(hex, extra = {}, style = STYLE) {
     return m;
   }
   return new THREE.MeshPhysicalMaterial({ color: hex, ...PLASTIC, ...extra });
+}
+
+// The palette cubes (the colors to pick). They keep the glossy look (Ben: "keep the light blue background and
+// cube selection"), but in the blocky look they use the model's own richer color and skip tone mapping, so
+// a color in the palette looks like the same color on the model (Ben: "the colors on the model look a
+// little different than the pallete").
+export function paletteMaterial(hex) {
+  if (!BLOCKY) return plastic(hex, {}, 'gloss');
+  return new THREE.MeshPhysicalMaterial({ color: brighter(hex), ...PLASTIC, toneMapped: false });
 }
 
 // Ben: "i like the slightly rounded edges of the cubes but there is too much space between the cubes."

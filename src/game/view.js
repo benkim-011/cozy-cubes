@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 let HOLE_COLOR = 0x6c3cf5; // hole outline dashes: a friendly violet (read better than coral on pink and cream)
-import { applyLook, addLookLights, plastic, cubeGeometry, dropGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS, JOIN_FACES } from './look.js';
+import { applyLook, addLookLights, plastic, paletteMaterial, cubeGeometry, dropGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS, JOIN_FACES } from './look.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
 import { DIRS, FREE_MAX_CUBES } from './board.js';
@@ -242,7 +242,7 @@ export class BuildView {
     return this.mats[c] || (this.mats[c] = plastic(COLORS[c].hex));
   }
   hudMat(c) {
-    return this.hudMats[c] || (this.hudMats[c] = plastic(COLORS[c].hex, {}, 'gloss'));
+    return this.hudMats[c] || (this.hudMats[c] = paletteMaterial(COLORS[c].hex));
   }
   markMat(c) {
     return this.markMats[c] || (this.markMats[c] = new THREE.MeshBasicMaterial({ color: COLORS[c].hex, side: THREE.DoubleSide, toneMapped: false }));
