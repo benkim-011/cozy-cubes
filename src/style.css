@@ -917,10 +917,7 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; }
 .tray-caps::-webkit-scrollbar { display: none; }
 .tray-caps > * { flex: none; width: 62px; } /* every item one slot wide: capsules, More/Free, Spin */
-/* whole slots only: 62px items, 10px gaps, 4px padding each side (CAP_W, CAP_GAP, CAP_PAD in screens.js) */
-@supports (width: round(down, 100px, 7px)) {
-  .tray-caps { width: max(70px, calc(round(down, 100cqw + 2px, 72px) - 2px)); }
-}
+
 .tray-caps.dragging { cursor: grabbing; }
 
 /* Shelf figures sized by the model's real size (src/ui/shelf-size.js sets --fs), standing on their base */
@@ -1086,3 +1083,25 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .lobby-tray.folded .tray-head > b { max-width: 0; opacity: 0; margin-left: -8px; }
 .lobby-tray.folded .tray-head > .tray-toggle { width: 0; height: 22px; opacity: 0; pointer-events: none; }
 .tray-spin-dot { flex: none; }
+
+/* Ben (2026-12-19): "the number after capsules to open can just be a number 8. the red around it is emphasizing it
+   too much. the red dot notification for the spin is also emphasized too much. lets make notifications a nice shade
+   of yellow square. i personally dont like red dots it makes me nervous and i feel like i have to get rid of it."
+   No red badges anywhere: counts are plain numbers, notifications a soft yellow rounded square with no number. */
+.tray-count, .lobby-tray.folded.fresh .tray-count { min-width: 0; height: auto; padding: 0; border-radius: 0; background: none; color: var(--ink-soft); font-size: 15px; font-weight: 900; display: inline; box-shadow: none; animation: none; }
+.lobby-tray.folded .tray-count { color: var(--ink); }
+.spin-get .spin-dot, .tray-spin-dot { width: 12px; height: 12px; border-radius: 4px; background: #ffd54a; border: 0; box-shadow: inset 0 -2px 0 #f0b92a, 0 1px 2px rgba(120, 80, 0, 0.18); }
+.spin-get .spin-dot { top: -3px; right: -3px; }
+.lobby-tray.folded.spin-ready .tray-spin-dot { animation: none; }
+.island-cab-btn b { background: #eef2f8; color: var(--ink-soft); box-shadow: none; }
+/* "the spin wheel button should be grey when its waiting for the timer to go down, and do the bouncing and glowing
+   animation when it is ready." Waiting: grey and still (still opens the wheel, with the countdown). Ready: full
+   colour, bouncing and glowing until the wheel has been opened. */
+.tray-get.spin-get:not(.free) { border: 0; background: #e9edf2; color: #8a94a3; }
+.tray-get.spin-get:not(.free) .spin-ico { filter: grayscale(1); opacity: 0.55; }
+.tray-get.spin-get.free { animation: none; }
+.tray-get.spin-get.free.unseen { animation: spin-glow 1.6s ease-in-out infinite; }
+.tray-get.spin-get.free:not(.ready) .spin-ico, .tray-get.spin-get.free:not(.unseen) .spin-ico { animation: none; }
+/* the row slides freely now: its full width, with room at the end so Spin comes fully into view */
+.tray-caps, .island-lobby .tray-caps { width: 100%; max-width: none; margin-left: 0; margin-right: 0; padding-left: 2px; padding-right: 10px; scroll-snap-type: none; }
+.tray-caps::after { content: ''; flex: none; width: 1px; }
