@@ -932,3 +932,8 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .update-toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); /* just under the top bar */ transform: translateX(-50%); z-index: 9999;
   border: 0; border-radius: 999px; padding: 9px 16px; font-family: inherit; font-weight: 800; font-size: 14px; line-height: 1; color: #fff;
   background: linear-gradient(180deg, #ff9a6b, #ff5c8a); box-shadow: 0 4px 0 #d8406c, 0 8px 18px rgba(20, 30, 70, 0.25); cursor: pointer; }
+
+/* Ben: "i see the spin button is a bit bigger than the other icons. can you make it slightly smaller?" Drawn the
+   size of a capsule on its stand (54 wide) inside its usual 62px slot, so the row's spacing doesn't change. */
+.tray-caps > .spin-get { width: 54px; height: 56px; margin: 0 4px 2px; border-radius: 14px; font-size: 11px; line-height: 1.05; text-align: center; }
+.tray-caps > .spin-get .spin-ico { width: 21px; height: 21px; }
