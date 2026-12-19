@@ -388,6 +388,8 @@ function lobbyScreen(ctx) {
   // sound lives here now, to keep the top bar roomy at the bigger size
   function options() { return choiceSheet('Options', 'Cozy Cubes test build.', [
     { label: st.muted ? 'Sound: off' : 'Sound: on', onClick: () => { st.muted = !st.muted; fx.setMuted(st.muted); save(); options(); } },
+    // Ben: "have the option to turn it off in settings"
+    { label: st.haptics === false ? 'Haptics: off' : 'Haptics: on', onClick: () => { st.haptics = st.haptics === false; fx.setHaptics(st.haptics); save(); if (st.haptics) fx.snap(); options(); } },
     { label: '+1000 test coins', onClick: () => { eco.addCoins(1000); ctx.go('home'); } },
     { label: 'Reset progress', onClick: () => confirmSheet('Start over?', 'This clears all coins, models and builds on this device.', 'Start over', () => { reset(); eco.ensureStarter(); ctx.go('home'); }) },
     { label: 'Close', main: true },

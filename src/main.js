@@ -29,6 +29,7 @@ const view = new BuildView(document.getElementById('stage'));
 const build = new BuildScreen(view);
 const state = save.load();
 fx.setMuted(state.muted);
+fx.setHaptics(state.haptics !== false);
 fx.preloadSounds(); // original j8: R8(sounds).load() at startup
 eco.ensureStarter();
 // Testing (Ben: "give me 1000 coins to test"): open the game with ?coins=1000 to add coins in this browser.

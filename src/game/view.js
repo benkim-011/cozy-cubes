@@ -1006,6 +1006,7 @@ export class BuildView {
         m.material = this.mat(h.color);
         this.growing.push({ m, t: GROW_MS * 0.8 }); // a quick little pop so the change is noticed
         fx.place();
+        fx.snap();
         this.emit('change');
       }
       this.dropHeld();
@@ -1047,7 +1048,7 @@ export class BuildView {
         m.quaternion.copy(tumble);
         const pitch = fx.pickPitch(); // picked at throw time, played when it lands
         const first = n === 0;
-        this.pressing.push({ m, home, from, tumble, t: -n * SHAPE_GAP_MS, land: () => { fx.place(pitch); if (first) fx.buzz(10); } });
+        this.pressing.push({ m, home, from, tumble, t: -n * SHAPE_GAP_MS, land: () => { fx.place(pitch); fx.snap(); } });
         for (const k of r.hidden) {
           const g = this.addCube(k);
           g.scale.setScalar(0.01);

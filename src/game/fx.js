@@ -155,8 +155,43 @@ export function tap() {
   if (a) tone(a, 1100, { to: 800, dur: 0.035, vol: 0.08 });
 }
 
+// haptics (Ben: "have the option to turn it off in settings"): on unless turned off
+let haptics = true;
+export const setHaptics = (on) => (haptics = on);
+export const hapticsOn = () => haptics;
+export let lastHaptic = 0; // (when the last cube tick fired - for checks in code)
 export function buzz(ms = 8) {
-  if (navigator.vibrate) navigator.vibrate(ms);
+  if (!haptics) return;
+  if (navigator.vibrate) try { navigator.vibrate(ms); } catch {}
+}
+// iPhone Safari has no vibrate; on iOS 18+ flipping a hidden switch-style checkbox plays the system's haptic tick
+// (only from a tap, so it works for a cube put down by a tap, not for ones landing later on their own)
+let iosSwitch = null;
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function iosTick() {
+  if (!iosSwitch) {
+    const label = document.createElement('label');
+    label.setAttribute('aria-hidden', 'true');
+    label.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('switch', '');
+    input.tabIndex = -1;
+    label.appendChild(input);
+    document.body.appendChild(label);
+    iosSwitch = label;
+  }
+  iosSwitch.click();
+}
+// Ben: "i want really short snappy haptic when the cubes connect." A tiny tick as a cube snaps into place (with
+// its click), at most one every 40 ms so fast building doesn't turn into a buzz
+export function snap() {
+  if (!haptics) return;
+  const now = performance.now();
+  if (now - lastHaptic < 40) return;
+  lastHaptic = now;
+  if (navigator.vibrate) { try { navigator.vibrate(10); } catch {} return; }
+  if (IOS) try { iosTick(); } catch {}
 }
 
 // Confetti burst from a point (defaults to the top centre of the screen).
