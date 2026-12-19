@@ -1811,7 +1811,7 @@
    "status": "discarded"
   },
   "panda": {
-   "status": "approved",
+   "status": "discarded",
    "cubes": {
     "-1,1,-1": "white",
     "-1,1,-2": "white",
@@ -11810,8 +11810,14 @@
    "name": "Wildlife"
   }
  ],
- "deleted": {},
- "discardedWith": {},
+ "deleted": {
+  "gmxrljowk": true
+ },
+ "discardedWith": {
+  "gmxrljowk": {
+   "panda": "approved"
+  }
+ },
  "custom": [],
  "sketches": []
 }

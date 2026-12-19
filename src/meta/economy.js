@@ -41,9 +41,10 @@ export const COIN_PACKS = [
 // XP for each model finished from a capsule; going from level L to L+1 takes LEVEL_XP x L.
 export const xpOf = (m) => 10 + Math.round(m.pieces / 10);
 export const LEVEL_XP = 50;
-// Machines ranked by their models' average size, smallest first: the first STARTER_MACHINES are open, and
-// each one after needs UNLOCK_STEP more models completed (different models built) than the one before.
-export const STARTER_MACHINES = 2;
+// Ben: "i want the starting machines to be farm life, cars, and shapes." Those are open from the start (a
+// machine only shows once it has approved models); the rest, ranked by their models' average size, smallest
+// first, each need UNLOCK_STEP more models completed (different models built) than the one before.
+export const STARTER_MACHINES = ['farm', 'cars', 'shapes'];
 export const UNLOCK_STEP = 3;
 
 // Starting numbers from the spec; easy to tune here.
@@ -278,9 +279,9 @@ export const level = () => levelInfo().level;
 export const modelsCompleted = () => liveModels().filter((m) => s().built[m.id]).length;
 // models completed that a machine needs (0 = open from the start)
 export function unlockAt(id) {
-  const ranked = [...machines()].sort((a, b) => a.avg - b.avg);
-  const i = ranked.findIndex((q) => q.id === id);
-  return i < STARTER_MACHINES ? 0 : (i - STARTER_MACHINES + 1) * UNLOCK_STEP;
+  if (STARTER_MACHINES.includes(id)) return 0;
+  const ranked = machines().filter((q) => !STARTER_MACHINES.includes(q.id)).sort((a, b) => a.avg - b.avg);
+  return (ranked.findIndex((q) => q.id === id) + 1) * UNLOCK_STEP;
 }
 // once open, always open (new groups getting approved can shift the ranking)
 export function machineLocked(id) {
