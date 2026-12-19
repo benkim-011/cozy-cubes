@@ -13,7 +13,6 @@ import { thumb } from '../game/thumbs.js';
 import { key } from '../models/voxel.js';
 
 const UNDO_STEPS = 200; // how many steps back Undo can go
-const ONE_CUBE = new Map([[key(0, 0, 0), 'white']]); // the shape button's picture for plain one-cube building
 
 export class BuildScreen {
   constructor(view) {
@@ -192,21 +191,39 @@ export class BuildScreen {
   // makes every add place that whole shape; "1 cube" goes back to normal. Not in the Studio editor.
   shapeTool() {
     this.view.setShape(null);
+    this.refreshShapePic = null;
     // Not in the Studio editor. Elsewhere the button always shows, as one cube until you own a shape
     // (Ben: "this shouldn't say null. it should show one cube representing the brush").
     if (this.hooks.studio) return document.createDocumentFragment();
     const owned = ownedBrushes();
+    // Ben: "I want the cube/brush to match the color that it is currently on": the button and the shape
+    // menu draw each shape in the color that is picked (white before one is picked).
+    const inColor = (b) => {
+      const c = this.selected && COLORS[this.selected] ? this.selected : 'white';
+      const cells = b ? b.cells : [[0, 0, 0]];
+      return thumb(new Map(cells.map((p) => [key(...p), c])), b ? b.model.id : 'one-cube');
+    };
+    let cur = null;
     const pic = h('img', { alt: '' });
     const btn = h('button.tool-btn.tool-shape', { onClick: () => pop.classList.toggle('show'), 'aria-label': 'Shape brush', title: 'Shape brush' }, pic);
+    const opts = [];
+    this.refreshShapePic = () => {
+      pic.src = inColor(cur);
+      for (const [img, b] of opts) img.src = inColor(b);
+    };
     const pick = (b) => {
+      cur = b;
       this.view.setShape(b ? b.cells : null);
-      pic.src = b ? thumb(b.model.cubes, b.model.id) : thumb(ONE_CUBE, 'one-cube');
+      this.refreshShapePic();
       btn.classList.toggle('on', !!b);
       pop.classList.remove('show');
       if (b) this.say(`${b.name}: tap a square to place ${b.cells.length} cubes at once`, 2400);
     };
-    const opt = (b) => h('button.shape-opt', { onClick: () => pick(b) },
-      h('img', { src: b ? thumb(b.model.cubes, b.model.id) : thumb(ONE_CUBE, 'one-cube'), alt: '' }), h('span', b ? b.name : '1 cube'));
+    const opt = (b) => {
+      const img = h('img', { alt: '' });
+      opts.push([img, b]);
+      return h('button.shape-opt', { onClick: () => pick(b) }, img, h('span', b ? b.name : '1 cube'));
+    };
     const pop = h('div.shape-pop', opt(null), owned.map(opt),
       owned.length ? null : h('div.shape-none', 'Get more shapes from the brush machine'));
     pick(null);
@@ -243,6 +260,7 @@ export class BuildScreen {
 
   select(c) {
     this.selected = c;
+    this.refreshShapePic?.();
     if (this.tool === 'erase') this.view.setTool('erase');
     else if (this.paintMode && c) this.view.setPaint(c);
     else this.view.setBrush(c);
