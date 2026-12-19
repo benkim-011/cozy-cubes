@@ -905,3 +905,15 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .pick-model img { width: 100%; aspect-ratio: 1; object-fit: contain; }
 .pick-model span { font-size: 12.5px; font-weight: 800; color: var(--ink); line-height: 1.15; }
 .pick-model:active { transform: scale(0.96); }
+
+/* Capsules to open: pages of whole capsules that snap into place (Ben: "lock in place like a magnet") */
+.tray-pager { flex: 1; min-width: 0; display: flex; flex-direction: column; align-self: stretch; justify-content: flex-end; }
+.tray-caps { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
+  padding-top: 10px; margin-top: -10px; cursor: grab; }
+.tray-caps::-webkit-scrollbar { display: none; }
+.tray-caps.dragging { scroll-snap-type: none; cursor: grabbing; }
+.tray-page { flex: 0 0 100%; box-sizing: border-box; padding: 0 5px; display: flex; gap: 10px; align-items: flex-end; scroll-snap-align: start; scroll-snap-stop: always; }
+.tray-dots { display: flex; justify-content: center; gap: 6px; height: 8px; margin-top: 6px; }
+.tray-dots:empty { display: none; }
+.tray-dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: #c7d3e6; cursor: pointer; transition: width 0.2s, background 0.2s; }
+.tray-dot.on { width: 18px; border-radius: 4px; background: #ff5c8a; }

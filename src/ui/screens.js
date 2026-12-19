@@ -98,6 +98,72 @@ export function homeScreen(ctx) {
 const navCard = (icon, title, sub, onClick) =>
   h('button.card.nav-card', { onClick }, h('span.nav-ico', { html: icon }), h('div.nav-title', title), h('div.nav-sub', sub));
 
+// Ben: "i want to be able to navigate/slide through all the unopened capsules. and have it lock in place like a
+// magnet so that no model is cut off". The capsules are put in pages exactly as wide as the space, each holding
+// as many whole capsules as fit, and the row snaps a page at a time (swipe, trackpad, mouse wheel or drag), so
+// no capsule is ever half shown once it settles. Dots under it show the pages and can be tapped.
+const CAP_W = 62, CAP_GAP = 10;
+function capsulePager(items) {
+  const view = h('div.tray-caps');
+  const dots = h('div.tray-dots');
+  const box = h('div.tray-pager', view, dots);
+  let per = 0, pages = 0;
+  const page = () => (view.clientWidth ? Math.round(view.scrollLeft / view.clientWidth) : 0);
+  const go = (i, smooth = true) => view.scrollTo({ left: Math.max(0, Math.min(pages - 1, i)) * view.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
+  const markDots = () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === page()));
+  function layout() {
+    const w = view.clientWidth;
+    if (!w) return;
+    const fit = Math.max(1, Math.floor((w - 10 + CAP_GAP) / (CAP_W + CAP_GAP))); // 5px each side: a pulsing button never pokes into the next page
+    if (fit === per && view.children.length) return go(page(), false);
+    const at = per ? Math.floor((page() * per) / fit) : 0; // keep the same capsules in view
+    per = fit;
+    pages = Math.ceil(items.length / per);
+    view.replaceChildren(...Array.from({ length: pages }, (_, p) => h('div.tray-page', items.slice(p * per, p * per + per))));
+    dots.replaceChildren(...(pages > 1 ? Array.from({ length: pages }, (_, i) => h('button.tray-dot', { 'aria-label': `Capsules page ${i + 1}`, onClick: () => go(i) })) : []));
+    go(at, false);
+    markDots();
+  }
+  new ResizeObserver(layout).observe(view);
+  view.addEventListener('scroll', markDots, { passive: true });
+  // a mouse wheel (up/down) turns the pages too, one page per flick
+  let wheelAt = 0;
+  view.addEventListener('wheel', (e) => {
+    if (pages < 2 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // sideways trackpad swipes scroll natively
+    e.preventDefault();
+    if (performance.now() - wheelAt < 350) return;
+    wheelAt = performance.now();
+    go(page() + Math.sign(e.deltaY));
+  }, { passive: false });
+  // dragging with a mouse (touch already swipes)
+  let drag = null;
+  view.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || pages < 2) return;
+    drag = { x: e.clientX, left: view.scrollLeft, moved: false, id: e.pointerId };
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 5 && !drag.moved) { drag.moved = true; view.classList.add('dragging'); view.setPointerCapture(drag.id); }
+    if (drag.moved) view.scrollLeft = drag.left - dx;
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (!d.moved) return;
+    view.classList.remove('dragging');
+    const moved = (view.scrollLeft - d.left) / view.clientWidth;
+    go(Math.round(d.left / view.clientWidth) + (Math.abs(moved) > 0.15 ? Math.sign(moved) : 0));
+    view.dataset.dragged = '1'; // the click that ends a drag doesn't open a capsule
+    setTimeout(() => delete view.dataset.dragged, 0);
+  };
+  view.addEventListener('pointerup', endDrag);
+  view.addEventListener('pointercancel', endDrag);
+  view.addEventListener('click', (e) => { if (view.dataset.dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+  return box;
+}
+
 // ---------- Lobby (the playable version's home) ----------
 // Ben: "the main screen is uninspiring. I want the main lobby to show the shelf. unopened capsules should be
 // on top. make the layout look more like the lobby of casual games these days."
@@ -131,13 +197,15 @@ function lobbyScreen(ctx) {
       h('b', caps.length ? 'Capsules to open' : 'Capsules'),
       caps.length > 0 && h('span.tray-count', `${caps.length}`)),
     h('div.tray-row',
-      caps.map(({ c, m }, k) => h('button.tray-cap', { 'aria-label': 'Open capsule', style: { '--k': k }, onClick: () => { coach.next('open'); openCapsuleFlow(ctx, c.id, () => ctx.go('home')); } },
-        capsuleEl(eco.capsuleColor(m).c, '', m), h('i.tray-cup'))),
-      h(`button.tray-get${daily ? '.free' : ''}`, { onClick: leave(() => ctx.go('capsules', daily ? daily.id : undefined)) },
-        h('span.ico', { html: daily ? icons.gift : icons.plus }),
-        h('span', daily ? 'Free!' : caps.length ? 'More' : 'Get one')),
-      // economy test: the hourly free spin (when meta/economy.js has the wheel on)
-      eco.wheelOn() && !coach.current() && spinButton(() => ctx.go('home'))));
+      capsulePager([
+        ...caps.map(({ c, m }, k) => h('button.tray-cap', { 'aria-label': 'Open capsule', style: { '--k': k }, onClick: () => { coach.next('open'); openCapsuleFlow(ctx, c.id, () => ctx.go('home')); } },
+          capsuleEl(eco.capsuleColor(m).c, '', m), h('i.tray-cup'))),
+        h(`button.tray-get${daily ? '.free' : ''}`, { onClick: leave(() => ctx.go('capsules', daily ? daily.id : undefined)) },
+          h('span.ico', { html: daily ? icons.gift : icons.plus }),
+          h('span', daily ? 'Free!' : caps.length ? 'More' : 'Get one')),
+        // economy test: the free spin (when meta/economy.js has the wheel on)
+        eco.wheelOn() && !coach.current() && spinButton(() => ctx.go('home')),
+      ].filter(Boolean))));
 
   const cabinet = h('div.lobby-cabinet', shelvesBody(ctx, { caps: false, back: () => ctx.go('home') }));
 
