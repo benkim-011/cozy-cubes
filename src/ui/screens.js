@@ -1,6 +1,7 @@
 // The menu screens: home, capsules, shelf and the free-build list.
 // Each returns a fresh element; main.js swaps them in and out.
 import { h, iconBtn } from './dom.js';
+import { figureScale } from './shelf-size.js';
 import { icons } from './icons.js';
 import { coinPill, topBar, modelCard, swatches, capsuleArt } from './common.js';
 import { confirmSheet, renameSheet, choiceSheet, overlay } from './overlays.js';
@@ -382,14 +383,15 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
       // part built: exactly the cubes placed so far
       const board = new PuzzleBoard(m.cubes, keys);
       const sofar = new Map([...board.placed].map((k) => [k, m.cubes.get(k)]));
-      return { el: h('img.figure', { src: thumb(sofar, id), alt: name, draggable: 'false' }), name, open, working: board.placed.size / m.pieces };
+      return { el: h('img.figure', { src: thumb(sofar, id), alt: name, draggable: 'false', style: { '--fs': figureScale(m.cubes) } }), name, open, working: board.placed.size / m.pieces };
     }
     if (id.startsWith('p:')) {
       const p = st.projects.find((x) => `p:${x.id}` === id);
-      return p && { el: h('img.figure', { src: thumb(new Map(Object.entries(p.cubes)), id), alt: p.name, draggable: 'false' }), name: p.name, open: () => ctx.openProject(p) };
+      const cubes = p && new Map(Object.entries(p.cubes));
+      return p && { el: h('img.figure', { src: thumb(cubes, id), alt: p.name, draggable: 'false', style: { '--fs': figureScale(cubes) } }), name: p.name, open: () => ctx.openProject(p) };
     }
     const m = liveModels().find((x) => x.id === id.split('#')[0]); // "<id>#2" = a second finished copy
-    return m && { el: h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name, draggable: 'false' }), name: m.name, open: () => ctx.viewModel(m) };
+    return m && { el: h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name, draggable: 'false', style: { '--fs': figureScale(m.cubes) } }), name: m.name, open: () => ctx.viewModel(m) };
   };
 
   const move = (a, b) => {
