@@ -279,7 +279,7 @@ export function setFigures(list) {
     const foot = Math.max(geo.w, geo.d) * s;
     blob.scale.set(foot * 1.15, 1, foot * 1.15);
     blob.position.y = 0.03;
-    const r = (Math.hypot(geo.w, geo.d) * s) / 2 * 0.8;
+    const r = Math.min(3, (Math.max(geo.w, geo.d) * s) / 2); // its footprint: half its larger side (capped)
     const has = f.spot && Number.isFinite(f.spot.x);
     const p = has ? clampIn({ x: f.spot.x, z: f.spot.z }, r) : freeSpot(r);
     const a = { fig: f.fig, n: cubes.size, mesh, blob, s, r, foot, x: p.x, z: p.z, a: has ? f.spot.a || 0 : rand(0, Math.PI * 2), y: 0,
@@ -303,12 +303,50 @@ function place(a) {
   a.blob.scale.set(a.foot * 1.15 * lift, 1, a.foot * 1.15 * lift);
 }
 
-// pick a new spot to head for, inside the island
-function newTarget(a, M) {
-  const d = rand(M.range[0], M.range[1]), ang = rand(0, Math.PI * 2);
-  const p = clampIn({ x: a.x + Math.cos(ang) * d, z: a.z + Math.sin(ang) * d }, a.r);
-  a.gx = p.x;
-  a.gz = p.z;
+// Ben: "if they run into each other they dont move away they just keep moving forward into each other and get
+// stuck." Simple steering: look a step ahead, and turn away when that would bump into another model; and a
+// model that has made no headway for a while picks a clear direction.
+// the model a move to (x, z) would bump into (only when it brings them closer, so moving apart is always fine)
+function bumps(a, x, z) {
+  for (const b of actors.values()) {
+    if (b === a) continue;
+    const min = a.r + b.r, now = Math.hypot(b.x - a.x, b.z - a.z), then = Math.hypot(b.x - x, b.z - z);
+    if (then < min && then < now) return b;
+  }
+  return null;
+}
+// how much room there is around (x, z) for a, from the nearest other model
+function room(a, x, z) {
+  let gap = Infinity;
+  for (const b of actors.values()) if (b !== a) gap = Math.min(gap, Math.hypot(b.x - x, b.z - z) - a.r - b.r);
+  return gap;
+}
+// pick a new spot to head for, inside the island; away from 'from' (a model in the way) when given, and in the
+// clearest of a few directions
+function newTarget(a, M, from) {
+  const d = rand(M.range[0], M.range[1]);
+  const away = from && Math.atan2(a.z - from.z, a.x - from.x);
+  let best = null, score = -Infinity;
+  for (let k = 0; k < 6; k++) {
+    const ang = from ? away + rand(-1.2, 1.2) : rand(0, Math.PI * 2);
+    const p = clampIn({ x: a.x + Math.cos(ang) * d, z: a.z + Math.sin(ang) * d }, a.r);
+    const step = Math.min(d, a.r + 1.5), ux = (p.x - a.x) / (Math.hypot(p.x - a.x, p.z - a.z) || 1), uz = (p.z - a.z) / (Math.hypot(p.x - a.x, p.z - a.z) || 1);
+    const s = Math.min(room(a, a.x + ux * step, a.z + uz * step), 3) + Math.min(room(a, p.x, p.z), 3) * 0.5 + Math.hypot(p.x - a.x, p.z - a.z) * 0.2;
+    if (s > score) { score = s; best = p; }
+    if (!from && s > 4) break;
+  }
+  a.gx = best.x;
+  a.gz = best.z;
+  a.best = Math.hypot(a.gx - a.x, a.gz - a.z);
+  a.stuck = 0;
+}
+// no headway toward its target for 1.5 s: off in a clear direction
+function checkStuck(a, M, dt) {
+  const d = Math.hypot(a.gx - a.x, a.gz - a.z);
+  if (!(d < (a.best ?? Infinity) - 0.25)) a.stuck = (a.stuck || 0) + dt;
+  else { a.best = d; a.stuck = 0; }
+  if (a.stuck > 1.5) { newTarget(a, M); return true; }
+  return false;
 }
 const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * Math.min(1, k);
 
@@ -332,8 +370,10 @@ function step(a, dt, sleepy) {
     if (!sleepy || calm > 0) {
       const d = Math.hypot(a.gx - a.x, a.gz - a.z);
       const k = Math.min(1, (M.speed * dt * calm) / Math.max(d, 1e-6));
-      a.x += (a.gx - a.x) * k;
-      a.z += (a.gz - a.z) * k;
+      const nx = a.x + (a.gx - a.x) * k, nz = a.z + (a.gz - a.z) * k;
+      const b = bumps(a, nx, nz);
+      if (b) newTarget(a, M, b);
+      else { a.x = nx; a.z = nz; if (!sleepy) checkStuck(a, M, dt); }
     }
     return calm > 0;
   }
@@ -347,14 +387,20 @@ function step(a, dt, sleepy) {
     a.v = 0;
   }
   if (a.move === 'slide') {
+    // about to bump into another model, or getting nowhere: turn away / pick a clear way
+    const look = Math.max(a.v, 1) * 0.35;
+    const b = bumps(a, a.x + Math.sin(a.a) * look, a.z + Math.cos(a.a) * look);
+    if (b && !sleepy) { newTarget(a, M, b); a.v *= 0.5; }
+    else if (!sleepy) checkStuck(a, M, dt);
     const dx = a.gx - a.x, dz = a.gz - a.z, d = Math.hypot(dx, dz);
     const want = Math.atan2(dx, dz);
     a.a = turnTo(a.a, want, M.turn * dt);
     const ahead = Math.cos(Math.atan2(Math.sin(want - a.a), Math.cos(want - a.a)));
     const top = sleepy ? 0 : Math.min(M.speed, d * 1.2) * Math.max(0.2, ahead); // slows down to turn, to stop, and to settle
     a.v += Math.sign(top - a.v) * Math.min(Math.abs(top - a.v), M.accel * dt);
-    a.x += Math.sin(a.a) * a.v * dt;
-    a.z += Math.cos(a.a) * a.v * dt;
+    const nx = a.x + Math.sin(a.a) * a.v * dt, nz = a.z + Math.cos(a.a) * a.v * dt;
+    if (bumps(a, nx, nz)) a.v = 0; // never drive into another model; it turns away next frame
+    else { a.x = nx; a.z = nz; }
     if (d < 0.35 || (sleepy && a.v < 0.3)) { a.phase = 'pause'; a.t = rand(M.pause[0], M.pause[1]); a.v = 0; }
     return true;
   }
@@ -363,9 +409,17 @@ function step(a, dt, sleepy) {
   if (a.hopK >= 1) {
     // landed: squash a little (wobble), then the next hop or a pause
     if (a.hx !== undefined) { a.x = a.hx; a.z = a.hz; a.y = 0; if (M.squash) { a.squash = M.squash; a.tilt = rand(-0.12, 0.12); } }
-    const dx = a.gx - a.x, dz = a.gz - a.z, d = Math.hypot(dx, dz);
+    let dx = a.gx - a.x, dz = a.gz - a.z, d = Math.hypot(dx, dz);
     if (d < 0.2 || sleepy) { a.phase = 'pause'; a.t = rand(M.pause[0], M.pause[1]); a.hx = undefined; return true; }
-    const len = Math.min(M.hopLen, d);
+    // the next hop would land on another model, or it is getting nowhere: turn away / pick a clear way
+    let len = Math.min(M.hopLen, d);
+    const b = bumps(a, a.x + (dx / d) * len, a.z + (dz / d) * len);
+    if (b || checkStuck(a, M, M.hopTime)) {
+      newTarget(a, M, b);
+      dx = a.gx - a.x; dz = a.gz - a.z; d = Math.hypot(dx, dz) || 1e-3;
+      len = Math.min(M.hopLen, d);
+      if (bumps(a, a.x + (dx / d) * len, a.z + (dz / d) * len)) { a.phase = 'pause'; a.t = rand(0.3, 0.8); a.hx = undefined; return true; } // boxed in: wait a beat
+    }
     a.fx = a.x; a.fz = a.z;
     a.hx = a.x + (dx / d) * len; a.hz = a.z + (dz / d) * len;
     a.face = Math.atan2(dx, dz);
