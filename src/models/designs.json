@@ -10901,6 +10901,9 @@
     "3,8,2": "choco"
    },
    "status": "approved"
+  },
+  "diamond": {
+   "status": "discarded"
   }
  },
  "names": {
