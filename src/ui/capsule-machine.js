@@ -43,31 +43,38 @@ const rnd = (i, seed) => {
 };
 
 // focus: a series id, or a machine id ("series:n") to come back to the exact machine.
-// One coin flying in an arc from the coin counter to the coin slot. onLeave runs as it leaves the counter;
-// the promise resolves when it drops into the slot (where its tick sounds). Ben: "i want the speed of the coins going
-// in to be faster." Twice as fast as before: COIN_MS in the air, one leaving every COIN_GAP.
-const COIN_MS = 310, COIN_GAP = 85;
-function flyCoin(fromEl, toEl, delay, onLeave) {
+// One coin flying from the coin counter into the coin slot. onLeave runs as it leaves the counter; the promise
+// resolves when it drops into the slot (where its clink sounds). Ben: "i want it to flow and slow down in the
+// middle and speed up again going into the slot ... so two coins come out slow down for a brief moment and then
+// get sucked in." Three beats: it pops out (quick ease-out, fanning out from the others, growing a little),
+// hangs there a moment (a tiny bob), then gets sucked into the slot (hard ease-in, shrinking as it goes in).
+// Coin k of n starts COIN.stagger after the one before, so they go in one after another.
+const COIN = { pop: 230, hang: 200, suck: 260, stagger: 70, fan: 46 };
+function flyCoin(fromEl, toEl, k, n, onLeave) {
   return new Promise((resolve) => {
     setTimeout(() => {
       const a = fromEl.querySelector('.coin-ico')?.getBoundingClientRect() || fromEl.getBoundingClientRect();
       const b = toEl.getBoundingClientRect();
       const sx = a.left + a.width / 2, sy = a.top + a.height / 2;
       const ex = b.left + b.width / 2, ey = b.top + b.height / 2 - 6;
-      const cx = (sx + ex) / 2 + 40, cy = Math.min(sy, ey) - 70; // the top of the arc
+      // where it hangs: a third of the way toward the slot, fanned out side by side
+      const dx = ex - sx, dy = ey - sy, len = Math.hypot(dx, dy) || 1;
+      const side = (k - (n - 1) / 2) * COIN.fan;
+      const hx = sx + dx * 0.32 + (-dy / len) * side, hy = sy + dy * 0.32 + (dx / len) * side;
       const coin = h('div.fly-coin', { html: icons.coin });
       document.body.append(coin);
       onLeave && onLeave();
-      const frames = [];
-      for (let i = 0; i <= 12; i++) {
-        const t = i / 12, u = 1 - t;
-        const x = u * u * sx + 2 * u * t * cx + t * t * ex, y = u * u * sy + 2 * u * t * cy + t * t * ey;
-        const sc = t < 0.15 ? 0.7 + t * 4 : t > 0.85 ? 1.3 - (t - 0.85) * 4 : 1.3;
-        frames.push({ transform: `translate(${x - 17}px, ${y - 17}px) scale(${sc}) rotateY(${t * 720}deg)`, opacity: t > 0.92 ? 0.6 : 1 });
-      }
-      const anim = coin.animate(frames, { duration: COIN_MS, easing: 'cubic-bezier(0.35, 0, 0.6, 1)', fill: 'forwards' });
+      const T = COIN.pop + COIN.hang + COIN.suck, at = (x, y, sc, spin) => `translate(${x - 17}px, ${y - 17}px) scale(${sc}) rotateY(${spin}deg)`;
+      const frames = [
+        { offset: 0, transform: at(sx, sy, 0.6, 0), easing: 'cubic-bezier(0.15, 0.85, 0.35, 1)' }, // pop out
+        { offset: COIN.pop / T, transform: at(hx, hy, 1.3, 300), easing: 'ease-in-out' }, // hang, bobbing
+        { offset: (COIN.pop + COIN.hang / 2) / T, transform: at(hx, hy - 4, 1.32, 340), easing: 'ease-in-out' },
+        { offset: (COIN.pop + COIN.hang) / T, transform: at(hx, hy, 1.3, 360), easing: 'cubic-bezier(0.7, 0, 0.9, 0.3)' }, // sucked in
+        { offset: 1, transform: at(ex, ey, 0.55, 900), opacity: 0.7 },
+      ];
+      const anim = coin.animate(frames, { duration: T, fill: 'forwards' });
       anim.onfinish = () => { coin.remove(); resolve(); };
-    }, delay);
+    }, k * COIN.stagger);
   });
 }
 
@@ -206,7 +213,7 @@ export function capsulesScreen(ctx, focus) {
       const slot = machine.querySelector('.m-slot');
       if (!isFree && pill) {
         const have = eco.coins();
-        await Promise.all(Array.from({ length: price }, (_, k) => flyCoin(pill, slot, k * COIN_GAP, () => {
+        await Promise.all(Array.from({ length: price }, (_, k) => flyCoin(pill, slot, k, price, () => {
           num.textContent = (have - k - 1).toLocaleString();
           pill.classList.remove('bump');
           void pill.offsetWidth;
