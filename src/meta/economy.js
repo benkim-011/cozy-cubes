@@ -131,6 +131,8 @@ export const coins = () => s().coins;
 export const owns = (id) => !!s().owned[id];
 export const hasBuilt = (id) => !!s().built[id];
 export const copiesOf = (id) => s().copies[id] || 0;
+// copies finished so far (each one stands on the shelf); older saves count 1 for a model built before
+export const finishedCopies = (id) => (s().finished || {})[id] || (s().built[id] ? 1 : 0);
 export const unopened = () => s().capsules;
 export const recycleValue = (modelId) => Math.max(1, Math.floor((machineOf(modelId)?.price || 0) * RECYCLE_SHARE));
 export const dailyReady = () => s().lastDaily !== today();
@@ -224,6 +226,12 @@ export function finishModel(modelId) {
   // before this model counts: what's locked, and the level (also fills in XP for older saves)
   const lockedBefore = machines().filter((q) => machineLocked(q.id)).map((q) => q.id);
   const levelBefore = level();
+  // Ben: "when building the same model, i want it to show up again on the shelf." Every copy finished from a
+  // capsule stands on the shelf as its own figure; the collection and sets still count the model once (built).
+  if (first || paid) {
+    st.finished = st.finished || {};
+    st.finished[modelId] = finishedCopies(modelId) + 1;
+  }
   st.built[modelId] = true;
   delete st.progress[modelId];
   if (st.paid) delete st.paid[modelId];

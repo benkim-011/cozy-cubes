@@ -5,6 +5,7 @@ const fresh = () => ({
   coins: 1000, // Ben: "make the test 1000 coins default for now" (testing only)
   owned: {}, // modelId -> true (pulled from a capsule or the starter gift)
   built: {}, // modelId -> true (finished at least once)
+  finished: {}, // modelId -> how many copies have been finished (each stands on the shelf); older saves: 1 per built model
   progress: {}, // modelId -> [placed cube keys]
   setsDone: {}, // seriesId -> true
   lastDaily: '', // 'YYYY-MM-DD' of the last free capsule

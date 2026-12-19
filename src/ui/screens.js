@@ -223,18 +223,34 @@ export function syncShelves() {
   // own but haven't finished (a copy from a capsule) stand there too as "w:<id>", an open capsule or the
   // build so far.
   const working = liveModels().filter((m) => (st.copies[m.id] || 0) > 0).sort((a, b) => (order.get(a.series) ?? 99) - (order.get(b.series) ?? 99) || a.number - b.number);
-  const valid = new Set([...models.map((m) => m.id), ...working.map((m) => `w:${m.id}`), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
+  // every finished copy is its own figure: the first is "<id>", more copies are "<id>#2", "<id>#3" …
+  const copyIds = (m) => Array.from({ length: eco.finishedCopies(m.id) }, (_, k) => (k ? `${m.id}#${k + 1}` : m.id));
+  const valid = new Set([...models.flatMap(copyIds), ...working.map((m) => `w:${m.id}`), ...st.projects.filter((p) => p.onShelf).map((p) => `p:${p.id}`)]);
   const seen = new Set();
   const onShelf = new Set(st.shelves.flatMap((q) => q.items).filter(Boolean));
   for (const sh of st.shelves) {
     sh.items = Array.from({ length: PER_SHELF }, (_, k) => sh.items[k] ?? null)
       .map((x) => {
-        // a build just finished takes the spot where it stood while you were building it
-        if (x && x.startsWith('w:') && !valid.has(x) && valid.has(x.slice(2)) && !onShelf.has(x.slice(2)) && !seen.has(x.slice(2))) x = x.slice(2);
+        // a build just finished takes the spot where it stood while you were building it (its newest copy)
+        if (x && x.startsWith('w:') && !valid.has(x)) {
+          const m = models.find((q) => q.id === x.slice(2));
+          const fresh = m && copyIds(m).find((c) => !onShelf.has(c) && !seen.has(c));
+          if (fresh) x = fresh;
+        }
         return x && valid.has(x) && !seen.has(x) ? (seen.add(x), x) : null;
       });
   }
   const place = (id, tag, name) => {
+    // another copy of a model (finished, or a kept repeat being built) goes right next to one already
+    // standing there, when that spot is free
+    const base = id.startsWith('w:') ? id.slice(2) : id.split('#')[0];
+    if (base !== id && (id.includes('#') || eco.hasBuilt(base))) {
+      for (const q of st.shelves) {
+        const i = q.items.findIndex((x) => x && x.split('#')[0] === base);
+        const k = i < 0 ? -1 : [i + 1, i - 1].find((j) => j >= 0 && j < q.items.length && q.items[j] === null) ?? -1;
+        if (k >= 0) { q.items[k] = id; seen.add(id); return; }
+      }
+    }
     let sh = st.shelves.find((q) => q.tag === tag && q.items.includes(null));
     if (!sh) {
       // a new shelf of a group goes in the cabinet that already has that group, else the first cabinet
@@ -245,7 +261,7 @@ export function syncShelves() {
     sh.items[sh.items.indexOf(null)] = id;
     seen.add(id);
   };
-  for (const m of models) if (!seen.has(m.id)) place(m.id, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
+  for (const m of models) for (const c of copyIds(m)) if (!seen.has(c)) place(c, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
   for (const m of working) if (!seen.has(`w:${m.id}`)) place(`w:${m.id}`, m.series, SERIES.find((x) => x.id === m.series)?.name || 'My shelf');
   for (const p of st.projects) if (p.onShelf && !seen.has(`p:${p.id}`)) place(`p:${p.id}`, 'builds', 'My builds');
   // the starting shelf (made while there was nothing to show) goes once its cabinet has real shelves
@@ -299,7 +315,7 @@ function shelvesBody(ctx, { caps: showCaps = true, back = () => ctx.go('shelf') 
       const p = st.projects.find((x) => `p:${x.id}` === id);
       return p && { el: h('img.figure', { src: thumb(new Map(Object.entries(p.cubes)), id), alt: p.name, draggable: 'false' }), name: p.name, open: () => ctx.openProject(p) };
     }
-    const m = liveModels().find((x) => x.id === id);
+    const m = liveModels().find((x) => x.id === id.split('#')[0]); // "<id>#2" = a second finished copy
     return m && { el: h('img.figure', { src: thumb(m.cubes, m.id), alt: m.name, draggable: 'false' }), name: m.name, open: () => ctx.viewModel(m) };
   };
 
