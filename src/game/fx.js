@@ -142,6 +142,13 @@ export function done(big = false) {
   const notes = big ? [523, 659, 784, 1047, 1319] : [523, 659, 784, 1047];
   notes.forEach((f, i) => tone(a, f, { at: i * 0.09, dur: i === notes.length - 1 ? 0.45 : 0.16, vol: 0.13, type: 'triangle' }));
 }
+// not allowed there: a soft low "nope" (two little falling notes)
+export function nope() {
+  const a = go('nope');
+  if (!a) return;
+  tone(a, 330, { to: 290, dur: 0.08, vol: 0.12, type: 'triangle' });
+  tone(a, 262, { at: 0.1, to: 220, dur: 0.14, vol: 0.12, type: 'triangle' });
+}
 // a plain button tap
 export function tap() {
   const a = go('tap');

@@ -193,6 +193,27 @@ export const SKY = { R: ISLAND.R * 2, below: DEPTH * 2, above: ISLAND.R * 2 };
 const overIsland = (x, z) => Math.max(Math.abs(x), Math.abs(z)) < ISLAND.R + 0.5;
 let orbitLine = null, orbitHandle = null; // the faint ring shown while placing a planet, and its tilt handle
 let ringFor = null; // { a, until, drag } the planet whose ring is showing
+let badMat = null, ringFlash = 0; // a planet tinted red while it can't go where it's held; the ring flashing red until then
+// Ben: "don't make it possible for me to place planets in possible collision trajectories. like sometimes in games when
+// you want to place an item, it turns red if its not possible right? i want something like that for the planets".
+// All rings share the island's middle, so two of them always pass through a common direction (any two planes through
+// one point share a line): the closest the two paths ever get is just the difference of their radii, whatever their
+// tilts. So a ring is clear when its radius is far enough from every other planet's: both planets' sizes plus GAP.
+// (Tilts are kept off the island by maxTilt.) Earlier, Ben: "for planets make sure theyre not dropped in the same place."
+const ORBIT_GAP = 0.6;
+const ringR = (R) => (R < MOVES.orbit.still ? 0 : R);
+function ringClear(a, R, among = actors.values()) {
+  for (const b of among) {
+    if (b === a || b.move.move !== 'orbit' || !Number.isFinite(b.R)) continue;
+    if (Math.abs(ringR(R) - ringR(b.R)) < a.r + b.r + ORBIT_GAP) return false;
+  }
+  return true;
+}
+// the clear radius nearest R (for a planet arriving from the cabinet); R itself if nothing is clear
+function clearRadius(a, R, among) {
+  for (let d = 0; d <= SKY.R; d += 0.25) for (const s of [1, -1]) { const r = R + s * d; if (r >= 0 && r <= SKY.R && ringClear(a, r, among)) return r; }
+  return R;
+}
 
 // Ben: "i also want a way for the camera to lock in on a model on the island and follow it around. make it
 // intuitive and not some menu i have to open and close." Tap a model: it's selected (a soft ring under it) and
@@ -222,6 +243,7 @@ function setup() {
   sun.position.set(...BLOCKY_LOOK.sunFrom);
   scene.add(sun);
   mat = new THREE.MeshLambertMaterial({ vertexColors: true, toneMapped: false });
+  badMat = new THREE.MeshLambertMaterial({ vertexColors: true, toneMapped: false, color: 0xff6b6b, emissive: 0x661010 });
   const { island, clouds } = islandGeometry();
   islandMesh = new THREE.Mesh(island, mat);
   scene.add(islandMesh, new THREE.Mesh(clouds, new THREE.MeshLambertMaterial({ vertexColors: true, toneMapped: false, emissive: 0xffffff, emissiveIntensity: 0.25 })));
@@ -289,6 +311,18 @@ function freeSpot(r) {
 }
 
 // list: [{ fig, m, seriesName, spot: { x, z, a } or {} }]
+// planets saved before the check could share a ring: once, on load, each one that clashes with one before it moves
+// to the nearest clear ring (and that is saved)
+function tidyOrbits() {
+  const done = [];
+  let moved = false;
+  for (const a of actors.values()) {
+    if (a.move.move !== 'orbit') continue;
+    if (!ringClear(a, a.R, done)) { a.R = clearRadius(a, a.R, done); report(a); moved = true; }
+    done.push(a);
+  }
+  if (moved && hooks.onSave) hooks.onSave();
+}
 export function setFigures(list) {
   setup();
   const want = new Set(list.map((f) => f.fig));
@@ -296,6 +330,7 @@ export function setFigures(list) {
   for (const [fig, a] of actors) if (!want.has(fig) || a.n !== count.get(fig)) { scene.remove(a.mesh, a.blob); actors.delete(fig); }
   if (follow && !actors.has(follow)) select(null);
   if (!ring.parent) scene.add(ring);
+  let added = false;
   for (const f of list) {
     if (actors.has(f.fig)) continue;
     const cubes = f.cubes || f.m.cubes; // a copy being built: only the cubes placed so far, one rigid piece
@@ -321,6 +356,7 @@ export function setFigures(list) {
       // its ring: radius and angle in the ring's own plane, then tilted by oTilt about a level axis at oAxis
       a.R = Math.hypot(p.x, p.z);
       a.ang = Math.atan2(p.z, p.x);
+      if (!has) a.R = clearRadius(a, a.R);
       a.oAxis = has && Number.isFinite(f.spot.ax) ? f.spot.ax : rand(0, Math.PI * 2);
       a.oTilt = has && Number.isFinite(f.spot.t) ? f.spot.t : rand(0, 1) * maxTilt(a.R, a.oAxis);
       if (!(has && Number.isFinite(f.spot.t))) report(a); // (an older save: give it its tilt for good)
@@ -328,7 +364,9 @@ export function setFigures(list) {
     actors.set(f.fig, a);
     scene.add(mesh, blob);
     place(a);
+    added = true;
   }
+  if (added) tidyOrbits();
   needDraw = true;
 }
 
@@ -587,27 +625,19 @@ function orbit(a, M, dt, sleepy) {
   a.z = p.z;
   const want = M.hover + p.y + (Math.sin(a.bobT * 1.3) * 0.5 + 0.5) * M.bob * calm;
   a.y += (want - a.y) * Math.min(1, dt * 6);
+  if (a.glide) {
+    const g = a.glide;
+    g.t = Math.min(1, g.t + dt / 0.7);
+    const e = g.t * g.t * (3 - 2 * g.t), shake = Math.sin(g.t * 50) * 0.45 * Math.max(0, 1 - g.t * 2.2); // a quick shake first
+    a.x = g.x + (p.x - g.x) * e + shake;
+    a.z = g.z + (p.z - g.z) * e + shake;
+    a.y = g.y + (want - g.y) * e;
+    if (g.t >= 1) a.glide = null;
+    return true;
+  }
   return calm > 0 || Math.abs(want - a.y) > 0.01;
 }
 
-// Ben: "for planets make sure theyre not dropped in the same place." The free spot nearest to where a planet was
-// dropped: a little farther in or out, or a little along the ring (the middle counts as a spot too).
-function freeOrbitSpot(a) {
-  const R0 = Math.min(SKY.R, Math.hypot(a.x, a.z)), A0 = Math.atan2(a.z, a.x);
-  const free = (x, z) => [...actors.values()].every((b) => b === a || b.move.move !== 'orbit' || Math.hypot(b.R * Math.cos(b.ang) - x, b.R * Math.sin(b.ang) - z) >= (a.r + b.r) * 1.05);
-  if (free(a.x, a.z)) return;
-  let best = null, bestD = Infinity;
-  for (let R = 0; R <= SKY.R; R += 0.5) {
-    const steps = R < MOVES.orbit.still ? 1 : Math.ceil((2 * Math.PI * R) / 0.5);
-    for (let i = 0; i < steps; i++) {
-      const ang = A0 + (i / steps) * 2 * Math.PI, x = Math.cos(ang) * R, z = Math.sin(ang) * R;
-      const d = Math.hypot(x - a.x, z - a.z);
-      if (d < bestD && free(x, z)) { bestD = d; best = { x, z }; }
-    }
-    if (best && R - R0 > bestD) break;
-  }
-  if (best) { a.x = best.x; a.z = best.z; }
-}
 
 // keep models from standing in each other (a gentle push apart) and on the grass
 function separate() {
@@ -739,8 +769,9 @@ function bindInput(el) {
     if (gesture.kind === 'handle') {
       const a = ringFor && ringFor.a;
       if (!a) return;
-      const lim = maxTilt(a.R, a.oAxis);
-      a.oTilt = Math.max(-lim, Math.min(lim, gesture.tilt + gesture.dir * (gesture.y - e.clientY) * 0.006)); // up raises that side
+      const lim = maxTilt(a.R, a.oAxis), wantTilt = gesture.tilt + gesture.dir * (gesture.y - e.clientY) * 0.006; // up raises that side
+      a.oTilt = Math.max(-lim, Math.min(lim, wantTilt)); // (no further than it can go without dipping into the island)
+      if (Math.abs(wantTilt) > lim + 0.01) ringFlash = (lastFrame || performance.now()) + 300;
       ringFor.until = (lastFrame || performance.now()) + 4000;
       showRing(a, true, gesture.side);
       wake();
@@ -849,9 +880,9 @@ export function recentre() {
 export function pickUp(fig, by = 'button') {
   const a = actors.get(fig);
   if (!a) return;
-  carry = { fig, by };
+  carry = { fig, by, from: { R: a.R, ang: a.ang, oTilt: a.oTilt, oAxis: a.oAxis }, ok: true };
   hideRing();
-  if (a.move.move === 'orbit') showRing({ ...a, oTilt: 0 }, false); // where its ring will be (it gets its tilt when put down)
+  if (a.move.move === 'orbit') { carry.ok = ringClear(a, a.R); showRing({ ...a, oTilt: 0 }, false); } // where its ring will be (it gets its tilt when put down)
   a.phase = 'pause';
   a.t = 1;
   a.hx = undefined;
@@ -871,14 +902,39 @@ function moveCarried(e) {
   else clampIn(p, a.r);
   a.x = p.x;
   a.z = p.z;
-  if (a.move.move === 'orbit') { a.R = Math.hypot(p.x, p.z); a.ang = Math.atan2(p.z, p.x); showRing({ ...a, oTilt: 0 }, false); } // where its ring will be
+  if (a.move.move === 'orbit') {
+    // where its ring will be: white-green if it's clear, red (and the planet tinted red) if not
+    a.R = Math.hypot(p.x, p.z);
+    a.ang = Math.atan2(p.z, p.x);
+    carry.ok = ringClear(a, a.R);
+    a.mesh.material = carry.ok ? mat : badMat;
+    showRing({ ...a, oTilt: 0 }, false);
+  }
   place(a);
   needDraw = true;
 }
 export function drop() {
   const a = carry && actors.get(carry.fig);
+  const held = carry;
   carry = null;
   if (!a) return;
+  if (a.move.move === 'orbit') {
+    a.mesh.material = mat;
+    if (!ringClear(a, a.R) && held.from && Number.isFinite(held.from.R)) {
+      // not there: back to its old ring (gliding from here, with a little shake)
+      Object.assign(a, held.from);
+      a.glide = { x: a.x, y: a.y, z: a.z, t: 0 };
+      a.calm = 1;
+      ringFlash = (lastFrame || performance.now()) + 450;
+      showRing(a, false);
+      ringFor = { a, until: (lastFrame || performance.now()) + 700, drag: false, noHandle: true };
+      if (navigator.vibrate) try { navigator.vibrate([18, 50, 18]); } catch {}
+      hooks.onRefuse && hooks.onRefuse(a.fig);
+      hooks.onCarry && hooks.onCarry(null);
+      needDraw = true;
+      return;
+    }
+  }
   a.y = a.air ? 1.6 : 0; // (one in the air rises or sinks back to its height from where it was held)
   a.squash = a.air ? 0 : 0.18;
   a.phase = 'pause';
@@ -886,7 +942,6 @@ export function drop() {
   if (a.move.move === 'orbit') {
     // its ring: where it was let go (the nearest free spot), tilted a random way; the ring and its tilt handle
     // stay up a few seconds to adjust it
-    freeOrbitSpot(a);
     a.R = Math.hypot(a.x, a.z);
     a.ang = Math.atan2(a.z, a.x);
     a.oAxis = rand(0, Math.PI * 2);
@@ -916,7 +971,9 @@ function report(a) {
 const handleSide = (a) => { const p = ringPoint(a.R, a.oAxis + Math.PI / 2, a.oAxis, a.oTilt).y; return a.oAxis + (p >= 0 ? Math.PI / 2 : -Math.PI / 2); };
 function showRing(a, handle, side) {
   orbitLine.visible = true;
-  orbitLine.material.opacity = 0.55;
+  const bad = (carry && !carry.ok) || ringFlash > (lastFrame || performance.now());
+  orbitLine.material.color.set(bad ? 0xff4d4d : carry ? 0xd6ffe2 : 0xffffff);
+  orbitLine.material.opacity = bad ? 0.9 : 0.55;
   orbitLine.scale.setScalar(Math.max(0.01, a.R));
   orbitLine.quaternion.copy(ringQ(a.oAxis, a.oTilt));
   orbitLine.position.set(0, MOVES.orbit.hover, 0);
@@ -984,7 +1041,7 @@ function frame(now) {
     const left = (ringFor.until - now) / 1000;
     if (left <= 0) hideRing();
     else {
-      if (!ringFor.drag) showRing(ringFor.a, true);
+      if (!ringFor.drag) showRing(ringFor.a, !ringFor.noHandle);
       if (left < 0.5) { orbitLine.material.opacity = 0.55 * (left / 0.5); orbitHandle.material.opacity = 0.95 * (left / 0.5); }
       moving = true;
     }
@@ -1071,7 +1128,7 @@ function screenOf(fig) {
   const v = new THREE.Vector3(a.x, a.y + 0.8, a.z).project(camera);
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 }
-export const debug = { SKY, maxTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
+export const debug = { ringClear, clearRadius, carryState: () => carry, SKY, maxTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
 if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures, select, selected };
 // Dev test: n frames of movement + drawing back to back, waiting for the GPU each time (gl.finish), so the time
 // includes the graphics work. Returns ms per frame.

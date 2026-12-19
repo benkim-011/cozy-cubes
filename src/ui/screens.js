@@ -269,6 +269,7 @@ function lobbyScreen(ctx) {
     onCarry: (fig) => { hint.hidden = !fig; strip.classList.toggle('carrying', !!fig); },
     onMoved: (fig, x, z, a, extra) => places.setSpot(fig, x, z, a, extra),
     onSave: () => places.saveSpots(),
+    onRefuse: () => fx.nope(), // a planet can't go there: it slides back
     // the island sits in the space between the tray and the bottom buttons
     freeArea: () => {
       const top = tray.getBoundingClientRect().bottom;
