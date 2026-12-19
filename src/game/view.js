@@ -9,7 +9,7 @@ let HOLE_COLOR = 0x6c3cf5; // hole outline dashes: a friendly violet (read bette
 import { applyLook, addLookLights, plastic, cubeGeometry, dropGeometry, boxRaycaster, CUBE_SIZE, HIT_BOX, SHADOWS, JOIN_FACES } from './look.js';
 import { COLORS } from '../colors.js';
 import { key, unkey } from '../models/voxel.js';
-import { DIRS } from './board.js';
+import { DIRS, FREE_MAX_CUBES } from './board.js';
 import * as fx from './fx.js';
 import { fitShape } from '../models/brushes.js';
 
@@ -58,6 +58,54 @@ const SHOW_SPIN = 7e-4; // finished: slow turn, radians per ms
 const START_GUARD_MS = 250; // input ignored for 250ms after a build opens
 // Turning style. The original default ("grab") has no momentum; "?turn=flick" adds the original flick momentum.
 const TURN_STYLE = new URLSearchParams(location.search).get('turn') === 'flick' ? 'flick' : 'grab';
+
+// Faster drawing (Ben: "do this"): every cube used to be its own mesh, so a big model meant thousands of
+// draw requests a frame. Now each cube is an invisible stand-in (CubeSpot) that keeps its spot, color,
+// taps and animations exactly as before, and the picture is drawn in batches: all cubes of one color in
+// one go (InstancedMesh). In the blocky look each side of a cube is batched separately, so the sides where
+// two settled cubes touch are simply left out, as before.
+const TMP_M4 = new THREE.Matrix4();
+class CubeSpot extends THREE.Object3D {
+  constructor(view, material) {
+    super();
+    this.view = view;
+    this.mat = material;
+    this.slots = []; // [instanced mesh, index, ...] where this cube is drawn
+  }
+  get material() {
+    return this.mat;
+  }
+  set material(m) {
+    if (m === this.mat) return;
+    this.mat = m;
+    this.view.cubesDirty = true;
+  }
+}
+// One side of a cube of the given size, facing DIRS[i] (+x, -x, +y, -y, +z, -z).
+function sideGeometry(i, size) {
+  const n = DIRS[i];
+  const a = n.findIndex((v) => v !== 0);
+  const [u, v] = [0, 1, 2].filter((j) => j !== a);
+  const s = size / 2;
+  const corner = (cu, cv) => {
+    const p = [0, 0, 0];
+    p[a] = n[a] * s;
+    p[u] = cu * s;
+    p[v] = cv * s;
+    return p;
+  };
+  const quad = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+  // wind it so the front faces outwards
+  const e1 = new THREE.Vector3().subVectors(new THREE.Vector3(...quad[1]), new THREE.Vector3(...quad[0]));
+  const e2 = new THREE.Vector3().subVectors(new THREE.Vector3(...quad[2]), new THREE.Vector3(...quad[0]));
+  if (e1.cross(e2).dot(new THREE.Vector3(...n)) < 0) quad.reverse();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(quad.flat(), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([n, n, n, n].flat(), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+}
 
 export class BuildView {
   constructor(canvas) {
@@ -144,7 +192,13 @@ export class BuildView {
     this.eraseGeo = new THREE.BoxGeometry(1.06, 1.06, 1.06);
     this.eraseMat = new THREE.MeshBasicMaterial({ color: 0xff5a6e, transparent: true, opacity: 0.35, depthWrite: false });
 
-    this.meshes = new Map();
+    this.meshes = new Map(); // key -> CubeSpot
+    // what a batch draws: a whole cube (glossy look) or one side of a cube (blocky look, sides join up)
+    this.cubeParts = JOIN_FACES ? DIRS.map((dir, i) => ({ geo: sideGeometry(i, CUBE), dir })) : [{ geo: this.cubeGeo, dir: null }];
+    this.batches = new Map(); // material -> [InstancedMesh per part]
+    this.batchGroup = new THREE.Group();
+    this.cubesDirty = true;
+    this.cubesSig = '';
     this.markers = [];
     this.spreading = [];
     this.pressing = [];
@@ -239,6 +293,7 @@ export class BuildView {
     this.mode = mode;
     this.root.clear();
     this.dropHeld();
+    this.clearBatches();
     this.meshes = new Map();
     this.markers = [];
     this.spreading = [];
@@ -267,14 +322,105 @@ export class BuildView {
   }
 
   addCube(k) {
-    const m = new THREE.Mesh(this.cubeGeo, this.mat(this.board.colorAt(k)));
+    const m = new CubeSpot(this, this.mat(this.board.colorAt(k)));
     m.position.set(...unkey(k));
     m.userData.key = k;
-    m.raycast = this.boxRaycast;
-    if (SHADOWS) m.castShadow = m.receiveShadow = true; // blocky style test: cubes shade each other
+    m.raycast = this.boxRaycast; // taps hit the stand-in's exact box, as before
     this.root.add(m);
     this.meshes.set(k, m);
+    this.cubesDirty = true;
     return m;
+  }
+
+  // ---------- batched drawing ----------
+
+  clearBatches() {
+    for (const list of this.batches.values()) for (const im of list) if (im) im.dispose();
+    this.batches = new Map();
+    this.batchGroup = new THREE.Group();
+    this.root.add(this.batchGroup);
+    this.cubesDirty = true;
+  }
+
+  // The batch for one material and part, with room for at least n cubes.
+  batch(mat, pi, n) {
+    let list = this.batches.get(mat);
+    if (!list) this.batches.set(mat, (list = []));
+    let im = list[pi];
+    if (im && im.instanceMatrix.count >= n) return im;
+    let cap = 16;
+    while (cap < n) cap *= 2;
+    if (im) {
+      this.batchGroup.remove(im);
+      im.dispose();
+    }
+    im = new THREE.InstancedMesh(this.cubeParts[pi].geo, mat, cap);
+    im.frustumCulled = false;
+    im.raycast = () => {}; // taps go to the stand-ins
+    if (SHADOWS) im.castShadow = im.receiveShadow = true; // blocky look: cubes shade each other
+    this.batchGroup.add(im);
+    list[pi] = im;
+    return im;
+  }
+
+  // A cube counts as settled when it sits still at its own spot, full size.
+  settled(m, k) {
+    if (!m || m.scale.x < 0.999) return false;
+    const [x, y, z] = unkey(k);
+    return Math.abs(m.position.x - x) + Math.abs(m.position.y - y) + Math.abs(m.position.z - z) < 1e-3 && m.quaternion.w > 0.99999;
+  }
+
+  // Once a frame, after the animations moved: rebuild the batches when cubes came, went, changed color or
+  // stopped moving; otherwise only update the cubes that are flying in, growing or fading out.
+  drawCubes() {
+    const sig = `${this.meshes.size}:${this.pressing.length}:${this.growing.length}:${this.fades.length}`;
+    if (sig !== this.cubesSig) (this.cubesSig = sig), (this.cubesDirty = true);
+    if (!this.cubesDirty) {
+      const moved = new Set();
+      for (const list of [this.pressing, this.growing, this.fades]) for (const o of list) {
+        const m = o.m;
+        if (!m.slots) continue;
+        m.updateMatrix();
+        for (let i = 0; i < m.slots.length; i += 2) {
+          m.slots[i].setMatrixAt(m.slots[i + 1], m.matrix);
+          moved.add(m.slots[i]);
+        }
+      }
+      for (const im of moved) im.instanceMatrix.needsUpdate = true;
+      return;
+    }
+    this.cubesDirty = false;
+    const still = new Set();
+    for (const [k, m] of this.meshes) if (this.settled(m, k)) still.add(k);
+    const lists = new Map(); // material -> [cubes per part]
+    const draw = (m, k) => {
+      m.updateMatrix();
+      m.slots = [];
+      let per = lists.get(m.mat);
+      if (!per) lists.set(m.mat, (per = this.cubeParts.map(() => [])));
+      const sits = still.has(k) && this.meshes.get(k) === m;
+      const [x, y, z] = unkey(k);
+      this.cubeParts.forEach((p, pi) => {
+        if (p.dir && sits && still.has(key(x + p.dir[0], y + p.dir[1], z + p.dir[2]))) return; // touching side: not drawn
+        per[pi].push(m);
+      });
+    };
+    for (const [k, m] of this.meshes) draw(m, k);
+    for (const o of this.fades) draw(o.m, o.m.userData.key);
+    for (const mat of new Set([...this.batches.keys(), ...lists.keys()])) {
+      const per = lists.get(mat);
+      this.cubeParts.forEach((_, pi) => {
+        const cubes = per ? per[pi] : [];
+        if (!cubes.length && !(this.batches.get(mat) || [])[pi]) return;
+        const im = this.batch(mat, pi, cubes.length);
+        im.count = cubes.length;
+        cubes.forEach((m, i) => {
+          im.setMatrixAt(i, m.matrix);
+          m.slots.push(im, i);
+        });
+        im.instanceMatrix.needsUpdate = true;
+      });
+    }
   }
 
   // Undo (v2): make the cube meshes match the board again, without moving the camera.
@@ -381,6 +527,58 @@ export class BuildView {
   // ---------- target squares (original refreshMarkers) ----------
 
   refreshMarkers() {
+    this.makeMarkers();
+    this.batchMarkers();
+  }
+
+  // The squares, X's and hole outlines stay as small invisible groups (they keep their spots, faces and
+  // spread-in animation), and are drawn in batches like the cubes: one draw per kind and color.
+  batchMarkers() {
+    for (const im of this.markerBatches || []) {
+      this.root.remove(im);
+      im.dispose();
+    }
+    this.markerBatches = [];
+    const groups = new Map(); // geometry+material+order -> [{ g, o }]
+    for (const mk of this.markers) {
+      mk.obj.userData.slots = [];
+      mk.obj.traverse((o) => {
+        if (!o.isMesh) return;
+        o.visible = false; // the batch draws it
+        const id = `${o.geometry.uuid}|${o.material.uuid}|${o.renderOrder}`;
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push({ g: mk.obj, o });
+      });
+    }
+    for (const parts of groups.values()) {
+      const { o: first } = parts[0];
+      const im = new THREE.InstancedMesh(first.geometry, first.material, parts.length);
+      im.renderOrder = first.renderOrder;
+      im.frustumCulled = false;
+      im.raycast = () => {};
+      parts.forEach(({ g, o }, i) => {
+        g.userData.slots.push(im, i, o);
+        this.placeMarkerPart(im, i, g, o);
+      });
+      im.instanceMatrix.needsUpdate = true;
+      this.root.add(im);
+      this.markerBatches.push(im);
+    }
+  }
+
+  // A marker part's spot in the model: its group's place and turn, then its own small offset.
+  placeMarkerPart(im, i, g, o) {
+    g.updateMatrix();
+    let m = g.matrix;
+    if (o.parent !== g) {
+      o.parent.updateMatrix();
+      m = m.clone().multiply(o.parent.matrix);
+    }
+    o.updateMatrix();
+    im.setMatrixAt(i, TMP_M4.multiplyMatrices(m, o.matrix));
+  }
+
+  makeMarkers() {
     for (const mk of this.markers) this.root.remove(mk.obj);
     this.spreading = [];
     this.markers = [];
@@ -869,7 +1067,9 @@ export class BuildView {
       }
     }
     this.dropHeld();
-    if (this.mode === 'puzzle') {
+    if (this.mode === 'free' && h.tap && !h.erase && !h.paint && this.board.full && this.board.full()) {
+      this.emit('hint', `This build is full: ${FREE_MAX_CUBES.toLocaleString('en-US')} cubes is the most. Erase some to add more`);
+    } else if (this.mode === 'puzzle') {
       const c = COLORS[h.color].name;
       this.emit('hint', h.tap ? `Tap nearer a ${c} square` : `Bring the ${c} cube close to a ${c} square`);
     }
@@ -945,38 +1145,10 @@ export class BuildView {
     this.last = now;
 
     this.step(n);
-    if (JOIN_FACES) this.joinFaces();
+    this.drawCubes();
     this.renderer.autoClear = true;
     this.renderer.render(this.scene, this.camera);
     this.renderHud(now, n);
-  }
-
-  // Blocky look: hide every face that touches a settled neighbour cube, so touching cubes read as one
-  // flat block with no seam lines. A cube still flying in or growing counts as not there yet, so its
-  // neighbours never show a hole. BoxGeometry face order (+x, -x, +y, -y, +z, -z) matches DIRS.
-  joinFaces() {
-    const hidden = this.hiddenFaceMat || (this.hiddenFaceMat = new THREE.MeshBasicMaterial({ visible: false }));
-    const settled = (m, k) => {
-      if (!m || m.scale.x < 0.999) return false;
-      const [x, y, z] = unkey(k);
-      return Math.abs(m.position.x - x) + Math.abs(m.position.y - y) + Math.abs(m.position.z - z) < 1e-3 && m.quaternion.w > 0.99999;
-    };
-    for (const [k, m] of this.meshes) {
-      const base = Array.isArray(m.material) ? m.userData.baseMat : m.material;
-      const [x, y, z] = unkey(k);
-      let mask = 0;
-      if (settled(m, k)) {
-        DIRS.forEach((d, i) => {
-          const nk = key(x + d[0], y + d[1], z + d[2]);
-          if (settled(this.meshes.get(nk), nk)) mask |= 1 << i;
-        });
-      }
-      if (!Array.isArray(m.material) && !mask) continue;
-      if (Array.isArray(m.material) && m.userData.faceMask === mask && m.userData.baseMat === base) continue;
-      m.userData.baseMat = base;
-      m.userData.faceMask = mask;
-      m.material = mask ? DIRS.map((_, i) => (mask & (1 << i) ? hidden : base)) : base;
-    }
   }
 
   // One frame of movement, n = milliseconds since the last frame (original render(n)).
@@ -1013,6 +1185,11 @@ export class BuildView {
         const a = Math.min(1, Math.max(0, o.t / SPREAD_MS));
         const c = SPREAD_OVERSHOOT;
         o.obj.scale.setScalar(Math.max(0.001, 1 + (c + 1) * (a - 1) ** 3 + c * (a - 1) ** 2));
+        const slots = o.obj.userData.slots || [];
+        for (let i = 0; i < slots.length; i += 3) {
+          this.placeMarkerPart(slots[i], slots[i + 1], o.obj, slots[i + 2]);
+          slots[i].instanceMatrix.needsUpdate = true;
+        }
       }
       this.spreading = this.spreading.filter((o) => o.t < SPREAD_MS);
     }

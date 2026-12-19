@@ -70,7 +70,7 @@ export function openCapsuleFlow(ctx, capId, back) {
   o.append(h('div.inspect-view',
     holder,
     h('div.inspect-info',
-      h('div.kicker', repeat ? 'A repeat!' : 'New secret model!'),
+      h('div.kicker', repeat ? 'A repeat!' : 'New capsule!'), // Ben: "just 'new capsule'"
       h('h2', built ? m.name : m.secretName),
       h('p', repeat
         ? `You have this one. Build it again to earn ${earn} coin${earn === 1 ? '' : 's'}.`

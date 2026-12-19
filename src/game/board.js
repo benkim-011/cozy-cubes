@@ -218,6 +218,10 @@ export function canSee(board, t, box = board.box()) {
   return SIGHT_DIRS.some((d) => d[0] * t.dir[0] + d[1] * t.dir[1] + d[2] * t.dir[2] > 0.05 && rayOut(board, c, o, d, box));
 }
 
+// Free build limits: a phone stays smooth, and a build can't run off forever.
+export const FREE_MAX_CUBES = 4000;
+export const FREE_REACH = 24; // cubes go at most 24 out from the first one in each direction
+
 export class FreeBoard {
   colorAt(k) {
     return this.cubes.get(k);
@@ -225,10 +229,13 @@ export class FreeBoard {
   constructor(cubes) {
     this.cubes = new Map(cubes && cubes.size ? cubes : [[key(0, 0, 0), 'white']]);
   }
+  full() {
+    return this.cubes.size >= FREE_MAX_CUBES;
+  }
   canPlace(to) {
-    if (this.cubes.has(to) || this.cubes.size >= 4000) return false;
+    if (this.cubes.has(to) || this.full()) return false;
     const [x, y, z] = unkey(to);
-    return Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) <= 24;
+    return Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) <= FREE_REACH;
   }
   place(to, color) {
     if (!this.canPlace(to)) return null;
