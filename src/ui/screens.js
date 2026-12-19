@@ -75,7 +75,7 @@ export function homeScreen(ctx) {
   return h('div.screen.scroll-screen',
     h('div.wrap',
       h('div.home-head', h('div.logo', 'Cozy ', h('span', 'Cubes')), h('div.top-right', coinPill(), sound)),
-      h('div.sub', 'Rebuild secret models, cube by cube.'),
+      h('div.sub', 'Build secret models, cube by cube.'),
       daily,
       waiting,
       hero,

@@ -74,9 +74,12 @@ function setCoins(bump) {
   }
 }
 
-// Build a secret model. A copy from a capsule (new or repeat) pays coins; rebuilding for fun earns nothing and
-// returns to the shelf; a rebuild left halfway carries on next time.
-function openModel(m, { rebuild = false } = {}) {
+// Build a secret model: only a copy from a capsule (new or repeat) can be built.
+// Ben: "I think you need to take away the rebuild option. if they want to build they will need to pull for
+// capsules. i will rebuild in the design studio if i need to test again." A finished model with no copy
+// waiting just opens to look at (Ben's test builds are in the Editor / Design Studio).
+function openModel(m, { fromShelf = false } = {}) {
+  if (eco.copiesOf(m.id) <= 0 && eco.hasBuilt(m.id)) return viewModel(m);
   show(build);
   const paying = eco.copiesOf(m.id) > 0; // a copy from a capsule pays; rebuilding for fun doesn't
   if (paying) state.lastModel = m.id; // Continue brings you back here
@@ -132,12 +135,12 @@ function openModel(m, { rebuild = false } = {}) {
         }, 380);
       }, 700);
     },
-    onExit: () => ctx.go(rebuild ? 'shelf' : 'home'),
+    onExit: () => ctx.go(fromShelf ? 'shelf' : 'home'),
   });
 }
 
-// Look at a finished model on the shelf.
-// Ben: "I also want to a rebuild button so i can re build models i've already built before." 
+// Look at a finished model on the shelf. No rebuilding (see openModel); a repeat copy you kept from a
+// capsule can be built from here.
 function viewModel(m) {
   show(build);
   setCoins(false);
@@ -149,9 +152,9 @@ function viewModel(m) {
         h('h2', m.name),
         h('p', `${m.pieces} cubes · drag to turn it`),
         h('div.row',
-          h('button.btn-soft', { onClick: () => ctx.go('shelf') }, 'Back to shelf'),
-          h('button.btn-main.rebuild-btn', { onClick: () => openModel(m, { rebuild: true }) },
-            h('span.ico', { html: icons.undo }), eco.copiesOf(m.id) ? 'Build your copy for coins' : (state.progress[m.id] || []).length ? 'Carry on rebuilding' : 'Rebuild'))));
+          h(eco.copiesOf(m.id) ? 'button.btn-soft' : 'button.btn-main', { onClick: () => ctx.go('shelf') }, 'Back to shelf'),
+          eco.copiesOf(m.id) > 0 && h('button.btn-main', { onClick: () => openModel(m, { fromShelf: true }) },
+            h('span.ico', { html: icons.play }), 'Build your copy'))));
       document.body.append(o);
     },
     onExit: () => ctx.go('shelf'),
