@@ -192,8 +192,10 @@ export class BuildScreen {
   // makes every add place that whole shape; "1 cube" goes back to normal. Not in the Studio editor.
   shapeTool() {
     this.view.setShape(null);
-    const owned = this.hooks.studio ? [] : ownedBrushes();
-    if (!owned.length) return null;
+    // Not in the Studio editor. Elsewhere the button always shows, as one cube until you own a shape
+    // (Ben: "this shouldn't say null. it should show one cube representing the brush").
+    if (this.hooks.studio) return document.createDocumentFragment();
+    const owned = ownedBrushes();
     const pic = h('img', { alt: '' });
     const btn = h('button.tool-btn.tool-shape', { onClick: () => pop.classList.toggle('show'), 'aria-label': 'Shape brush', title: 'Shape brush' }, pic);
     const pick = (b) => {
@@ -205,7 +207,8 @@ export class BuildScreen {
     };
     const opt = (b) => h('button.shape-opt', { onClick: () => pick(b) },
       h('img', { src: b ? thumb(b.model.cubes, b.model.id) : thumb(ONE_CUBE, 'one-cube'), alt: '' }), h('span', b ? b.name : '1 cube'));
-    const pop = h('div.shape-pop', opt(null), owned.map(opt));
+    const pop = h('div.shape-pop', opt(null), owned.map(opt),
+      owned.length ? null : h('div.shape-none', 'Get more shapes from the brush machine'));
     pick(null);
     return h('div.shape-wrap', pop, btn);
   }

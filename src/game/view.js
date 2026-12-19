@@ -26,6 +26,7 @@ const TAP_SNAP_PX = 70; // VP: a tap snaps to a matching square within 70px
 const CARRY_SNAP_PX = 40; // ZP: a carried cube snaps to a matching square within 40px
 const CARRY_LIFT_PX = 70; // Zf: a carried cube floats 70px above the finger
 const GRAB_RADIUS_PX = 300; // Ad: trackball radius for turning
+const TURN_SPEED = 1.3; // Ben: "i want the turn model speed a bit higher" (original 1)
 const FLICK_DECAY = 0.0035; // $P: momentum decay in the "flick" turning style
 const FLICK_STALE_MS = 80; // no momentum if the finger stopped 80ms before letting go
 const SPREAD_MS = 170; // Vf: new squares grow in over 170ms...
@@ -636,7 +637,10 @@ export class BuildView {
       else v.normalize();
       return v;
     };
-    const q = new THREE.Quaternion().setFromUnitVectors(ball(x0, y0), ball(x1, y1));
+    const a = ball(x0, y0), b = ball(x1, y1);
+    const axis = new THREE.Vector3().crossVectors(a, b);
+    const q = new THREE.Quaternion();
+    if (axis.lengthSq() > 1e-12) q.setFromAxisAngle(axis.normalize(), a.angleTo(b) * TURN_SPEED);
     const cq = this.camera.quaternion;
     return cq.clone().multiply(q).multiply(cq.clone().invert());
   }
