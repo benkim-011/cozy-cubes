@@ -330,6 +330,37 @@ function tiramisu() {
   return v;
 }
 
+// Ben: "i need one more dessert" (2026-12-19). A stack of pancakes on a plate, picked to read from its
+// shape alone: four round pancakes with a darker golden seam set in between each (so the stack shows as
+// lines), syrup in a cap on top running down the sides in drips, a butter pat, and blueberries. Inside each
+// pancake it's fluffy and pale; the plate has a blue rim.
+function pancakes() {
+  const v = new Voxels();
+  const R = 4.1, ang = (x, z) => (Math.atan2(z, x) + Math.PI * 2) % (Math.PI * 2);
+  v.cylinder(0, 0, 5.4, 0, 0, 'white'); // plate
+  v.paint((x, y, z) => y === 0 && Math.hypot(x, z) > 4.6, 'sky'); // its rim
+  for (let i = 0; i < 4; i++) {
+    const y = 1 + i * 2;
+    v.cylinder(0, 0, R, y, y, 'tan'); // a pancake
+    v.paint((x, py, z) => py === y && Math.hypot(x, z) < R - 1.2, 'cream'); // fluffy inside
+    if (i < 3) v.cylinder(0, 0, R - 0.9, y + 1, y + 1, 'brown'); // golden seam, set in
+  }
+  // syrup: a cap on the top pancake, and drips running down the sides at a few places
+  v.paint((x, y, z) => y === 7 && v.exposed(x, y, z, 0, 1, 0) && Math.hypot(x, z) < 3.3, 'orange');
+  const drips = [[0.3, 3], [1.9, 2], [3.4, 4], [4.7, 2], [5.6, 3]]; // [angle, pancakes down]
+  v.each((x, y, z, c) => {
+    if (c !== 'tan' || Math.hypot(x, z) < R - 1.2) return;
+    for (const [a, n] of drips) {
+      const d = Math.abs(ang(x, z) - a);
+      if (Math.min(d, Math.PI * 2 - d) < 0.28 && y >= 9 - n * 2) v.set(x, y, z, 'orange');
+    }
+  });
+  v.box(-1, 8, -1, 0, 8, 0, 'yellow'); // butter pat
+  v.set(0, 9, -1, 'yellow');
+  for (const [x, z] of [[2, 1], [-2, 2], [1, -2], [-1, 2]]) v.set(x, 8, z, 'navy'); // blueberries
+  return v;
+}
+
 // ---------- Space series (Ben: "I want to do a solar system series") ----------
 // Planets are solid blocky balls. Ben: "If it was a human i think they would just go layer by layer" and
 // "have the insides be a different color like expressing the core of it". The surface patterns are painted
@@ -706,9 +737,10 @@ function clover() {
 }
 
 // ---------- Dinosaurs series ----------
-// Ben (friends' playtests): cute chunky dinosaurs, nanoblock style. The face points to +z. Eyes are one cube
-// and set the scale; each one has a lighter belly and a pattern on its back so no side is one flat colour.
-const hash3 = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0;
+// Ben (friends' playtests): cute chunky dinosaurs, nanoblock style. The face points to +z.
+// Then Ben: "i want to see if they can be even simpler. you dont need to express eyes. just the shape and
+// characteristics." So: no eyes, teeth, spots or freckles; two or three colours each, a body colour and
+// one for each dinosaur's own feature (frill and horns, plates, armour, wings).
 // the highest cube in a column (for things that sit on the back)
 const topAt = (v, x, z) => {
   let top = -99;
@@ -727,29 +759,18 @@ function trex() {
   const v = new Voxels();
   for (const [x0, x1] of [[-3, -2], [2, 3]]) {
     v.box(x0, 1, -1, x1, 4, 1, 'green'); // thick legs
-    v.box(x0, 0, -1, x1, 0, 2, 'forest'); // feet, toes forward
+    v.box(x0, 0, -1, x1, 0, 2, 'green'); // feet, toes forward
   }
   v.ellipsoid(0, 7, 0, 3, 3, 4, 'green'); // body, leaning forward
   noNubs(v, ['green']);
   v.box(-2, 9, 2, 2, 11, 4, 'green'); // neck
   v.box(-2, 11, 3, 2, 14, 8, 'green'); // big head
   v.box(-2, 10, 4, 2, 10, 7, 'lime'); // lower jaw
-  for (let z = 4; z <= 8; z++) for (const x of [-2, 2]) if (z % 2 === 0) v.set(x, 11, z, 'white'); // teeth
-  for (const x of [-1, 0, 1]) v.set(x, 11, 8, x === 0 ? 'red' : 'white');
-  v.set(-2, 13, 6, 'black'); // eyes
-  v.set(2, 13, 6, 'black');
-  v.set(-1, 14, 8, 'forest'); // nostrils
-  v.set(1, 14, 8, 'forest');
-  for (const x of [-2, 2]) {
-    v.set(x, 8, 4, 'green'); // tiny arms
-    v.set(x, 8, 5, 'forest');
-  }
+  for (const x of [-2, 2]) v.box(x, 8, 4, x, 8, 5, 'green'); // tiny arms
   v.box(-2, 6, -7, 2, 8, -4, 'green'); // tail, thinning out
   v.box(-1, 6, -10, 1, 7, -8, 'green');
   v.box(0, 6, -12, 0, 7, -11, 'green');
   v.paint((x, y, z) => y <= 9 && y >= 4 && v.exposed(x, y, z, 0, 0, 1) && Math.abs(x) <= 1, 'lime'); // belly
-  v.paint((x, y, z) => x === 0 && v.exposed(x, y, z, 0, 1, 0) && z < 3 && y >= 7, 'forest'); // ridge on the back
-  v.paint((x, y, z) => v.get(x, y, z) === 'green' && hash3(x, y, z) % 9 === 0, 'forest'); // spots
   noNubs(v, ['lime']);
   return v;
 }
@@ -758,31 +779,25 @@ function triceratops() {
   for (const x of [-3, 2]) for (const z of [-3, 2]) v.box(x, 0, z, x + 1, 2, z + 1, 'rust'); // stubby legs
   v.ellipsoid(0, 4, 0, 3, 2.5, 4, 'rust'); // body
   v.box(-2, 3, 4, 2, 6, 7, 'rust'); // head
-  v.box(-1, 3, 8, 1, 4, 9, 'tan'); // beak
-  v.set(0, 3, 10, 'tan');
+  v.box(-1, 3, 8, 1, 4, 9, 'rust'); // beak
+  v.set(0, 3, 10, 'rust');
   v.box(0, 5, 8, 0, 6, 8, 'cream'); // nose horn
   for (const x of [-1, 1]) {
     v.set(x, 7, 6, 'cream'); // brow horns, pointing up and forward
     v.set(x, 8, 7, 'cream');
     v.set(x, 7, 7, 'cream');
   }
-  v.set(-2, 5, 6, 'black'); // eyes
-  v.set(2, 5, 6, 'black');
   v.box(-4, 4, 3, 4, 9, 3, 'orange'); // the big frill behind the head
   for (const [x, y] of [[-4, 9], [4, 9], [-4, 4], [4, 4]]) v.del(x, y, 3);
-  v.paint((x, y, z) => z === 3 && y >= 5 && (Math.abs(x) === 4 || y === 9) && (x + y) % 2 === 0, 'yellow'); // frill spots
   v.box(-1, 3, -6, 1, 4, -4, 'rust'); // tail
   v.box(0, 3, -8, 0, 4, -7, 'rust');
-  v.paint((x, y, z) => v.get(x, y, z) === 'rust' && v.exposed(x, y, z, 0, -1, 0) && y >= 2, 'tan'); // belly
-  v.paint((x, y, z) => v.get(x, y, z) === 'rust' && v.exposed(x, y, z, 0, 1, 0) && z < 3 && ((z % 3) + 3) % 3 === 0, 'brown'); // stripes
-  noNubs(v, ['rust', 'tan', 'brown']);
+  noNubs(v, ['rust']);
   return v;
 }
 function brontosaurus() {
   const v = new Voxels();
   for (const x of [-3, 2]) for (const z of [-4, 2]) {
     v.box(x, 0, z, x + 1, 4, z + 1, 'lilac'); // legs like tree trunks
-    v.box(x, 0, z + 1, x + 1, 0, z + 1, 'cream'); // toes
   }
   v.ellipsoid(0, 6, 0, 3, 3, 5, 'lilac'); // round body
   for (let i = 0; i <= 7; i++) { // the long neck, curving up and forward
@@ -790,16 +805,11 @@ function brontosaurus() {
     v.box(-1, 7 + i, z, 1, 8 + i, z + 1, 'lilac');
   }
   v.box(-1, 15, 8, 1, 17, 11, 'lilac'); // little head
-  v.set(-1, 16, 10, 'black'); // eyes
-  v.set(1, 16, 10, 'black');
-  v.set(-1, 15, 10, 'pink'); // cheeks
-  v.set(1, 15, 10, 'pink');
   v.box(-2, 5, -8, 2, 7, -5, 'lilac'); // long tail
   v.box(-1, 5, -11, 1, 6, -9, 'lilac');
   v.box(0, 5, -14, 0, 6, -12, 'lilac');
   v.paint((x, y, z) => v.get(x, y, z) === 'lilac' && (v.exposed(x, y, z, 0, -1, 0) || (z >= 4 && v.exposed(x, y, z, 0, 0, 1) && y < 15)) && y >= 3, 'cream'); // belly and throat
-  v.paint((x, y, z) => v.get(x, y, z) === 'lilac' && v.exposed(x, y, z, 0, 1, 0) && hash3(x, y, z) % 4 === 0, 'sky'); // spots on the back
-  noNubs(v, ['lilac', 'cream', 'sky']);
+  noNubs(v, ['lilac', 'cream']);
   return v;
 }
 function stegosaurus() {
@@ -807,16 +817,13 @@ function stegosaurus() {
   for (const x of [-3, 2]) for (const z of [-4, 2]) v.box(x, 0, z, x + 1, 3, z + 1, 'straw'); // legs
   v.ellipsoid(0, 5, 0, 3, 3, 5, 'straw'); // arched body
   v.box(-1, 3, 5, 1, 5, 8, 'straw'); // small low head
-  v.set(-1, 5, 7, 'black'); // eyes
-  v.set(1, 5, 7, 'black');
   v.box(-1, 3, 8, 1, 3, 8, 'tan'); // beak
-  // two staggered rows of plates down the back, orange with red tips
+  // two staggered rows of plates down the back
   [[-4, 2], [-2, 3], [0, 3], [2, 3], [4, 2]].forEach(([z, h], i) => {
     const x = i % 2 ? 1 : -1;
     const top = Math.max(topAt(v, x, z), topAt(v, x, z + 1));
     if (top < 0) return;
     v.box(x, top + 1, z, x, top + h, z + 1, 'orange');
-    v.box(x, top + h, z, x, top + h, z + 1, 'red');
   });
   v.box(-1, 4, -8, 1, 5, -5, 'straw'); // tail
   v.box(0, 4, -11, 0, 5, -9, 'straw');
@@ -826,8 +833,7 @@ function stegosaurus() {
     v.set(x, 5, -9, 'white');
   }
   v.paint((x, y, z) => v.get(x, y, z) === 'straw' && v.exposed(x, y, z, 0, -1, 0) && y >= 2, 'tan'); // belly
-  v.paint((x, y, z) => v.get(x, y, z) === 'straw' && v.exposed(x, y, z, 0, 1, 0) && hash3(x, y, z) % 4 === 0, 'peach'); // freckles
-  noNubs(v, ['straw', 'tan', 'peach']);
+  noNubs(v, ['straw', 'tan']);
   return v;
 }
 function pterodactyl() {
@@ -836,9 +842,7 @@ function pterodactyl() {
   v.box(-1, 6, 3, 1, 8, 5, 'rust'); // head
   v.box(0, 6, 6, 0, 7, 8, 'yellow'); // long beak
   v.set(0, 6, 9, 'yellow');
-  v.box(0, 8, 0, 0, 9, 2, 'red'); // crest pointing back
-  v.set(-1, 7, 4, 'black'); // eyes
-  v.set(1, 7, 4, 'black');
+  v.box(0, 8, 0, 0, 9, 2, 'rust'); // crest pointing back
   for (const s of [-1, 1]) { // big wings: a rust bone along the front, peach skin behind it
     for (let a = 2; a <= 10; a++) {
       const zLo = -3 + Math.floor((a - 2) * 0.45), y = 5;
@@ -847,10 +851,9 @@ function pterodactyl() {
       if (a <= 4) for (let z = zLo; z <= 2; z++) v.set(s * a, y - 1, z, 'peach'); // thicker by the body
     }
     v.set(s * 11, 6, 2, 'rust'); // wing tip claw
-    v.box(s, 3, -1, s, 3, 0, 'tan'); // feet tucked up
+    v.box(s, 3, -1, s, 3, 0, 'rust'); // feet tucked up
   }
   v.box(0, 5, -4, 0, 5, -5, 'rust'); // short tail
-  v.paint((x, y, z) => v.get(x, y, z) === 'peach' && hash3(x, y, z) % 7 === 0, 'orange'); // wing pattern
   return v;
 }
 function ankylosaurus() {
@@ -858,7 +861,7 @@ function ankylosaurus() {
   for (const x of [-3, 2]) for (const z of [-3, 2]) v.box(x, 0, z, x + 1, 1, z + 1, 'tan'); // short legs
   v.ellipsoid(0, 3, 0, 4, 2.5, 5, 'tan'); // wide low body
   v.paint((x, y, z) => v.exposed(x, y, z, 0, 1, 0) && y >= 3, 'brown'); // armour on top
-  for (const x of [-2, 0, 2]) for (const z of [-3, 0, 3]) v.set(x, topAt(v, x, z) + 1, z, 'choco'); // bumps
+  for (const x of [-2, 0, 2]) for (const z of [-3, 0, 3]) v.set(x, topAt(v, x, z) + 1, z, 'brown'); // bumps
   for (const z of [-3, -1, 1, 3]) for (const s of [-1, 1]) { // side spikes, on the edge of the shell
     let x = 0;
     while (v.has(s * (x + 1), 3, z)) x++;
@@ -868,12 +871,9 @@ function ankylosaurus() {
   v.box(-2, 4, 5, 2, 4, 7, 'brown');
   v.set(-3, 4, 5, 'cream'); // head horns
   v.set(3, 4, 5, 'cream');
-  v.set(-2, 3, 7, 'black'); // eyes
-  v.set(2, 3, 7, 'black');
-  v.box(-1, 2, 8, 1, 2, 8, 'cream'); // beak
+  v.box(-1, 2, 8, 1, 2, 8, 'tan'); // beak
   v.box(-1, 3, -8, 1, 3, -5, 'tan'); // tail
-  v.box(-2, 2, -11, 2, 4, -9, 'choco'); // club
-  v.paint((x, y, z) => v.get(x, y, z) === 'choco' && z <= -9 && hash3(x, y, z) % 3 === 0, 'brown');
+  v.box(-2, 2, -11, 2, 4, -9, 'brown'); // club
   return v;
 }
 
@@ -1039,6 +1039,7 @@ const ALL_SERIES = [
       { id: 'macarons', name: 'Macaron Tower', build: macarons },
       { id: 'shortcake', name: 'Strawberry Shortcake', build: shortcake },
       { id: 'tiramisu', name: 'Tiramisu', build: tiramisu },
+      { id: 'pancakes', name: 'Pancake Stack', build: pancakes },
     ],
   },
   {
