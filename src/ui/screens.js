@@ -328,7 +328,7 @@ function lobbyScreen(ctx) {
     if (['color', 'place', 'turn', 'finish'].includes(step)) return coach.show(step, buildBtn, 'Carry on building your model');
     if (step) coach.show(step, play, 'Spend your coins on a new capsule');
   }, 350);
-  return h('div.screen.lobby.island-lobby', islandHost, h('div.lobby-top', h('div.wrap', head, tray)), h('div.island-side', cabinetBtn), emptyNote, hint, strip, nav);
+  return h('div.screen.lobby.island-lobby', islandHost, h('div.lobby-top', h('div.wrap', head, tray)), h('div.island-side', iconBtn(icons.centre, 'Center', () => island.recentre(), 'island-centre'), cabinetBtn), emptyNote, hint, strip, nav);
 }
 
 // ---------- A figure's info card (island and cabinet) ----------

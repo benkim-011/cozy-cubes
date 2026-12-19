@@ -176,6 +176,7 @@ let carry = null; // { fig, by: 'hold' | 'button' }
 // ground or pan away (two fingers) to let go; tap another model to switch; double-tap a model to zoom in close.
 let follow = null; // the selected figure the camera follows
 let zoomTo = null; // a zoom the camera is gliding to (double-tap)
+let homing = false; // easing back to the default view (the Center button)
 let ring = null;
 const FOLLOW_EASE = 4; // how quickly the camera catches up with the model (higher = snappier)
 const CLOSE_ZOOM = 2.4; // double-tap zooms to this
@@ -467,6 +468,7 @@ function bindInput(el) {
   };
   el.addEventListener('pointerdown', (e) => {
     wake();
+    homing = false;
     try { el.setPointerCapture(e.pointerId); } catch {}
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     clearTimeout(holdT);
@@ -545,6 +547,7 @@ function bindInput(el) {
   el.addEventListener('pointercancel', up);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   el.addEventListener('wheel', (e) => {
+    homing = false;
     e.preventDefault();
     wake();
     // zoom toward the pointer
@@ -578,6 +581,18 @@ export function select(fig) {
   wake();
 }
 export const selected = () => follow;
+
+// Ben: "i also need a 'center' button for the island to snap the default camera view". Lets go of a followed
+// model and eases back to the default: centred, the whole island fitting (zoom 1), the first diamond view
+// (taking the short way round).
+export function recentre() {
+  select(null);
+  const turns = Math.round((cam.yaw - Math.PI / 4) / (Math.PI * 2));
+  yawTo = Math.PI / 4 + turns * Math.PI * 2;
+  zoomTo = 1;
+  homing = true;
+  wake();
+}
 
 // ---------- pick up and drop ----------
 export function pickUp(fig, by = 'button') {
@@ -661,6 +676,14 @@ function frame(now) {
       if (Math.abs(dx) + Math.abs(dz) > 0.01) { cam.tx += dx * k; cam.tz += dz * k; moving = true; }
     }
   }
+  if (homing) {
+    const k = 1 - Math.exp(-dt * 5);
+    cam.tx -= cam.tx * k;
+    cam.tz -= cam.tz * k;
+    if (Math.abs(cam.tx) + Math.abs(cam.tz) < 0.01) { cam.tx = cam.tz = 0; if (yawTo === null && zoomTo === null) homing = false; }
+    moving = true;
+    aimCamera();
+  }
   if (yawTo !== null) {
     cam.yaw += (yawTo - cam.yaw) * (1 - Math.exp(-dt * 6));
     if (Math.abs(yawTo - cam.yaw) < 0.002) { cam.yaw = yawTo; yawTo = null; }
@@ -670,7 +693,7 @@ function frame(now) {
   if (zoomTo) {
     const k = 1 - Math.exp(-dt * 5);
     cam.zoom += (zoomTo - cam.zoom) * k;
-    if (Math.abs(zoomTo - cam.zoom) < 0.01) zoomTo = null;
+    if (Math.abs(zoomTo - cam.zoom) < 0.01) { cam.zoom = zoomTo; zoomTo = null; } // land exactly on it
     moving = true;
   }
   if (f || zoomTo !== null) { clampCam(true); aimCamera(); }
@@ -711,6 +734,7 @@ export function mount(host, h) {
   carry = null;
   follow = null;
   zoomTo = null;
+  homing = false;
   if (ring) ring.visible = false;
   host.append(renderer.domElement);
   requestAnimationFrame(() => { fitCamera(); wake(); });

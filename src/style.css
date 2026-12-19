@@ -962,6 +962,7 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .island-cab-btn .ico { width: 26px; height: 26px; display: inline-flex; color: #a0683c; }
 .island-cab-btn b { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #ff5c8a; color: #fff; font-size: 11px; line-height: 20px; box-sizing: border-box; }
 .island-cab-btn:active { transform: scale(0.95); }
+.island-side .island-centre { align-self: center; } /* the Center button, above the Cabinet button */
 .island-empty, .island-hint { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; padding: 8px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.92);
   box-shadow: 0 3px 0 rgba(0, 40, 80, 0.12); font-size: 13px; font-weight: 800; color: var(--ink); white-space: nowrap; pointer-events: none; }
 .island-empty { bottom: calc(env(safe-area-inset-bottom, 0px) + 130px); }
