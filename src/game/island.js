@@ -160,6 +160,15 @@ const cam = { yaw: Math.PI / 4, pitch: 0.62, tx: 0, tz: 0, zoom: 1 };
 let running = false, raf = 0, lastFrame = 0, lastT = 0, lastInput = performance.now(), needDraw = true;
 let hooks = {}; // { onTap(fig), onCarry(fig|null), onMoved(fig, x, z, a) }
 let carry = null; // { fig, by: 'hold' | 'button' }
+// Ben: "i also want a way for the camera to lock in on a model on the island and follow it around. make it
+// intuitive and not some menu i have to open and close." Tap a model: it's selected (a soft ring under it) and
+// the camera glides to it and follows it. Pinch zooms in on it; turning the island turns around it. Tap empty
+// ground or pan away (two fingers) to let go; tap another model to switch; double-tap a model to zoom in close.
+let follow = null; // the selected figure the camera follows
+let zoomTo = null; // a zoom the camera is gliding to (double-tap)
+let ring = null;
+const FOLLOW_EASE = 4; // how quickly the camera catches up with the model (higher = snappier)
+const CLOSE_ZOOM = 2.4; // double-tap zooms to this
 const stats = { frames: 0, ms: 0, worst: 0 };
 
 function setup() {
@@ -195,6 +204,10 @@ function setup() {
   blobTex = new THREE.CanvasTexture(c);
   blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
+  // the soft ring under the selected model
+  ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
+  ring.position.y = 0.05;
+  ring.visible = false;
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
   bindInput(renderer.domElement);
   document.addEventListener('visibilitychange', () => {
@@ -238,6 +251,8 @@ export function setFigures(list) {
   setup();
   const want = new Set(list.map((f) => f.fig));
   for (const [fig, a] of actors) if (!want.has(fig)) { scene.remove(a.mesh, a.blob); actors.delete(fig); }
+  if (follow && !actors.has(follow)) select(null);
+  if (!ring.parent) scene.add(ring);
   for (const f of list) {
     if (actors.has(f.fig)) continue;
     const geo = modelGeometry(f.m);
@@ -386,7 +401,7 @@ function fitCamera() {
   const halfW = halfH * aspect;
   // centre it (a little below its grass, for the soil) in that free space
   const upp = (2 * halfH) / hgt;
-  const k = ((free.top - free.bottom) / 2) * upp - 2.5 * Math.cos(cam.pitch);
+  const k = ((free.top - free.bottom) / 2) * upp - (follow ? 0 : 2.5 * Math.cos(cam.pitch)); // a followed model sits right in the middle
   Object.assign(camera, { left: -halfW, right: halfW, top: halfH + k, bottom: -halfH + k });
   aimCamera();
 }
@@ -399,10 +414,10 @@ function aimCamera() {
   camera.updateProjectionMatrix();
   needDraw = true;
 }
-const clampCam = () => {
+const clampCam = (following = false) => {
   cam.zoom = Math.max(ISLAND.ZOOM_MIN, Math.min(ISLAND.ZOOM_MAX, cam.zoom));
   cam.pitch = Math.max(0.42, Math.min(1.05, cam.pitch));
-  const L = ISLAND.R * 0.8;
+  const L = ISLAND.R * (following || follow ? 1 : 0.8);
   cam.tx = Math.max(-L, Math.min(L, cam.tx));
   cam.tz = Math.max(-L, Math.min(L, cam.tz));
 };
@@ -465,7 +480,11 @@ function bindInput(el) {
       const now = pinchInfo();
       cam.zoom = gesture.zoom * (now.d / Math.max(20, gesture.d));
       const u = unitsPerPx();
-      pan((now.x - gesture.x) * u, (now.y - gesture.y) * u);
+      gesture.sx = gesture.sx ?? gesture.x;
+      gesture.sy = gesture.sy ?? gesture.y;
+      if (follow && Math.hypot(now.x - gesture.sx, now.y - gesture.sy) > 45) select(null); // moving both fingers together: pan away, stop following
+      if (!follow) pan((now.x - gesture.x) * u, (now.y - gesture.y) * u);
+      zoomTo = null;
       gesture.x = now.x;
       gesture.y = now.y;
       clampCam();
@@ -477,7 +496,7 @@ function bindInput(el) {
     if (!gesture.moved) return;
     // one finger: turn the island (and tilt a little); with the right mouse button or shift: pan
     const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
-    if (e.shiftKey || e.buttons === 2) pan(dx * unitsPerPx(), dy * unitsPerPx());
+    if (e.shiftKey || e.buttons === 2) { if (follow) select(null); pan(dx * unitsPerPx(), dy * unitsPerPx()); }
     else { cam.yaw -= dx * 0.008; cam.pitch += dy * 0.004; }
     clampCam();
     aimCamera();
@@ -495,8 +514,13 @@ function bindInput(el) {
       if (carry.by === 'hold' || g.moved || e.type === 'pointerup') { moveCarried(e); drop(); }
       return;
     }
-    if (e.type === 'pointerup' && !g.moved && g.fig && performance.now() - g.t < 450) hooks.onTap && hooks.onTap(g.fig);
+    if (e.type !== 'pointerup' || g.moved || performance.now() - g.t >= 450) return;
+    const now = performance.now();
+    if (g.fig && lastTap.fig === g.fig && now - lastTap.at < 320) { zoomTo = Math.max(cam.zoom, CLOSE_ZOOM); lastTap.fig = null; }
+    else lastTap = { fig: g.fig, at: now };
+    select(g.fig);
   };
+  let lastTap = { fig: null, at: 0 };
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -506,10 +530,11 @@ function bindInput(el) {
     // zoom toward the pointer
     const before = groundAt(e);
     cam.zoom *= Math.exp(-e.deltaY * 0.0015);
+    zoomTo = null;
     clampCam();
     aimCamera();
     const after = groundAt(e);
-    if (before && after) { cam.tx += before.x - after.x; cam.tz += before.z - after.z; clampCam(); aimCamera(); }
+    if (before && after && !follow) { cam.tx += before.x - after.x; cam.tz += before.z - after.z; clampCam(); aimCamera(); }
   }, { passive: false });
 }
 // move the camera's aim by a screen drag (in world units across and up the screen)
@@ -520,6 +545,19 @@ function pan(sx, sy) {
   cam.tx -= rx * sx - fx * sy * k;
   cam.tz -= rz * sx - fz * sy * k;
 }
+
+// ---------- select and follow ----------
+export function select(fig) {
+  if (fig && !actors.has(fig)) fig = null;
+  if (fig === follow) return;
+  follow = fig;
+  ring.visible = !!fig;
+  hooks.onSelect && hooks.onSelect(fig); // (the lobby shows or hides its strip, which changes the free space)
+  fitCamera();
+  needDraw = true;
+  wake();
+}
+export const selected = () => follow;
 
 // ---------- pick up and drop ----------
 export function pickUp(fig, by = 'button') {
@@ -583,7 +621,7 @@ function frame(now) {
   // another screen or sheet covering the island (not our own info card): nothing to draw
   if (document.querySelector('.overlay:not(.island-sheet)')) return;
   const t0 = performance.now();
-  const sleepy = now - lastInput > ISLAND.SLEEP_AFTER && !carry;
+  const sleepy = now - lastInput > ISLAND.SLEEP_AFTER * (follow ? 3 : 1) && !carry;
   let moving = false;
   for (const a of actors.values()) {
     if (carry && carry.fig === a.fig) continue;
@@ -591,6 +629,25 @@ function frame(now) {
   }
   if (moving) separate();
   for (const a of actors.values()) place(a);
+  // follow the selected model: the camera's aim eases toward it (and a double-tap's zoom eases in)
+  const f = follow && actors.get(follow);
+  if (f) {
+    ring.position.x = f.x;
+    ring.position.z = f.z;
+    ring.scale.setScalar(f.foot * 1.25);
+    if (!carry) {
+      const k = 1 - Math.exp(-dt * FOLLOW_EASE);
+      const dx = f.x - cam.tx, dz = f.z - cam.tz;
+      if (Math.abs(dx) + Math.abs(dz) > 0.01) { cam.tx += dx * k; cam.tz += dz * k; moving = true; }
+    }
+  }
+  if (zoomTo) {
+    const k = 1 - Math.exp(-dt * 5);
+    cam.zoom += (zoomTo - cam.zoom) * k;
+    if (Math.abs(zoomTo - cam.zoom) < 0.01) zoomTo = null;
+    moving = true;
+  }
+  if (f || zoomTo !== null) { clampCam(true); aimCamera(); }
   if (el.clientWidth !== el.width / renderer.getPixelRatio()) fitCamera();
   if (moving || needDraw) {
     renderer.render(scene, camera);
@@ -626,6 +683,9 @@ export function mount(host, h) {
   setup();
   hooks = h || {};
   carry = null;
+  follow = null;
+  zoomTo = null;
+  if (ring) ring.visible = false;
   host.append(renderer.domElement);
   requestAnimationFrame(() => { fitCamera(); wake(); });
   return renderer.domElement;
@@ -647,7 +707,7 @@ function screenOf(fig) {
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 }
 export const debug = { cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND };
-if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures };
+if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures, select, selected };
 // Dev test: n frames of movement + drawing back to back, waiting for the GPU each time (gl.finish), so the time
 // includes the graphics work. Returns ms per frame.
 if (import.meta.env.DEV) window.__island.bench = (n = 120) => {
@@ -665,4 +725,11 @@ if (import.meta.env.DEV) window.__island.bench = (n = 120) => {
   times.sort((a, b) => a - b);
   return { frames: n, avgMs: +(times.reduce((s, x) => s + x, 0) / n).toFixed(2), medianMs: +times[n >> 1].toFixed(2), p95Ms: +times[Math.floor(n * 0.95)].toFixed(2),
     drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, models: actors.size, canvas: `${renderer.domElement.width}x${renderer.domElement.height}`, pixelRatio: renderer.getPixelRatio() };
+};
+// Dev test: run n frames by hand at the capped rate (for a hidden browser pane, where animation frames don't fire).
+if (import.meta.env.DEV) window.__island.pump = (n = 30) => {
+  fitCamera();
+  let t = (lastFrame || performance.now()) + 1000 / ISLAND.FPS + 1;
+  for (let i = 0; i < n; i++) { running = true; frame(t); t += 1000 / ISLAND.FPS + 1; }
+  return frameStats();
 };

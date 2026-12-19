@@ -246,14 +246,30 @@ function lobbyScreen(ctx) {
   syncShelves();
   const islandHost = h('div.island-host');
   const hint = h('div.island-hint', { hidden: true }, 'Drag it where you like, then let go');
+  // Ben: "a way for the camera to lock in on a model on the island and follow it around ... not some menu i
+  // have to open and close." Tapping a model selects it and the camera follows it; this strip at the bottom
+  // shows which one, with its buttons. Tap its name for the full card; tap empty ground to let go.
+  const strip = h('div.island-strip', { hidden: true });
+  const showStrip = (fig) => {
+    const info = fig && places.figureInfo(fig);
+    strip.hidden = !info;
+    if (!info) return strip.replaceChildren();
+    strip.replaceChildren(
+      h('button.strip-name', { onClick: () => figureSheet(ctx, fig, 'island') },
+        h('b', info.name, info.copy ? ` #${info.copy}` : ''), h('span', [info.series, `${info.pieces} pieces`].filter(Boolean).join(' · '))),
+      h('button.strip-btn', { 'aria-label': 'Send to cabinet', onClick: () => sendToCabinetFrom(ctx, fig) }, h('span.ico', { html: icons.shelf }), h('span', 'Cabinet')),
+      h('button.strip-btn.main', { 'aria-label': 'Pick up', onClick: () => island.pickUp(fig, 'button') }, h('span.ico', { html: icons.move }), h('span', 'Pick up')),
+      h('button.strip-x', { 'aria-label': 'Stop following', html: icons.close, onClick: () => island.select(null) }));
+  };
   island.mount(islandHost, {
-    onTap: (fig) => figureSheet(ctx, fig, 'island'),
-    onCarry: (fig) => { hint.hidden = !fig; },
+    onSelect: showStrip,
+    onCarry: (fig) => { hint.hidden = !fig; strip.classList.toggle('carrying', !!fig); },
     onMoved: (fig, x, z, a) => places.setSpot(fig, x, z, a),
     onSave: () => places.saveSpots(),
     // the island sits in the space between the tray and the bottom buttons
     freeArea: () => {
-      const top = tray.getBoundingClientRect().bottom, bottom = nav.getBoundingClientRect().top;
+      const top = tray.getBoundingClientRect().bottom;
+      const bottom = (strip.hidden ? nav : strip).getBoundingClientRect().top; // above the strip while one is selected
       return top && bottom ? { top, bottom: innerHeight - bottom } : { top: 0, bottom: 0 };
     },
   });
@@ -312,7 +328,7 @@ function lobbyScreen(ctx) {
     if (['color', 'place', 'turn', 'finish'].includes(step)) return coach.show(step, buildBtn, 'Carry on building your model');
     if (step) coach.show(step, play, 'Spend your coins on a new capsule');
   }, 350);
-  return h('div.screen.lobby.island-lobby', islandHost, h('div.lobby-top', h('div.wrap', head, tray)), h('div.island-side', cabinetBtn), emptyNote, hint, nav);
+  return h('div.screen.lobby.island-lobby', islandHost, h('div.lobby-top', h('div.wrap', head, tray)), h('div.island-side', cabinetBtn), emptyNote, hint, strip, nav);
 }
 
 // ---------- A figure's info card (island and cabinet) ----------
@@ -331,15 +347,9 @@ function figureSheet(ctx, fig, where) {
     info.built && ['Built', info.built],
     ['Pieces', `${info.pieces}`],
   ].filter(Boolean);
-  const toCabinet = (cab) => { places.sendToCabinet(fig, cab.id); fx.place(); close(); ctx.go('home'); };
   const buttons = where === 'island'
     ? [
-        h('button.btn-soft', { onClick: () => {
-          const cabs = places.cabinets();
-          if (cabs.length === 1) return toCabinet(cabs[0]);
-          close();
-          choiceSheet('Send to which cabinet?', '', [...cabs.map((c) => ({ label: c.name, onClick: () => toCabinet(c) })), { label: 'Cancel', main: true }]);
-        } }, h('span.ico', { html: icons.shelf }), 'Send to cabinet'),
+        h('button.btn-soft', { onClick: () => { close(); sendToCabinetFrom(ctx, fig); } }, h('span.ico', { html: icons.shelf }), 'Send to cabinet'),
         h('button.btn-main', { onClick: () => { close(); island.pickUp(fig, 'button'); } }, h('span.ico', { html: icons.move }), 'Pick up'),
       ]
     : [
@@ -360,6 +370,14 @@ function figureSheet(ctx, fig, where) {
     h('dl.figure-facts', rows.flatMap(([k, v]) => [h('dt', k), h('dd', v)])),
     h('div.row', buttons),
     h('button.sheet-x', { 'aria-label': 'Close', html: icons.close || '&times;', onClick: close })));
+}
+
+// From the island to a cabinet (which one, when there's more than one).
+function sendToCabinetFrom(ctx, fig) {
+  const go = (cab) => { places.sendToCabinet(fig, cab.id); fx.place(); ctx.go('home'); };
+  const cabs = places.cabinets();
+  if (cabs.length === 1) return go(cabs[0]);
+  choiceSheet('Send to which cabinet?', '', [...cabs.map((c) => ({ label: c.name, onClick: () => go(c) })), { label: 'Cancel', main: true }]);
 }
 
 // ---------- Capsules ----------
