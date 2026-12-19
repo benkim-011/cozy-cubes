@@ -199,7 +199,7 @@ let badMat = null, ringFlash = 0; // a planet tinted red while it can't go where
 // All rings share the island's middle, so two of them always pass through a common direction (any two planes through
 // one point share a line): the closest the two paths ever get is just the difference of their radii, whatever their
 // tilts. So a ring is clear when its radius is far enough from every other planet's: both planets' sizes plus GAP.
-// (Tilts are kept off the island by maxTilt.) Earlier, Ben: "for planets make sure theyre not dropped in the same place."
+// (Tilts are kept off the island by ringOffIsland.) Earlier, Ben: "for planets make sure theyre not dropped in the same place."
 const ORBIT_GAP = 0.6;
 const ringR = (R) => (R < MOVES.orbit.still ? 0 : R);
 function ringClear(a, R, among = actors.values()) {
@@ -358,7 +358,7 @@ export function setFigures(list) {
       a.ang = Math.atan2(p.z, p.x);
       if (!has) a.R = clearRadius(a, a.R);
       a.oAxis = has && Number.isFinite(f.spot.ax) ? f.spot.ax : rand(0, Math.PI * 2);
-      a.oTilt = has && Number.isFinite(f.spot.t) ? f.spot.t : rand(0, 1) * maxTilt(a.R, a.oAxis);
+      a.oTilt = has && Number.isFinite(f.spot.t) ? f.spot.t : autoTilt(a);
       if (!(has && Number.isFinite(f.spot.t))) report(a); // (an older save: give it its tilt for good)
     } else if (!has) report(a);
     actors.set(f.fig, a);
@@ -589,14 +589,25 @@ const qTmp = new THREE.Quaternion(), vTmp = new THREE.Vector3(), axTmp = new THR
 const ringQ = (axis, tilt) => qTmp.setFromAxisAngle(axTmp.set(Math.cos(axis), 0, Math.sin(axis)), tilt);
 // a point of a tilted ring (y relative to the ring's middle)
 const ringPoint = (R, ang, axis, tilt) => vTmp.set(Math.cos(ang) * R, 0, Math.sin(ang) * R).applyQuaternion(ringQ(axis, tilt));
-// how far a ring may tilt (about its axis): as far as it can without a part of it that is over the island going
-// down into the grass. Rings wider than the island may swing right down past its sides; small ones stay nearly level.
-function maxTilt(R, axis) {
-  const edge = ISLAND.R + 1, low = 0.3 - MOVES.orbit.hover;
-  const ok = (tilt) => { for (let i = 0; i < 48; i++) { const p = ringPoint(R, (i / 48) * Math.PI * 2, axis, tilt); if (Math.abs(p.x) < edge && Math.abs(p.z) < edge && p.y < low) return false; } return true; };
-  let best = 0;
-  for (let d = 1; d <= 35; d++) { if (!ok((d * Math.PI) / 180)) break; best = (d * Math.PI) / 180; }
-  return best;
+// Ben: "ok make the orbit full angles possible. if it goes into the island make it red and not possible". Any tilt
+// from flat to upright, as long as the planet's path never goes through the island's block or its hanging soil:
+// over the island (out to its edge plus half the planet's size) the planet's middle must stay above the grass, or
+// below the soil. (It hovers HOVER above its ring.)
+function ringOffIsland(a, R, axis, tilt) {
+  if (R < MOVES.orbit.still) return true;
+  const edge = ISLAND.R + 1 + a.r * 0.5, top = 0.3, bottom = -DEPTH - a.r * 0.5;
+  for (let i = 0; i < 64; i++) {
+    const p = ringPoint(R, (i / 64) * Math.PI * 2, axis, tilt), y = p.y + MOVES.orbit.hover;
+    if (Math.abs(p.x) < edge && Math.abs(p.z) < edge && y < top && y > bottom) return false;
+  }
+  return true;
+}
+const MAX_TILT = Math.PI / 2, AUTO_TILT = (35 * Math.PI) / 180;
+// a gentle tilt for a planet just put down (steep ones are the player's choice, with the handle): a few random tries
+// that keep off the island; level if none does
+function autoTilt(a) {
+  for (let i = 0; i < 8; i++) { const tl = rand(0, AUTO_TILT); if (ringOffIsland(a, a.R, a.oAxis, tl)) return tl; }
+  return 0;
 }
 const inSky = (p) => { const d = Math.hypot(p.x, p.z); if (d > SKY.R) { p.x *= SKY.R / d; p.z *= SKY.R / d; } return p; };
 function orbit(a, M, dt, sleepy) {
@@ -620,7 +631,8 @@ function orbit(a, M, dt, sleepy) {
   }
   const p = ringPoint(R, a.ang, a.oAxis, a.oTilt).clone();
   const ahead = ringPoint(R, a.ang + 0.05, a.oAxis, a.oTilt);
-  a.a = Math.atan2(ahead.x - p.x, ahead.z - p.z) || a.a; // facing along the ring
+  const face = Math.atan2(ahead.x - p.x, ahead.z - p.z);
+  if (Math.hypot(ahead.x - p.x, ahead.z - p.z) > 1e-4) a.a += Math.max(-3 * dt, Math.min(3 * dt, Math.atan2(Math.sin(face - a.a), Math.cos(face - a.a)))); // facing along the ring (turning smoothly)
   a.x = p.x;
   a.z = p.z;
   const want = M.hover + p.y + (Math.sin(a.bobT * 1.3) * 0.5 + 0.5) * M.bob * calm;
@@ -628,7 +640,7 @@ function orbit(a, M, dt, sleepy) {
   if (a.glide) {
     const g = a.glide;
     g.t = Math.min(1, g.t + dt / 0.7);
-    const e = g.t * g.t * (3 - 2 * g.t), shake = Math.sin(g.t * 50) * 0.45 * Math.max(0, 1 - g.t * 2.2); // a quick shake first
+    const e = g.t * g.t * (3 - 2 * g.t), shake = g.soft ? 0 : Math.sin(g.t * 50) * 0.45 * Math.max(0, 1 - g.t * 2.2); // a quick shake first (not when re-tilting)
     a.x = g.x + (p.x - g.x) * e + shake;
     a.z = g.z + (p.z - g.z) * e + shake;
     a.y = g.y + (want - g.y) * e;
@@ -769,11 +781,21 @@ function bindInput(el) {
     if (gesture.kind === 'handle') {
       const a = ringFor && ringFor.a;
       if (!a) return;
-      const lim = maxTilt(a.R, a.oAxis), wantTilt = gesture.tilt + gesture.dir * (gesture.y - e.clientY) * 0.006; // up raises that side
-      a.oTilt = Math.max(-lim, Math.min(lim, wantTilt)); // (no further than it can go without dipping into the island)
-      if (Math.abs(wantTilt) > lim + 0.01) ringFlash = (lastFrame || performance.now()) + 300;
+      const wantTilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, gesture.tilt + gesture.dir * (gesture.y - e.clientY) * 0.006)); // up raises that side
+      // the ring follows the finger; where it would go into the island it shows red and the planet stays on its last
+      // good ring (letting go there snaps the ring back). A planet whose ring jumps (past a red stretch, to a loop
+      // over the top and under the island) glides across to it.
+      if (ringOffIsland(a, a.R, a.oAxis, wantTilt)) {
+        if (Math.abs(wantTilt - a.oTilt) > 0.05) a.glide = { x: a.x, y: a.y, z: a.z, t: 0, soft: true };
+        a.oTilt = wantTilt;
+        gesture.bad = false;
+      } else {
+        ringFlash = (lastFrame || performance.now()) + 200;
+        gesture.bad = true;
+      }
+      gesture.show = wantTilt;
       ringFor.until = (lastFrame || performance.now()) + 4000;
-      showRing(a, true, gesture.side);
+      showRing({ ...a, oTilt: gesture.show }, true, gesture.side);
       wake();
       return;
     }
@@ -809,7 +831,16 @@ function bindInput(el) {
     clearTimeout(holdT);
     const g = gesture;
     if (pts.size === 0) gesture = null;
-    if (g && g.kind === 'handle') { if (ringFor) { ringFor.drag = false; report(ringFor.a); hooks.onSave && hooks.onSave(); } return; }
+    if (g && g.kind === 'handle') {
+      if (ringFor) {
+        ringFor.drag = false;
+        if (g.bad) { ringFlash = (lastFrame || performance.now()) + 350; hooks.onRefuse && hooks.onRefuse(ringFor.a.fig); } // let go on red: back to the last good ring
+        showRing(ringFor.a, true);
+        report(ringFor.a);
+        hooks.onSave && hooks.onSave();
+      }
+      return;
+    }
     else if (pts.size === 1 && g && g.kind === 'two') { const [p] = [...pts.values()]; gesture = { kind: 'one', x: p.x, y: p.y, moved: true }; }
     if (g && g.kind === 'one' && g.moved && !carry && g.mode === 'turn') { yawTo = snapYaw(cam.yaw); wake(); }
     if (!g || g.kind !== 'one') return;
@@ -945,7 +976,7 @@ export function drop() {
     a.R = Math.hypot(a.x, a.z);
     a.ang = Math.atan2(a.z, a.x);
     a.oAxis = rand(0, Math.PI * 2);
-    a.oTilt = rand(0, 1) * maxTilt(a.R, a.oAxis);
+    a.oTilt = autoTilt(a);
     const p = ringPoint(a.R, a.ang, a.oAxis, a.oTilt);
     a.x = p.x;
     a.z = p.z;
@@ -1128,7 +1159,7 @@ function screenOf(fig) {
   const v = new THREE.Vector3(a.x, a.y + 0.8, a.z).project(camera);
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 }
-export const debug = { ringClear, clearRadius, carryState: () => carry, SKY, maxTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
+export const debug = { ringClear, clearRadius, carryState: () => carry, SKY, ringOffIsland, autoTilt, ringPoint, ringFor: () => ringFor, handle: () => orbitHandle, line: () => orbitLine, cam, actors, wake, aimCamera, clampCam, screenOf, stats, ISLAND, camera: () => camera, canvas: () => renderer.domElement };
 if (import.meta.env.DEV) window.__island = { frameStats, debug, pickUp, drop, carrying, setFigures, select, selected };
 // Dev test: n frames of movement + drawing back to back, waiting for the GPU each time (gl.finish), so the time
 // includes the graphics work. Returns ms per frame.
