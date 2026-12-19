@@ -1152,3 +1152,15 @@ body.blocky.play .lobby-head .top-right .pill { padding: 0 10px; }
 .tilt-how span { font-size: 12.5px; color: #6b7a90; }
 .tilt-hint { position: fixed; left: 0; top: 0; width: 80px; height: 80px; pointer-events: none; z-index: 5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); animation: tiltHint 1.6s ease-in-out infinite; }
 @keyframes tiltHint { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+/* Ben: "the yellow cube in the minimized capsule menu doesn't look like a notification. it looks like its saying 7
+   yellow cubes. the yellow cube needs to be on the corner of the minimized menu. make the minimized menu smaller".
+   The folded pill: just the capsule and the number, compact; the mark sits on its top-right corner as a badge. */
+.lobby-tray.folded { padding: 5px 8px; border-radius: 16px; }
+.lobby-tray.folded:not(.moving) { overflow: visible; }
+.lobby-tray.folded .tray-head { gap: 5px; height: 20px; }
+.lobby-tray.folded .tray-head .tray-ico { width: 18px; height: 18px; }
+.lobby-tray.folded .tray-head > b { margin-left: -5px; }
+.lobby-tray.folded .tray-head > .tray-toggle { height: 18px; margin-left: -5px; }
+.lobby-tray.folded .tray-count { font-size: 14px; line-height: 20px; }
+.lobby-tray .tray-spin-dot { position: absolute; top: -6px; right: -6px; margin: 0; }
+.lobby-tray.folded.moving .tray-spin-dot { display: none; }

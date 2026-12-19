@@ -198,7 +198,7 @@ function lobbyScreen(ctx) {
       h('span.tray-ico', { html: icons.capsule }),
       h('b', caps.length ? 'Capsules to open' : 'Capsules'),
       caps.length > 0 && h('span.tray-count', `${caps.length}`),
-      h('i.tray-spin-dot', { title: 'Free spin ready' }), // (shows on the folded bar while a free spin waits)
+      h('i.tray-spin-dot', { title: 'Free spin ready' }), // (a badge on the folded pill's corner while a free spin waits)
       toggle),
     h('div.tray-body', h('div.tray-row',
       capsulePager([
@@ -217,8 +217,8 @@ function lobbyScreen(ctx) {
   const pillWidth = () => {
     const cs = getComputedStyle(tray);
     const head = tray.querySelector('.tray-head');
-    const parts = [head.querySelector('.tray-count'), tray.classList.contains('spin-ready') && head.querySelector('.tray-spin-dot')].filter(Boolean);
-    const w = 20 + 20 + parts.reduce((s, el) => s + Math.max(el.offsetWidth, 10) + 8, 0); // padding, the icon, then each part with its gap
+    const count = head.querySelector('.tray-count');
+    const w = 16 + 18 + (count ? count.offsetWidth * (14 / 15) + 5 : 0); // padding, the icon, the number (folded: 14 px) with its gap; the mark is a corner badge, outside
     tray.style.setProperty('--pill', `${Math.ceil(w) + 4}px`);
   };
   requestAnimationFrame(pillWidth);
